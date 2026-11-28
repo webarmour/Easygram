@@ -92,9 +92,9 @@ import org.telegram.ui.Cells.HeaderCell
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
+import org.telegram.easygram.roundvideo.RoundVideoCameraSupport
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RecyclerListView
-import org.telegram.ui.Components.RoundVideoCameraSupport
 
 /** Easygram: all video-note controls in native Telegram settings cells (API 28+). */
 open class EasygramRoundVideoSettingsActivity : BaseFragment() {

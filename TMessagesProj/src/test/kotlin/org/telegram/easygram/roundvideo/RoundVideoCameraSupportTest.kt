@@ -1,0 +1,76 @@
+/*
+ * This file is part of easygram, a fork of Telegram for Android.
+ * It is licensed under GNU GPL v. 2 or later.
+ * You should have received a copy of the license in this archive (see LICENSE).
+ *
+ * Copyright webarmour, 2026.
+ */
+
+package org.telegram.easygram.roundvideo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RoundVideoCameraSupportTest {
+
+    @Test
+    fun focalLengthScore_prefersWide26mmEquivalentRearLens() {
+        // 36mm equivalent: focal * 36 / sensorSide
+        // Wide ~26mm (e.g. 5.2mm on 7.2mm sensor -> 26.0mm equiv -> score 0)
+        val wideScore = RoundVideoCameraSupport.focalLengthScore(7.2f, 5.4f, floatArrayOf(5.2f))
+        // Ultrawide ~13mm (2.6mm on 7.2mm sensor -> score 13)
+        val ultraWideScore = RoundVideoCameraSupport.focalLengthScore(7.2f, 5.4f, floatArrayOf(2.6f))
+        // Telephoto ~78mm (15.6mm on 7.2mm sensor -> score 52)
+        val teleScore = RoundVideoCameraSupport.focalLengthScore(7.2f, 5.4f, floatArrayOf(15.6f))
+
+        assertEquals(0f, wideScore, 1e-4f)
+        assertTrue(wideScore < ultraWideScore)
+        assertTrue(ultraWideScore < teleScore)
+
+        assertEquals(Float.POSITIVE_INFINITY, RoundVideoCameraSupport.focalLengthScore(0f, 0f, floatArrayOf(5f)), 0f)
+        assertEquals(Float.POSITIVE_INFINITY, RoundVideoCameraSupport.focalLengthScore(7.2f, 5.4f, null), 0f)
+    }
+
+    @Test
+    fun qualityMinSideAndPerCameraFeatures_matchSpecification() {
+        assertEquals(320, RoundVideoCameraSupport.qualityMinSidePx("COMPACT"))
+        assertEquals(384, RoundVideoCameraSupport.qualityMinSidePx("DEFAULT_TELEGRAM"))
+        assertEquals(384, RoundVideoCameraSupport.qualityMinSidePx("TELEGRAM"))
+        assertEquals(400, RoundVideoCameraSupport.qualityMinSidePx("MEDIUM"))
+        assertEquals(400, RoundVideoCameraSupport.qualityMinSidePx("IPHONE_LIKE"))
+        assertEquals(480, RoundVideoCameraSupport.qualityMinSidePx("HIGH"))
+        assertEquals(640, RoundVideoCameraSupport.qualityMinSidePx("MAX"))
+        assertEquals(640, RoundVideoCameraSupport.qualityMinSidePx("TELEGRAM_NOTE_MAX"))
+        assertEquals(-1, RoundVideoCameraSupport.qualityMinSidePx("UNKNOWN"))
+
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("optical_stabilization"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("focus"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("manual_iso"))
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("fps"))
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("zoom"))
+    }
+
+    @Test
+    fun nullableModeAndFpsBounds_handleStandardAndNonStandardRanges() {
+        val names = arrayOf("OFF", "FAST", "HIGH_QUALITY")
+        val codes = intArrayOf(0, 1, 2)
+        assertTrue(RoundVideoCameraSupport.nullableMode("OEM_DEFAULT", intArrayOf(1), names, codes))
+        assertFalse(RoundVideoCameraSupport.nullableMode("OEM_DEFAULT", intArrayOf(), names, codes))
+        assertFalse(RoundVideoCameraSupport.nullableMode("OEM_DEFAULT", null, names, codes))
+        assertTrue(RoundVideoCameraSupport.nullableMode("FAST", intArrayOf(0, 1), names, codes))
+        assertFalse(RoundVideoCameraSupport.nullableMode("HIGH_QUALITY", intArrayOf(0, 1), names, codes))
+
+        // Standard upper bounds present: requires exact upper match
+        assertTrue(RoundVideoCameraSupport.fpsSupportedByBounds(30, intArrayOf(15, 30), intArrayOf(30, 30)))
+        assertFalse(RoundVideoCameraSupport.fpsSupportedByBounds(24, intArrayOf(15, 30), intArrayOf(30, 30)))
+        // Non-standard upper bounds only: falls back to contains()
+        assertTrue(RoundVideoCameraSupport.fpsSupportedByBounds(24, intArrayOf(10), intArrayOf(45)))
+
+        assertNotNull(RoundVideoCameraSupport.allModes("noise"))
+        assertNull(RoundVideoCameraSupport.allModes("software_only_setting"))
+    }
+}

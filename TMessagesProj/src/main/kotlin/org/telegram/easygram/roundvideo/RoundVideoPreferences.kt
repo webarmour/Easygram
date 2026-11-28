@@ -30,7 +30,6 @@ import io.github.webarmour.videomessagerecorder.camera.ShadingSetting
 import io.github.webarmour.videomessagerecorder.camera.StabilizationSetting
 import io.github.webarmour.videomessagerecorder.camera.TonemapSetting
 import io.github.webarmour.videomessagerecorder.camera.VideoQuality
-import org.telegram.ui.Components.RoundVideoCameraSupport
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -226,7 +225,7 @@ object RoundVideoPreferences {
         val focus = fromPref(p, FOCUS, FocusSetting::class.java, DEFAULT_FOCUS)
 
         val enablePrewarm = p.getBoolean(ENABLE_CONCURRENT_PREWARM, DEFAULT_ENABLE_CONCURRENT_PREWARM) &&
-            support.isPrewarmAvailable
+            support.isPrewarmAvailable()
         val prewarmFps = p.getInt(CONCURRENT_PREWARM_FPS, DEFAULT_CONCURRENT_PREWARM_FPS)
 
         val requestedFps = p.getInt(FPS, DEFAULT_FPS)
@@ -235,9 +234,9 @@ object RoundVideoPreferences {
             p.getInt(ZOOM, java.lang.Float.floatToIntBits(DEFAULT_ZOOM)),
         )
         val faceMetering = p.getBoolean(FACE_AWARE_METERING, DEFAULT_FACE_AWARE_METERING) &&
-            support.isFaceMeteringAvailable
+            support.isFaceMeteringAvailable()
         val faceExposure = p.getBoolean(FACE_AWARE_EXPOSURE, DEFAULT_FACE_AWARE_EXPOSURE) &&
-            faceMetering && support.isFaceExposureAvailable
+            faceMetering && support.isFaceExposureAvailable()
 
         Log.i(
             "RoundVideoDiag",
@@ -249,8 +248,8 @@ object RoundVideoPreferences {
                 " opticalStab=$opticalStabilization (supported=${support.optionAvailable(OPTICAL_STABILIZATION, opticalStabilization.name)})" +
                 " stab=$stabilization (supported=${support.optionAvailable(STABILIZATION, stabilization.name)})" +
                 " noise=$noise (supported=${support.optionAvailable(NOISE, noise.name)})" +
-                " faceMetering=$faceMetering (avail=${support.isFaceMeteringAvailable})" +
-                " faceExposure=$faceExposure (avail=${support.isFaceExposureAvailable})",
+                " faceMetering=$faceMetering (avail=${support.isFaceMeteringAvailable()})" +
+                " faceExposure=$faceExposure (avail=${support.isFaceExposureAvailable()})",
         )
 
         val customConfig = RecordingConfig(

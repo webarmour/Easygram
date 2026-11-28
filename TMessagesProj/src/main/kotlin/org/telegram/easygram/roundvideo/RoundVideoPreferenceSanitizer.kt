@@ -10,7 +10,6 @@ package org.telegram.easygram.roundvideo
 
 import android.content.Context
 import android.content.SharedPreferences
-import org.telegram.ui.Components.RoundVideoCameraSupport
 import java.util.Locale
 import kotlin.math.abs
 
@@ -29,22 +28,7 @@ internal interface RoundVideoCameraSupportQuery {
     fun isFaceExposureAvailable(): Boolean
 }
 
-private class RoundVideoCameraSupportAdapter(
-    private val support: RoundVideoCameraSupport,
-) : RoundVideoCameraSupportQuery {
-    override fun optionAvailable(key: String, value: String): Boolean = support.optionAvailable(key, value)
-    override fun rowAvailable(key: String): Boolean = support.rowAvailable(key)
-    override fun firstSupported(key: String, fallback: String, vararg candidates: String): String =
-        support.firstSupported(key, fallback, *candidates)
-    override fun canHoldFps(fps: Int): Boolean = support.canHoldFps(fps)
-    override fun isPrewarmAvailable(): Boolean = support.isPrewarmAvailable
-    override fun hasMultipleCameras(): Boolean = support.hasMultipleCameras()
-    override fun isFaceMeteringAvailable(): Boolean = support.isFaceMeteringAvailable
-    override fun isFaceExposureAvailable(): Boolean = support.isFaceExposureAvailable
-}
-
-internal fun RoundVideoCameraSupport.asQuery(): RoundVideoCameraSupportQuery =
-    RoundVideoCameraSupportAdapter(this)
+internal fun RoundVideoCameraSupport.asQuery(): RoundVideoCameraSupportQuery = this
 
 /**
  * Validates all stored round-video preferences against the device's actual Camera2 capabilities,
@@ -64,7 +48,7 @@ object RoundVideoPreferenceSanitizer {
             RoundVideoPreferences.PREFS_NAME,
             Context.MODE_PRIVATE,
         )
-        sanitizePreferences(prefs, RoundVideoCameraSupportAdapter(support))
+        sanitizePreferences(prefs, support)
     }
 
     internal fun normalizeLegacyQuality(rawQuality: String?): String? = when (rawQuality) {
