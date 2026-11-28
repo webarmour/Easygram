@@ -21,7 +21,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.M3ExpressiveTrack;
+import org.telegram.easygram.m3e.M3ExpressiveTrack;
 import org.telegram.easygram.settings.EasygramPreferences;
 
 /**

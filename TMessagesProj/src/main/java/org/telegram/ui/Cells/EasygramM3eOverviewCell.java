@@ -19,8 +19,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.M3ExpressiveTrack;
-import org.telegram.ui.Components.M3PlayPauseIcon;
+import org.telegram.easygram.m3e.M3ExpressiveTrack;
+import org.telegram.easygram.m3e.M3PlayPauseIcon;
 
 /**
  * What the main M3E switch turns on, as live previews drawn with the same code as the app: the song in a chat

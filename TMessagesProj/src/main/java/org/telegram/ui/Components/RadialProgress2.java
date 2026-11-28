@@ -18,6 +18,9 @@ import android.view.View;
 
 import androidx.annotation.Keep;
 
+import org.telegram.easygram.m3e.M3ExpressiveLoader;
+import org.telegram.easygram.m3e.M3ExpressiveTrack;
+import org.telegram.easygram.m3e.M3PlayPauseIcon;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;

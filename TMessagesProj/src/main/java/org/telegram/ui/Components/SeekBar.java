@@ -22,6 +22,7 @@ import android.util.Pair;
 import android.view.MotionEvent;
 import android.view.View;
 
+import org.telegram.easygram.m3e.M3ExpressiveTrack;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;

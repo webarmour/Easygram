@@ -8,6 +8,9 @@
 
 package org.telegram.ui.Components;
 
+import org.telegram.easygram.m3e.M3ExpressiveTrack;
+import org.telegram.easygram.m3e.M3PlayPauseDrawable;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;

@@ -20,6 +20,7 @@ import android.view.animation.DecelerateInterpolator;
 
 import androidx.annotation.Keep;
 
+import org.telegram.easygram.m3e.M3ExpressiveLoader;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.ActionBar.Theme;

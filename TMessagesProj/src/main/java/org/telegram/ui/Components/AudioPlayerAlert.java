@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Components;
 
+import org.telegram.easygram.m3e.M3PlayPauseDrawable;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatString;

@@ -40,8 +40,8 @@ import org.telegram.messenger.MusicPlayerService
 import org.telegram.messenger.MusicPlayerWidgetLargeProvider
 import org.telegram.messenger.MusicPlayerWidgetProvider
 import org.telegram.messenger.R
-import org.telegram.ui.Components.M3ExpressiveTrack
-import org.telegram.ui.Components.M3PlayPauseIcon
+import org.telegram.easygram.m3e.M3ExpressiveTrack
+import org.telegram.easygram.m3e.M3PlayPauseIcon
 import org.telegram.ui.LaunchActivity
 import kotlin.math.PI
 import kotlin.math.abs

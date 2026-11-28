@@ -234,7 +234,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
   - `EasygramTranscriptionReveal.java` (360 строк) → `EasygramTranscriptionReveal.kt`
 
 #### 3.2 Material 3 Expressive и аудиоволны (12 Java-файлов, 2 372 строки → `org.telegram.easygram.m3e`)
-- [ ] Ядро рендеринга: `M3ExpressiveLoader.java` (302), `M3ExpressiveTrack.java` (335), `M3PlayPauseIcon.java` (195), `M3PlayPauseDrawable.java` (105) → Kotlin
+- [x] Ядро рендеринга: `M3ExpressiveLoader.java` (302), `M3ExpressiveTrack.java` (335), `M3PlayPauseIcon.java` (195), `M3PlayPauseDrawable.java` (105) → Kotlin в `org.telegram.easygram.m3e` (4 теста)
 - [ ] Анализ аудио: `AudioWaveformGenerator.java` (291), `MusicBeatTracker.java` (187), `DrumOnsetDetector.java` (158) → Kotlin
 - [ ] Настройки и превью-ячейки: `M3ExpressiveSettingsActivity.java` (285), `EasygramM3eOverviewCell.java` (128), `EasygramLoaderPreviewCell.java` (115), `EasygramWavePreviewCell.java` (118), `EasygramMiniWavePreviewCell.java` (153) → Kotlin
 
@@ -314,8 +314,8 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | Готово | `2 / 2` | `MusicWidgetUpdater.java` → `MusicWidgetColors.kt` + `MusicWidgetRenderer.kt` + `MusicWidgetUpdater.kt` (`org.telegram.easygram.widget`), провайдеры виджетов на Kotlin (`src/main/kotlin/org/telegram/messenger/`), старые `.java` удалены, 5 тестов + `assembleAfatDebug` |
 | **Фаза 2** | Вынос логики Easygram из апстримных монолитов | Готово | `8 / 8` | `MessagesStorage.java` (`+359/-2` → `+14/-1`), `VideoPlayer.java` (`-140`), `InstantCameraView.java` (`+461/-3` → `+155/-3`), `CacheControlActivity.java` (`+502/-107` → `+211/-107`), `ChatActivityEnterView.java` (`+513/-78` → `+360/-78`), `ChatActivity.java` (`+668/-38` → `+269/-45`), `ChatAttachAlertPhotoLayout.java` (`+371/-30` → `+299/-30`), `PhotoViewer.java` (`-75`) + `MainTabsActivity.java` (`-20`) — 41 новый JVM-тест + `assembleAfatDebug` |
 | **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | Готово | `5 / 5` | Все 12 файлов ASR/Local AI перенесены в `org.telegram.easygram.asr(.ui)` (15 Kotlin-файлов, старые `.java` удалены, `audio.c`/`proguard-rules.pro`/`asr_models_mirror.py` обновлены), 18 тестов + `assembleAfatDebug` |
-| **Фаза 3.2** | Миграция M3E и аудиоволн на Kotlin (12 файлов) | Не начато | `0 / 3` | — |
+| **Фаза 3.2** | Миграция M3E и аудиоволн на Kotlin (12 файлов) | В процессе | `1 / 3` | Ядро рендеринга (`M3ExpressiveLoader`, `M3ExpressiveTrack`, `M3PlayPauseIcon`, `M3PlayPauseDrawable`) перенесено в `org.telegram.easygram.m3e`, 4 теста + `assembleAfatDebug` |
 | **Фаза 3.3** | Миграция Round Video поддержки на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Не начато | `0 / 4` | — |
-| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`126 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`, `MessageArchiveStorage`, `M3eBeatAudioAnalyzer`, `RoundVideoSessionController`, `PackageStorageUsage`, `DictationInputController`, `ChatActivity` delegates, `EmbeddedPhotoPickerController`, `PhotoMenuCustomizer`, `MainTabsConfigHelper`, `EasygramAsr*` — 18 тестов) |
+| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`130 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`, `MessageArchiveStorage`, `M3eBeatAudioAnalyzer`, `RoundVideoSessionController`, `PackageStorageUsage`, `DictationInputController`, `ChatActivity` delegates, `EmbeddedPhotoPickerController`, `PhotoMenuCustomizer`, `MainTabsConfigHelper`, `EasygramAsr*`, `M3ExpressiveCore`) |

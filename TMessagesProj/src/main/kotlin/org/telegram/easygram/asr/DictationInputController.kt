@@ -33,7 +33,7 @@ import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.ChatActivityEnterView
 import org.telegram.ui.Components.ChatActivityEnterViewAnimatedIconView
 import org.telegram.ui.Components.EditTextCaption
-import org.telegram.ui.Components.M3ExpressiveLoader
+import org.telegram.easygram.m3e.M3ExpressiveLoader
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min

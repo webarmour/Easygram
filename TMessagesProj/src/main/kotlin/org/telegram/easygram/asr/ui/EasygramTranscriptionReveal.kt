@@ -22,7 +22,7 @@ import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessageObject
 import org.telegram.ui.Components.CubicBezierInterpolator
-import org.telegram.ui.Components.M3ExpressiveLoader
+import org.telegram.easygram.m3e.M3ExpressiveLoader
 import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.max

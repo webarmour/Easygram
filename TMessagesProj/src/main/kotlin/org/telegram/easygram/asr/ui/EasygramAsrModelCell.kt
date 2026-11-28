@@ -29,7 +29,7 @@ import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.CubicBezierInterpolator
 import org.telegram.ui.Components.LayoutHelper
-import org.telegram.ui.Components.M3ExpressiveLoader
+import org.telegram.easygram.m3e.M3ExpressiveLoader
 import org.telegram.ui.Components.RadioButton
 import kotlin.math.abs
 import kotlin.math.min

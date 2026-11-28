@@ -12,6 +12,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 
+import org.telegram.easygram.m3e.M3ExpressiveLoader;
 import org.telegram.messenger.AndroidUtilities;
 
 public class CircularProgressDrawable extends Drawable {

@@ -25,7 +25,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.M3ExpressiveLoader;
+import org.telegram.easygram.m3e.M3ExpressiveLoader;
 
 /** Live preview of the Material 3 Expressive loaders, shown under the M3E switch in "Other settings". */
 public class EasygramLoaderPreviewCell extends View {

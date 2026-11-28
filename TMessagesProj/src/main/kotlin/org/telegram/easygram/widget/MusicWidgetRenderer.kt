@@ -23,8 +23,8 @@ import android.os.Build
 import androidx.palette.graphics.Palette
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
-import org.telegram.ui.Components.M3ExpressiveTrack
-import org.telegram.ui.Components.M3PlayPauseIcon
+import org.telegram.easygram.m3e.M3ExpressiveTrack
+import org.telegram.easygram.m3e.M3PlayPauseIcon
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt

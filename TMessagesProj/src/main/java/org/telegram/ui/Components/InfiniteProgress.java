@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 
+import org.telegram.easygram.m3e.M3ExpressiveLoader;
 import org.telegram.messenger.AndroidUtilities;
 
 public class InfiniteProgress {
