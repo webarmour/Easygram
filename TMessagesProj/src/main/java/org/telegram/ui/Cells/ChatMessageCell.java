@@ -11244,7 +11244,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             (
                 TranscribeButton.hasRealPremium(currentAccount)
                 ||
-                org.telegram.messenger.asr.EasygramAsrTranscriber.canTranscribe(currentMessageObject)
+                org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(currentMessageObject)
                 ||
                 TranscribeButton.isFreeTranscribeInChat(currentMessageObject)
                 ||

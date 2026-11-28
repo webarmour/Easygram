@@ -220,13 +220,13 @@ public class TranscribeButton {
         if (BuildVars.LOGS_ENABLED) {
             MessageObject mo = parent.getMessageObject();
             FileLog.d("easygram asr: tap open=" + shouldBeOpen + " loading=" + loading + " premium=" + premium
-                    + " local=" + org.telegram.messenger.asr.EasygramAsrTranscriber.canTranscribe(mo)
+                    + " local=" + org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(mo)
                     + " transcribing=" + isTranscribing(mo)
                     + " saved=" + (mo != null && mo.messageOwner != null ? (mo.messageOwner.voiceTranscription == null ? "null" : "\"" + mo.messageOwner.voiceTranscription.length() + " chars\"") + " final=" + mo.messageOwner.voiceTranscriptionFinal : "-"));
         }
         if (!shouldBeOpen) {
             processClick = !loading;
-            if ((premium || org.telegram.messenger.asr.EasygramAsrTranscriber.canTranscribe(parent.getMessageObject()) || canTranscribeTrial(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
+            if ((premium || org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(parent.getMessageObject()) || canTranscribeTrial(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
                 setLoading(true, true);
             }
         } else {
@@ -240,7 +240,7 @@ public class TranscribeButton {
         }
         pressed = false;
         if (processClick) {
-            if (!premium && !org.telegram.messenger.asr.EasygramAsrTranscriber.canTranscribe(parent.getMessageObject()) && toOpen) {
+            if (!premium && !org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(parent.getMessageObject()) && toOpen) {
                 if (canTranscribeTrial(parent.getMessageObject()) || parent.getMessageObject() != null && parent.getMessageObject().messageOwner != null && !TextUtils.isEmpty(parent.getMessageObject().messageOwner.voiceTranscription)) {
                     transcribePressed(parent.getMessageObject(), toOpen, parent.getDelegate());
                 } else {
@@ -733,7 +733,7 @@ public class TranscribeButton {
         int messageId = messageObject.messageOwner.id;
         // easygram: an empty saved result ("No words recognized", also what a failed server request leaves behind)
         // is transcribed again on the device instead of being shown forever
-        final boolean local = !forceServer && org.telegram.messenger.asr.EasygramAsrTranscriber.canTranscribe(messageObject);
+        final boolean local = !forceServer && org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(messageObject);
         if (open) {
             if (messageObject.messageOwner.voiceTranscription != null && messageObject.messageOwner.voiceTranscriptionFinal
                     && !((local || forceServer) && TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription))) {
@@ -870,7 +870,7 @@ public class TranscribeButton {
         transcribeOperationsByDialogPosition.put((Integer) reqInfoHash(messageObject), messageObject);
         final int key = reqInfoHash(messageObject);
         final boolean allowOtherLang = asrLangHintShown.remove(key);
-        org.telegram.messenger.asr.EasygramAsrTranscriber.transcribe(messageObject, lang, allowOtherLang, (text, error, msgLang) -> {
+        org.telegram.easygram.asr.EasygramAsrTranscriber.transcribe(messageObject, lang, allowOtherLang, (text, error, msgLang) -> {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("easygram asr: result error=" + error + " lang=" + msgLang + " text=" + (text == null ? "null" : text.length() + " chars"));
             }
@@ -878,8 +878,8 @@ public class TranscribeButton {
                 if (transcribeOperationsByDialogPosition != null) {
                     transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
                 }
-                if (error == org.telegram.messenger.asr.EasygramAsrTranscriber.ERROR_NO_LANG_MODEL) {
-                    if (org.telegram.messenger.asr.EasygramAsrTranscriber.hasServerTranscription(messageObject)) {
+                if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_NO_LANG_MODEL) {
+                    if (org.telegram.easygram.asr.EasygramAsrTranscriber.hasServerTranscription(messageObject)) {
                         // Telegram can transcribe it: better than a model of the wrong language
                         transcribePressed(messageObject, true, delegate, true);
                         return;
@@ -900,9 +900,9 @@ public class TranscribeButton {
                 }
                 NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                 int res;
-                if (error == org.telegram.messenger.asr.EasygramAsrTranscriber.ERROR_TOO_LONG) {
+                if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_TOO_LONG) {
                     res = org.telegram.messenger.R.string.EasygramAsrErrorTooLong;
-                } else if (error == org.telegram.messenger.asr.EasygramAsrTranscriber.ERROR_DOWNLOAD) {
+                } else if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_DOWNLOAD) {
                     res = org.telegram.messenger.R.string.EasygramAsrErrorDownload;
                 } else {
                     res = org.telegram.messenger.R.string.EasygramAsrError;
@@ -1002,7 +1002,7 @@ public class TranscribeButton {
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
         }
-        if (isFreeTranscribeInChat(messageObject) || org.telegram.messenger.asr.EasygramAsrTranscriber.canTranscribe(messageObject)) {
+        if (isFreeTranscribeInChat(messageObject) || org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(messageObject)) {
             return false;
         }
         if (!TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription)) {
