@@ -1,0 +1,484 @@
+/*
+ * This file is part of easygram, a fork of Telegram for Android.
+ * It is licensed under GNU GPL v. 2 or later.
+ * You should have received a copy of the license in this archive (see LICENSE).
+ *
+ * Copyright webarmour, 2026.
+ */
+
+package org.telegram.easygram.roundvideo
+
+import android.content.SharedPreferences
+import io.github.webarmour.videomessagerecorder.camera.VideoQuality
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+
+class RoundVideoPreferenceSanitizerTest {
+
+    @Test
+    fun seedMissingDefaults_writesExpectedKeysAndPreservesUserChoices() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit()
+            .putBoolean(RoundVideoPreferences.MODE, false)
+            .putInt(RoundVideoPreferences.FPS, 24)
+            .putString(RoundVideoPreferences.QUALITY, "HIGH")
+            .apply()
+
+        RoundVideoPreferences.seedMissingDefaults(prefs)
+
+        // Existing user choices are preserved.
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.MODE, true))
+        assertEquals(24, prefs.getInt(RoundVideoPreferences.FPS, -1))
+        assertEquals("HIGH", prefs.getString(RoundVideoPreferences.QUALITY, null))
+
+        // Missing defaults are seeded with exact expected values & storage types.
+        assertTrue(prefs.getBoolean("easygram_native_defaults_initialized_v1", false))
+        assertTrue(prefs.getBoolean(RoundVideoPreferences.RECORDER, false))
+        assertEquals(2_000_000, prefs.getInt(RoundVideoPreferences.BITRATE, -1))
+        assertTrue(prefs.getBoolean(RoundVideoPreferences.HOLD_FPS, false))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.LOW_LIGHT_BOOST, true))
+        assertEquals("OFF", prefs.getString(RoundVideoPreferences.AE_PRIORITY, null))
+        assertEquals(-4, prefs.getInt(RoundVideoPreferences.EXPOSURE_STEPS, 0))
+        assertEquals("AUTO", prefs.getString(RoundVideoPreferences.AWB, null))
+        assertEquals("CONTINUOUS_VIDEO", prefs.getString(RoundVideoPreferences.FOCUS, null))
+        assertEquals("HZ_60", prefs.getString(RoundVideoPreferences.ANTIBANDING, null))
+        assertEquals(
+            0.8f,
+            java.lang.Float.intBitsToFloat(prefs.getInt(RoundVideoPreferences.ZOOM, 0)),
+            0.0001f,
+        )
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.REAR_GL_ZOOM, true))
+        assertEquals("OFF", prefs.getString(RoundVideoPreferences.NOISE, null))
+        assertEquals("OEM_DEFAULT", prefs.getString(RoundVideoPreferences.STABILIZATION, null))
+        assertEquals("ON", prefs.getString(RoundVideoPreferences.OPTICAL_STABILIZATION, null))
+        assertEquals("HIGH_QUALITY", prefs.getString(RoundVideoPreferences.EDGE, null))
+        assertEquals("HIGH_QUALITY", prefs.getString(RoundVideoPreferences.COLOR_CORRECTION, null))
+        assertEquals("HIGH_QUALITY", prefs.getString(RoundVideoPreferences.TONEMAP, null))
+        assertEquals(128_000, prefs.getInt(RoundVideoPreferences.AUDIO_BITRATE, -1))
+        assertEquals(200, prefs.getInt(RoundVideoPreferences.RECORDING_START_DELAY, -1))
+        assertEquals(60, prefs.getInt(RoundVideoPreferences.MAX_DURATION, -1))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.ENABLE_CONCURRENT_PREWARM, true))
+        assertEquals(30, prefs.getInt(RoundVideoPreferences.CONCURRENT_PREWARM_FPS, -1))
+        assertTrue(prefs.getBoolean(RoundVideoPreferences.FACE_AWARE_METERING, false))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true))
+    }
+
+    @Test
+    fun normalizeLegacyQuality_mapsLegacyNamesAndKeepsModernNames() {
+        assertEquals("DEFAULT_TELEGRAM", RoundVideoPreferenceSanitizer.normalizeLegacyQuality("TELEGRAM"))
+        assertEquals("MEDIUM", RoundVideoPreferenceSanitizer.normalizeLegacyQuality("IPHONE_LIKE"))
+        assertEquals("MAX", RoundVideoPreferenceSanitizer.normalizeLegacyQuality("TELEGRAM_NOTE_MAX"))
+        assertEquals("MAX", RoundVideoPreferenceSanitizer.normalizeLegacyQuality("QHD"))
+        assertEquals("HIGH", RoundVideoPreferenceSanitizer.normalizeLegacyQuality("HIGH"))
+        assertEquals("COMPACT", RoundVideoPreferenceSanitizer.normalizeLegacyQuality("COMPACT"))
+        assertNull(RoundVideoPreferenceSanitizer.normalizeLegacyQuality(null))
+    }
+
+    @Test
+    fun resolveVideoQuality_andCapForTelegramRoundVideo() {
+        assertEquals(VideoQuality.TELEGRAM, RoundVideoPreferences.resolveVideoQuality("DEFAULT_TELEGRAM"))
+        assertEquals(VideoQuality.IPHONE_LIKE, RoundVideoPreferences.resolveVideoQuality("MEDIUM"))
+        assertEquals(VideoQuality.TELEGRAM_NOTE_MAX, RoundVideoPreferences.resolveVideoQuality("MAX"))
+        assertEquals(VideoQuality.COMPACT, RoundVideoPreferences.resolveVideoQuality("COMPACT"))
+        assertEquals(VideoQuality.TELEGRAM_NOTE_MAX, RoundVideoPreferences.resolveVideoQuality("UNKNOWN_VALUE"))
+        assertEquals(VideoQuality.TELEGRAM_NOTE_MAX, RoundVideoPreferences.resolveVideoQuality(null))
+
+        assertEquals(
+            VideoQuality.TELEGRAM_NOTE_MAX,
+            RoundVideoPreferences.capQualityForTelegramRoundVideo(VideoQuality.TELEGRAM_NOTE_MAX, 640, 640),
+        )
+        assertEquals(
+            VideoQuality.TELEGRAM_NOTE_MAX,
+            RoundVideoPreferences.capQualityForTelegramRoundVideo(VideoQuality.TELEGRAM_NOTE_MAX, 1280, 1280),
+        )
+        assertEquals(
+            VideoQuality.FULL_HD,
+            RoundVideoPreferences.capQualityForTelegramRoundVideo(VideoQuality.TELEGRAM_NOTE_MAX, 1440, 1440),
+        )
+        assertEquals(
+            VideoQuality.FULL_HD,
+            RoundVideoPreferences.capQualityForTelegramRoundVideo(VideoQuality.TELEGRAM_NOTE_MAX, 1280, 1281),
+        )
+    }
+
+    @Test
+    fun profileLimitsAndClamping_followExactProductRules() {
+        // Automatic mode is always capped to 30s and 200ms start delay.
+        assertTrue(RoundVideoPreferences.isThirtySecondProfile(isAutomatic = true, quality = "COMPACT", bitrate = 500_000))
+        assertEquals(30, RoundVideoPreferences.clampRecordingDurationSeconds(isAutomatic = true, configured = 60, maxAllowed = 60))
+        assertEquals(200L, RoundVideoPreferences.clampRecordingStartDelayMs(isAutomatic = true, saved = 0))
+
+        // Manual MAX/TELEGRAM_NOTE_MAX/QHD at >= 2 Mbps -> 30s profile.
+        assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "MAX", 2_000_000))
+        assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "TELEGRAM_NOTE_MAX", 3_000_000))
+        assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "QHD", 2_000_000))
+        // Lower bitrate or lower resolution -> 60s profile.
+        assertFalse(RoundVideoPreferences.isThirtySecondProfile(false, "MAX", 1_500_000))
+        assertFalse(RoundVideoPreferences.isThirtySecondProfile(false, "HIGH", 2_000_000))
+
+        // Clamping checks.
+        assertEquals(1, RoundVideoPreferences.clampRecordingDurationSeconds(false, 0, 60))
+        assertEquals(1, RoundVideoPreferences.clampRecordingDurationSeconds(false, -10, 30))
+        assertEquals(30, RoundVideoPreferences.clampRecordingDurationSeconds(false, 60, 30))
+        assertEquals(45, RoundVideoPreferences.clampRecordingDurationSeconds(false, 45, 60))
+
+        assertEquals(0L, RoundVideoPreferences.clampRecordingStartDelayMs(false, -50))
+        assertEquals(0L, RoundVideoPreferences.clampRecordingStartDelayMs(false, 0))
+        assertEquals(750L, RoundVideoPreferences.clampRecordingStartDelayMs(false, 750))
+        assertEquals(2000L, RoundVideoPreferences.clampRecordingStartDelayMs(false, 9999))
+
+        assertEquals(500_000, RoundVideoPreferences.clampBitrate(100_000))
+        assertEquals(1_500_000, RoundVideoPreferences.clampBitrate(1_500_000))
+        assertEquals(2_000_000, RoundVideoPreferences.clampBitrate(5_000_000))
+    }
+
+    @Test
+    fun formatFloatOptions_useLocaleUsDotSeparator() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale("ru", "RU"))
+            assertEquals("0", RoundVideoPreferenceSanitizer.formatFocusDistanceOption(0f))
+            assertEquals("0.5", RoundVideoPreferenceSanitizer.formatFocusDistanceOption(0.5f))
+            assertEquals("1", RoundVideoPreferenceSanitizer.formatFocusDistanceOption(1.0f))
+            assertEquals("10", RoundVideoPreferenceSanitizer.formatFocusDistanceOption(10.0f))
+
+            assertEquals("0.8", RoundVideoPreferenceSanitizer.formatZoomOption(0.8f))
+            assertEquals("1.0", RoundVideoPreferenceSanitizer.formatZoomOption(1.0f))
+            assertEquals("2.0", RoundVideoPreferenceSanitizer.formatZoomOption(2.0f))
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun nearestSupportedInt_selectsCurrentOrClosestCandidateOrFallback() {
+        val support = FakeCameraSupportQuery(
+            supportedOptions = mapOf(
+                RoundVideoPreferences.MANUAL_ISO to setOf("200", "800"),
+            ),
+        )
+        // Current supported -> unchanged
+        assertEquals(
+            200,
+            RoundVideoPreferenceSanitizer.nearestSupportedInt(
+                support,
+                RoundVideoPreferences.MANUAL_ISO,
+                200,
+                400,
+                intArrayOf(100, 200, 400, 800),
+            ),
+        )
+        // 500 is equidistant (300) to 200 and 800; strict `<` keeps earlier candidate (200)
+        assertEquals(
+            200,
+            RoundVideoPreferenceSanitizer.nearestSupportedInt(
+                support,
+                RoundVideoPreferences.MANUAL_ISO,
+                500,
+                400,
+                intArrayOf(100, 200, 400, 800),
+            ),
+        )
+        // 600 is closer to 800
+        assertEquals(
+            800,
+            RoundVideoPreferenceSanitizer.nearestSupportedInt(
+                support,
+                RoundVideoPreferences.MANUAL_ISO,
+                600,
+                400,
+                intArrayOf(100, 200, 400, 800),
+            ),
+        )
+        // No candidates supported -> fallback
+        assertEquals(
+            400,
+            RoundVideoPreferenceSanitizer.nearestSupportedInt(
+                FakeCameraSupportQuery(),
+                RoundVideoPreferences.MANUAL_ISO,
+                600,
+                400,
+                intArrayOf(100, 200, 400, 800),
+            ),
+        )
+    }
+
+    @Test
+    fun sanitizeMode_handlesUnavailableRowAndUnsupportedCurrent() {
+        val unavailableWithOff = FakeCameraSupportQuery(
+            unavailableRows = setOf(RoundVideoPreferences.DISTORTION),
+            supportedOptions = mapOf(RoundVideoPreferences.DISTORTION to setOf("OFF")),
+        )
+        assertEquals(
+            "OFF",
+            RoundVideoPreferenceSanitizer.sanitizeMode(
+                unavailableWithOff,
+                RoundVideoPreferences.DISTORTION,
+                "HIGH_QUALITY",
+                "OFF",
+                "FAST",
+                "HIGH_QUALITY",
+            ),
+        )
+
+        val unavailableWithoutInactive = FakeCameraSupportQuery(
+            unavailableRows = setOf(RoundVideoPreferences.DISTORTION),
+            supportedOptions = mapOf(RoundVideoPreferences.DISTORTION to emptySet()),
+        )
+        assertEquals(
+            "OEM_DEFAULT",
+            RoundVideoPreferenceSanitizer.sanitizeMode(
+                unavailableWithoutInactive,
+                RoundVideoPreferences.DISTORTION,
+                "HIGH_QUALITY",
+                "OFF",
+                "FAST",
+            ),
+        )
+
+        val availableLimited = FakeCameraSupportQuery(
+            supportedOptions = mapOf(RoundVideoPreferences.NOISE to setOf("FAST", "OEM_DEFAULT")),
+        )
+        assertEquals(
+            "FAST",
+            RoundVideoPreferenceSanitizer.sanitizeMode(
+                availableLimited,
+                RoundVideoPreferences.NOISE,
+                "HIGH_QUALITY",
+                "OFF",
+                "OFF",
+                "MINIMAL",
+                "FAST",
+                "HIGH_QUALITY",
+            ),
+        )
+    }
+
+    @Test
+    fun sanitizePreferences_migratesLegacyPrefsAndClampsUnsupportedHardwareOptions() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit()
+            .putBoolean(RoundVideoPreferences.MODE, true)
+            .putString(RoundVideoPreferences.QUALITY, "QHD")
+            .putInt(RoundVideoPreferences.BITRATE, 2_000_000)
+            .putInt(RoundVideoPreferences.FPS, 60)
+            .putBoolean(RoundVideoPreferences.HOLD_FPS, true)
+            .putBoolean(RoundVideoPreferences.ENABLE_CONCURRENT_PREWARM, true)
+            .putBoolean(RoundVideoPreferences.REMEMBER_LAST_CAMERA, true)
+            .putString(RoundVideoPreferences.CONCURRENT_PREWARM_FPS, "15") // legacy String storage
+            .putInt(RoundVideoPreferences.ZOOM, java.lang.Float.floatToIntBits(0.8f))
+            .putInt(RoundVideoPreferences.MANUAL_FOCUS_DISTANCE, java.lang.Float.floatToIntBits(5f))
+            .putBoolean(RoundVideoPreferences.REAR_GL_ZOOM, true)
+            .putInt(RoundVideoPreferences.MAX_DURATION, 60)
+            .apply()
+
+        val support = FakeCameraSupportQuery(
+            supportedOptions = mapOf(
+                RoundVideoPreferences.QUALITY to setOf("MAX", "HIGH"),
+                RoundVideoPreferences.FPS to setOf("30", "24"),
+                RoundVideoPreferences.CONCURRENT_PREWARM_FPS to setOf("15", "30"),
+                RoundVideoPreferences.ZOOM to setOf("1.0", "1.5"),
+                RoundVideoPreferences.MANUAL_FOCUS_DISTANCE to setOf("0", "1"),
+                RoundVideoPreferences.DISTORTION to setOf("OFF"),
+                RoundVideoPreferences.HOT_PIXEL to setOf("OEM_DEFAULT"),
+            ),
+            unavailableRows = setOf(
+                RoundVideoPreferences.REAR_GL_ZOOM,
+                RoundVideoPreferences.DISTORTION,
+                RoundVideoPreferences.HOT_PIXEL,
+            ),
+            canHoldFpsPredicate = { false },
+            prewarmAvailable = false,
+            multipleCameras = false,
+        )
+
+        RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, support)
+
+        assertEquals("MAX", prefs.getString(RoundVideoPreferences.QUALITY, null))
+        assertEquals(30, prefs.getInt(RoundVideoPreferences.FPS, -1))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.HOLD_FPS, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.ENABLE_CONCURRENT_PREWARM, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.REMEMBER_LAST_CAMERA, true))
+        assertEquals(15, prefs.getInt(RoundVideoPreferences.CONCURRENT_PREWARM_FPS, -1))
+        assertEquals(
+            1.0f,
+            java.lang.Float.intBitsToFloat(prefs.getInt(RoundVideoPreferences.ZOOM, 0)),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            java.lang.Float.intBitsToFloat(prefs.getInt(RoundVideoPreferences.MANUAL_FOCUS_DISTANCE, -1)),
+            0.0001f,
+        )
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.REAR_GL_ZOOM, true))
+        assertEquals("OFF", prefs.getString(RoundVideoPreferences.DISTORTION, null))
+        assertEquals("OEM_DEFAULT", prefs.getString(RoundVideoPreferences.HOT_PIXEL, null))
+        // MAX + 2 Mbps triggers 30s cap on MAX_DURATION.
+        assertEquals(30, prefs.getInt(RoundVideoPreferences.MAX_DURATION, -1))
+    }
+
+    @Test
+    fun sanitizePreferences_enforcesExposureAndFaceDependencyChains() {
+        // 1. Manual exposure disables lowLight, aePriority, aeLock, faceExposure.
+        val manualPrefs = InMemorySharedPreferences()
+        manualPrefs.edit()
+            .putString(RoundVideoPreferences.EXPOSURE_MODE, "MANUAL")
+            .putInt(RoundVideoPreferences.FPS, 30)
+            .putBoolean(RoundVideoPreferences.LOW_LIGHT_BOOST, true)
+            .putString(RoundVideoPreferences.AE_PRIORITY, "ISO")
+            .putBoolean(RoundVideoPreferences.AE_LOCK, true)
+            .putBoolean(RoundVideoPreferences.FACE_AWARE_METERING, true)
+            .putBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true)
+            .putString(RoundVideoPreferences.COLOR_CORRECTION, "CCT")
+            .putBoolean(RoundVideoPreferences.AWB_LOCK, true)
+            .apply()
+
+        val allSupported = FakeCameraSupportQuery(defaultOptionAvailable = true)
+        RoundVideoPreferenceSanitizer.sanitizePreferences(manualPrefs, allSupported)
+
+        assertFalse(manualPrefs.getBoolean(RoundVideoPreferences.LOW_LIGHT_BOOST, true))
+        assertEquals("OFF", manualPrefs.getString(RoundVideoPreferences.AE_PRIORITY, null))
+        assertFalse(manualPrefs.getBoolean(RoundVideoPreferences.AE_LOCK, true))
+        assertTrue(manualPrefs.getBoolean(RoundVideoPreferences.FACE_AWARE_METERING, false))
+        assertFalse(manualPrefs.getBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true))
+        assertFalse(manualPrefs.getBoolean(RoundVideoPreferences.AWB_LOCK, true))
+
+        // 2. Auto exposure + 30fps + lowLight disables aePriority; aeLock disables faceExposure.
+        val autoPrefs = InMemorySharedPreferences()
+        autoPrefs.edit()
+            .putString(RoundVideoPreferences.EXPOSURE_MODE, "AUTO")
+            .putInt(RoundVideoPreferences.FPS, 30)
+            .putBoolean(RoundVideoPreferences.LOW_LIGHT_BOOST, true)
+            .putString(RoundVideoPreferences.AE_PRIORITY, "SHUTTER")
+            .putBoolean(RoundVideoPreferences.AE_LOCK, true)
+            .putBoolean(RoundVideoPreferences.FACE_AWARE_METERING, true)
+            .putBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true)
+            .apply()
+
+        RoundVideoPreferenceSanitizer.sanitizePreferences(autoPrefs, allSupported)
+
+        assertTrue(autoPrefs.getBoolean(RoundVideoPreferences.LOW_LIGHT_BOOST, false))
+        assertEquals("OFF", autoPrefs.getString(RoundVideoPreferences.AE_PRIORITY, null))
+        assertTrue(autoPrefs.getBoolean(RoundVideoPreferences.AE_LOCK, false))
+        assertFalse(autoPrefs.getBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true))
+
+        // 3. Unavailable face metering disables both faceMetering and faceExposure.
+        val noFacePrefs = InMemorySharedPreferences()
+        noFacePrefs.edit()
+            .putBoolean(RoundVideoPreferences.FACE_AWARE_METERING, true)
+            .putBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true)
+            .apply()
+        val noFaceSupport = FakeCameraSupportQuery(
+            defaultOptionAvailable = true,
+            faceMeteringAvailable = false,
+            faceExposureAvailable = true,
+        )
+        RoundVideoPreferenceSanitizer.sanitizePreferences(noFacePrefs, noFaceSupport)
+
+        assertFalse(noFacePrefs.getBoolean(RoundVideoPreferences.FACE_AWARE_METERING, true))
+        assertFalse(noFacePrefs.getBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true))
+    }
+
+    @Test
+    fun sanitizePreferences_preserves60sDurationWhenQualityFallsBackFromMaxToHigh() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit()
+            .putBoolean(RoundVideoPreferences.MODE, true)
+            .putString(RoundVideoPreferences.QUALITY, "MAX")
+            .putInt(RoundVideoPreferences.BITRATE, 2_000_000)
+            .putInt(RoundVideoPreferences.MAX_DURATION, 60)
+            .apply()
+
+        val support = FakeCameraSupportQuery(
+            defaultOptionAvailable = true,
+            supportedOptions = mapOf(RoundVideoPreferences.QUALITY to setOf("HIGH", "MEDIUM")),
+        )
+
+        RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, support)
+
+        assertEquals("HIGH", prefs.getString(RoundVideoPreferences.QUALITY, null))
+        assertEquals(60, prefs.getInt(RoundVideoPreferences.MAX_DURATION, -1))
+    }
+
+    private class FakeCameraSupportQuery(
+        private val supportedOptions: Map<String, Set<String>> = emptyMap(),
+        private val unavailableRows: Set<String> = emptySet(),
+        private val defaultOptionAvailable: Boolean = false,
+        private val canHoldFpsPredicate: (Int) -> Boolean = { true },
+        private val prewarmAvailable: Boolean = true,
+        private val multipleCameras: Boolean = true,
+        private val faceMeteringAvailable: Boolean = true,
+        private val faceExposureAvailable: Boolean = true,
+    ) : RoundVideoCameraSupportQuery {
+        override fun optionAvailable(key: String, value: String): Boolean {
+            val allowed = supportedOptions[key] ?: return defaultOptionAvailable
+            return allowed.contains(value)
+        }
+
+        override fun rowAvailable(key: String): Boolean = !unavailableRows.contains(key)
+
+        override fun firstSupported(key: String, fallback: String, vararg candidates: String): String {
+            for (candidate in candidates) {
+                if (optionAvailable(key, candidate)) return candidate
+            }
+            return fallback
+        }
+
+        override fun canHoldFps(fps: Int): Boolean = canHoldFpsPredicate(fps)
+        override fun isPrewarmAvailable(): Boolean = prewarmAvailable
+        override fun hasMultipleCameras(): Boolean = multipleCameras
+        override fun isFaceMeteringAvailable(): Boolean = faceMeteringAvailable
+        override fun isFaceExposureAvailable(): Boolean = faceExposureAvailable
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val data = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+        override fun getString(key: String, defValue: String?): String? =
+            if (data.containsKey(key)) data[key] as String? else defValue
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? =
+            if (data.containsKey(key)) data[key] as MutableSet<String>? else defValues
+        override fun getInt(key: String, defValue: Int): Int =
+            if (data.containsKey(key)) data[key] as Int else defValue
+        override fun getLong(key: String, defValue: Long): Long =
+            if (data.containsKey(key)) data[key] as Long else defValue
+        override fun getFloat(key: String, defValue: Float): Float =
+            if (data.containsKey(key)) data[key] as Float else defValue
+        override fun getBoolean(key: String, defValue: Boolean): Boolean =
+            if (data.containsKey(key)) data[key] as Boolean else defValue
+        override fun contains(key: String): Boolean = data.containsKey(key)
+        override fun edit(): SharedPreferences.Editor = EditorImpl()
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+
+        private inner class EditorImpl : SharedPreferences.Editor {
+            private val updates = LinkedHashMap<String, Any?>()
+            private val removals = HashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String, value: String?): SharedPreferences.Editor = apply { updates[key] = value }
+            override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply { updates[key] = values }
+            override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply { updates[key] = value }
+            override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply { updates[key] = value }
+            override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply { updates[key] = value }
+            override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply { updates[key] = value }
+            override fun remove(key: String): SharedPreferences.Editor = apply { removals.add(key) }
+            override fun clear(): SharedPreferences.Editor = apply { clearAll = true }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+            override fun apply() {
+                if (clearAll) data.clear()
+                for (key in removals) data.remove(key)
+                data.putAll(updates)
+            }
+        }
+    }
+}

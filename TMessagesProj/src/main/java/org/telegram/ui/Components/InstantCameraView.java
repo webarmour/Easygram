@@ -70,6 +70,7 @@ import androidx.core.graphics.ColorUtils;
 
 import androidx.media3.exoplayer.ExoPlayer;
 
+import org.telegram.easygram.roundvideo.RoundVideoPreferences;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AutoDeleteMediaTask;
@@ -756,7 +757,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     public void showCamera(boolean fromPaused) {
-        if (RoundVideoRecorderSettings.useCustomRecorder(getContext())) {
+        if (RoundVideoPreferences.useCustomRecorder(getContext())) {
             showAarCamera(fromPaused);
             return;
         }
@@ -1298,7 +1299,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                         if (aarFinishing || cancelled) return;
                         recordStartTime = System.currentTimeMillis();
                         recording = true;
-                        aarMaxDurationMs = 1_000L * RoundVideoRecorderSettings.maxRecordingDurationSeconds(getContext());
+                        aarMaxDurationMs = 1_000L * RoundVideoPreferences.maxRecordingDurationSeconds(getContext());
                         // Finalization takes time; leave a 500ms safety margin, as before.
                         AndroidUtilities.runOnUIThread(aarMaxDurationStop,
                                 Math.max(0L, aarMaxDurationMs - recordPlusTime - 500L));

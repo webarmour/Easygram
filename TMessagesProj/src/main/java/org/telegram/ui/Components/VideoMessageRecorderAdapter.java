@@ -26,6 +26,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import org.telegram.easygram.roundvideo.RoundVideoPreferences;
+
 import io.github.webarmour.videomessagerecorder.DiagnosticsMode;
 import io.github.webarmour.videomessagerecorder.VideoMessageRecorder;
 import io.github.webarmour.videomessagerecorder.camera.CameraRole;
@@ -143,7 +145,7 @@ public final class VideoMessageRecorderAdapter implements TextureView.SurfaceTex
                     + " startDelayScheduled=" + startDelayScheduled);
             return;
         }
-        long delayMs = RoundVideoRecorderSettings.recordingStartDelayMs(applicationContext);
+        long delayMs = RoundVideoPreferences.recordingStartDelayMs(applicationContext);
         startDelayScheduled = true;
         Log.i("RoundVideoDiag", "scheduleRecordingStartIfReady: scheduling start in " + delayMs + " ms");
         main.postDelayed(startRecordingAfterPreview, delayMs);
@@ -210,7 +212,7 @@ public final class VideoMessageRecorderAdapter implements TextureView.SurfaceTex
                 : DiagnosticsMode.Disabled;
         recorder = new VideoMessageRecorder(
                 applicationContext,
-                RoundVideoRecorderSettings.recordingMode(applicationContext),
+                RoundVideoPreferences.recordingMode(applicationContext),
                 diagnosticsMode,
                 state -> {
                     main.post(() -> onRecorderState(state));
@@ -225,8 +227,8 @@ public final class VideoMessageRecorderAdapter implements TextureView.SurfaceTex
         );
         // The existing remember-camera setting is the only source of camera restoration.
         // With it disabled, the recorder starts with its default front camera.
-        if (RoundVideoRecorderSettings.rememberLastCamera(applicationContext)) {
-            boolean rear = RoundVideoRecorderSettings.lastCameraWasRear(applicationContext);
+        if (RoundVideoPreferences.rememberLastCamera(applicationContext)) {
+            boolean rear = RoundVideoPreferences.lastCameraWasRear(applicationContext);
             Log.i("RoundVideoDiag", "Restoring last camera: rear=" + rear);
             recorder.restoreLastCamera(rear ? CameraRole.REAR_WIDE : CameraRole.FRONT);
         }
@@ -379,7 +381,7 @@ public final class VideoMessageRecorderAdapter implements TextureView.SurfaceTex
             recordStarted = true;
             startedAt = SystemClock.elapsedRealtime();
             if (zoomCameraRole != null) {
-                RoundVideoRecorderSettings.setLastCameraWasRear(applicationContext,
+                RoundVideoPreferences.setLastCameraWasRear(applicationContext,
                         zoomCameraRole == CameraRole.REAR_WIDE);
             }
             Log.i("RoundVideoDiag", "Recording officially started! Notifying listener.onRecordingStarted()");
@@ -400,7 +402,7 @@ public final class VideoMessageRecorderAdapter implements TextureView.SurfaceTex
         }
         if (state.getCameraReady() && !state.isSwitchingCamera() && recordStarted
                 && state.getActiveCameraRole() != null) {
-            RoundVideoRecorderSettings.setLastCameraWasRear(applicationContext,
+            RoundVideoPreferences.setLastCameraWasRear(applicationContext,
                     state.getActiveCameraRole() == CameraRole.REAR_WIDE);
         }
         cameraReadyForStart = state.getCameraReady() && !state.isBusy()

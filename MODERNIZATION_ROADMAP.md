@@ -170,10 +170,10 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 **Политика апстрима:** все апстримные изменения видеокружков игнорируются — у Easygram своя библиотека `video-message-recorder.aar`.
 
 - [ ] **Перенести экран настроек в `org.telegram.easygram.roundvideo.ui.EasygramRoundVideoSettingsActivity.kt`**, а в `RoundVideoSettingsActivity.java` оставить минимальную заглушку (под защитой `merge=ours` в `.gitattributes`), чтобы не ловить `modify/delete`-конфликт при мерже апстрима.
-- [ ] Разбить `RoundVideoRecorderSettings.java` (875 → 3 файла в `org.telegram.easygram.roundvideo`):
-  - `RoundVideoPreferences.kt` — ключи, дефолты, чтение/запись и сборка `RecordingMode` (~320 строк)
-  - `RoundVideoPreferenceSanitizer.kt` — `sanitizePreferences`, `nearestSupportedInt`, `sanitizeMode` (~240 строк)
-  - Проверить и удалить мёртвый код или вынести в `RoundVideoQuickDialogs.kt` старые `AlertDialog`-меню (`showDialog`, `showVideo`, `showFrontCamera`, `showProcessing`, ~270 строк), если они ещё используются.
+- [x] Разбить `RoundVideoRecorderSettings.java` (875 → 2 файла в `org.telegram.easygram.roundvideo`):
+  - `RoundVideoPreferences.kt` — ключи, дефолты, чтение/запись и сборка `RecordingMode`
+  - `RoundVideoPreferenceSanitizer.kt` — `sanitizePreferences`, `nearestSupportedInt`, `sanitizeMode`, `RoundVideoCameraSupportQuery`
+  - Старые неиспользуемые `AlertDialog`-меню (`showDialog`, `showVideo`, `showFrontCamera`, `showProcessing`, ~315 строк) проверены (0 вызовов) и удалены вместе с `RoundVideoRecorderSettings.java`
 - [ ] Разбить `EasygramRoundVideoSettingsActivity.kt`:
   - `RoundVideoSettingsFormatter.kt` — форматирование значений (FPS, битрейт, диоптрии, зум, enum-лейблы, описания строк) (~260 строк)
   - `EasygramRoundVideoSettingsActivity.kt` — экран настроек (на `UniversalRecyclerView` + `UItem`, ~350 строк)
@@ -265,6 +265,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
   - [x] `ChatExportHtmlRenderer` / `ChatExportStorage` / `ChatExportDateUtils` (18 тестов)
   - [x] `EasygramPreferences` (11 тестов: порядок вкладок/меню фото, маппинг `menuId`, v2 defaults, блокировка `Settings` и min-1 вкладка)
   - [x] `MuteScheduleModels` (15 тестов: переходы через полночь и границу недели, весенний/осенний DST, будни/выходные, `skipUntilMillis`, JSON, `hasScheduleChanges` / `createNextInterval` / `cleanIntervalsForSave`)
+  - [x] `RoundVideoPreferences` / `RoundVideoPreferenceSanitizer` (10 тестов: seed defaults, миграция legacy-качеств и строкового `CONCURRENT_PREWARM_FPS`, лимит 30/60 с, клампинг задержки/длительности/битрейта, `nearestSupportedInt`, `sanitizeMode`, цепочки зависимостей `MANUAL`/`lowLight`/`aePriority`/`aeLock`/`CCT`/`faceMetering`, `VideoQuality` > 1280px)
   - [ ] `MessageHistoryDiff` (сравнение версий текста)
   - [ ] `EasygramContentFilter` (фильтры рекламы/контента)
   - [ ] `UpdateFeedClient` (парсинг тегов и сравнение `versionCode`)
@@ -295,7 +296,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 1.1** | Декомпозиция `ChatExport` (3 308 строк → 13 файлов) | Готово | `2 / 2` | Разнесено в `org.telegram.easygram.export` и `export.ui`, старые файлы удалены, 18 тестов + `assembleAfatDebug` |
 | **Фаза 1.2** | `OtherSettingsActivity` → `EasygramPreferences` + Kotlin UI | Готово | `4 / 4` | Разнесено в `org.telegram.easygram.settings`, все вызовы переведены, `OtherSettingsActivity.java` удалён, 11 тестов + `assembleAfatDebug` |
 | **Фаза 1.3** | Декомпозиция `NotificationMuteSchedule` | Готово | `3 / 3` | Контроллер и UI разнесены в `org.telegram.easygram.muteschedule(.ui)`, ресивер на FQN, старые файлы удалены, 15 тестов + `assembleAfatDebug` |
-| **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | Не начато | `0 / 3` | Заглушка с `merge=ours` + Kotlin-реализация |
+| **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | В процессе | `1 / 3` | `RoundVideoRecorderSettings.java` разбит на `RoundVideoPreferences.kt` + `RoundVideoPreferenceSanitizer.kt`, мёртвые диалоги и старый `.java` удалены, 10 тестов + `assembleAfatDebug` |
 | **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | Не начато | `0 / 2` | Сохранить FQN провайдеров виджетов |
 | **Фаза 2** | Вынос логики Easygram из апстримных монолитов | Не начато | `0 / 8` | Начать с `MessagesStorage` и `VideoPlayer` |
 | **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | Не начато | `0 / 5` | — |
@@ -303,4 +304,4 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 3.3** | Миграция Round Video поддержки на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Не начато | `0 / 4` | — |
-| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`44 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`) |
+| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`54 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideoPreferences`) |

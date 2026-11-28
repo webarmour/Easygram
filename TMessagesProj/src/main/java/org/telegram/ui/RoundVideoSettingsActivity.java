@@ -30,8 +30,8 @@ import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.easygram.roundvideo.RoundVideoPreferences;
 import org.telegram.ui.Components.RoundVideoCameraSupport;
-import org.telegram.ui.Components.RoundVideoRecorderSettings;
 import org.telegram.ui.Components.RecyclerListView;
 
 import io.github.webarmour.videomessagerecorder.RecordingMode;
@@ -120,7 +120,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
     private final RecordingConfig automaticConfig = RecordingMode.Auto.INSTANCE.getPreferredConfig();
 
     private boolean automatic() {
-        return RoundVideoRecorderSettings.isAutomatic(getParentActivity());
+        return RoundVideoPreferences.isAutomatic(getParentActivity());
     }
 
     private String getString(int resource) {
@@ -253,8 +253,8 @@ public class RoundVideoSettingsActivity extends BaseFragment {
     public View createView(Context context) {
         cameraSupport = new RoundVideoCameraSupport(context);
         // Ensure defaults exist and clamp any unsupported preferences to this device's capabilities.
-        RoundVideoRecorderSettings.recordingStartDelayMs(context);
-        RoundVideoRecorderSettings.sanitizePreferences(context, cameraSupport);
+        RoundVideoPreferences.recordingStartDelayMs(context);
+        RoundVideoPreferences.sanitizePreferences(context, cameraSupport);
         createRows();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
@@ -318,7 +318,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         // AE-by-face only has any effect while AF-by-face (the master face-detection switch) is
         // also on and AE is not locked.
         if (FACE_AWARE_EXPOSURE.equals(row.key)
-                && (!p.getBoolean(FACE_AWARE_METERING, RoundVideoRecorderSettings.DEFAULT_FACE_AWARE_METERING)
+                && (!p.getBoolean(FACE_AWARE_METERING, RoundVideoPreferences.DEFAULT_FACE_AWARE_METERING)
                 || p.getBoolean(AE_LOCK, false))) return false;
         return cameraSupport != null && cameraSupport.rowAvailable(row.key);
     }
@@ -337,7 +337,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
             boolean fallback = HOLD_FPS.equals(key) || FACE_AWARE_METERING.equals(key);
             if (FACE_AWARE_EXPOSURE.equals(key)) fallback = false;
             p.edit().putBoolean(key, !p.getBoolean(key, fallback)).apply();
-            RoundVideoRecorderSettings.sanitizePreferences(getParentActivity(), cameraSupport);
+            RoundVideoPreferences.sanitizePreferences(getParentActivity(), cameraSupport);
             refresh();
             return;
         }
@@ -357,7 +357,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                 choose(key, row.title, new String[]{bitrateLabel(0.5f), bitrateLabel(1f), bitrateLabel(1.5f), bitrateLabel(2f)},
                         new String[]{"500000", "1000000", "1500000", "2000000"}); break;
             case MAX_DURATION: {
-                int maximum = RoundVideoRecorderSettings.maxAllowedDurationSeconds(getParentActivity());
+                int maximum = RoundVideoPreferences.maxAllowedDurationSeconds(getParentActivity());
                 if (maximum == 30) {
                     choose(key, row.title, secondsLabels(5, 10, 15, 20, 25, 30),
                             new String[]{"5", "10", "15", "20", "25", "30"});
@@ -510,7 +510,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                     edit.putString(key, selected); break;
             }
             edit.apply();
-            RoundVideoRecorderSettings.sanitizePreferences(getParentActivity(), cameraSupport);
+            RoundVideoPreferences.sanitizePreferences(getParentActivity(), cameraSupport);
             refresh();
         });
         showDialog(builder.create());
@@ -521,7 +521,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         EditText input = new EditText(context);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setSingleLine(true);
-        input.setText(Long.toString(RoundVideoRecorderSettings.recordingStartDelayMs(context)));
+        input.setText(Long.toString(RoundVideoPreferences.recordingStartDelayMs(context)));
         input.setSelectAllOnFocus(true);
         input.setSelection(input.length());
         AlertDialog dialog = new AlertDialog.Builder(context)
@@ -561,8 +561,8 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         builder.setPositiveButton(getString(R.string.RVResetAction), (dialog, which) -> {
             prefs().edit().clear().apply();
             // Re-create defaults immediately and clamp them to hardware capabilities.
-            RoundVideoRecorderSettings.recordingStartDelayMs(getParentActivity());
-            RoundVideoRecorderSettings.sanitizePreferences(getParentActivity(), cameraSupport);
+            RoundVideoPreferences.recordingStartDelayMs(getParentActivity());
+            RoundVideoPreferences.sanitizePreferences(getParentActivity(), cameraSupport);
             refresh();
         });
         builder.setNegativeButton(getString(R.string.RVCancel), null);
@@ -628,8 +628,8 @@ public class RoundVideoSettingsActivity extends BaseFragment {
             case ABERRATION: return readableEnum(automaticConfig.getAberrationCorrection().name());
             case COLOR_TEMPERATURE: return automaticConfig.getColorTemperatureKelvin() + " K";
             case AUDIO_BITRATE: return audioBitrateLabel(automaticConfig.getAudioBitrate() / 1000);
-            case RECORDING_START_DELAY: return getString(R.string.RVMilliseconds, RoundVideoRecorderSettings.recordingStartDelayMs(getParentActivity()));
-            case MAX_DURATION: return getString(R.string.RVSeconds, RoundVideoRecorderSettings.maxRecordingDurationSeconds(getParentActivity()));
+            case RECORDING_START_DELAY: return getString(R.string.RVMilliseconds, RoundVideoPreferences.recordingStartDelayMs(getParentActivity()));
+            case MAX_DURATION: return getString(R.string.RVSeconds, RoundVideoPreferences.maxRecordingDurationSeconds(getParentActivity()));
             default: return "";
         }
     }
@@ -644,7 +644,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                 return false;
             }
             if (FACE_AWARE_EXPOSURE.equals(key) && (cameraSupport == null || !cameraSupport.isFaceExposureAvailable()
-                    || !p.getBoolean(FACE_AWARE_METERING, RoundVideoRecorderSettings.DEFAULT_FACE_AWARE_METERING))) {
+                    || !p.getBoolean(FACE_AWARE_METERING, RoundVideoPreferences.DEFAULT_FACE_AWARE_METERING))) {
                 return false;
             }
             if (HOLD_FPS.equals(key) && (cameraSupport == null || !cameraSupport.canHoldFps(p.getInt(FPS, 30)))) {
@@ -671,7 +671,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
             case ENABLE_CONCURRENT_PREWARM: return automaticConfig.getEnableConcurrentPrewarm();
             case FACE_AWARE_METERING: return automaticConfig.getFaceAwareMetering();
             case FACE_AWARE_EXPOSURE: return automaticConfig.getFaceAwareExposure();
-            case REMEMBER_LAST_CAMERA: return RoundVideoRecorderSettings.rememberLastCamera(getParentActivity());
+            case REMEMBER_LAST_CAMERA: return RoundVideoPreferences.rememberLastCamera(getParentActivity());
             default: return false;
         }
     }
@@ -733,8 +733,8 @@ public class RoundVideoSettingsActivity extends BaseFragment {
             case ABERRATION: return readableEnum(p.getString(ABERRATION, "FAST"));
             case COLOR_TEMPERATURE: return p.getInt(COLOR_TEMPERATURE, 5000) + " K";
             case AUDIO_BITRATE: return audioBitrateLabel(p.getInt(AUDIO_BITRATE, 128_000) / 1000);
-            case RECORDING_START_DELAY: return getString(R.string.RVMilliseconds, RoundVideoRecorderSettings.recordingStartDelayMs(getParentActivity()));
-            case MAX_DURATION: return getString(R.string.RVSeconds, RoundVideoRecorderSettings.maxRecordingDurationSeconds(getParentActivity()));
+            case RECORDING_START_DELAY: return getString(R.string.RVMilliseconds, RoundVideoPreferences.recordingStartDelayMs(getParentActivity()));
+            case MAX_DURATION: return getString(R.string.RVSeconds, RoundVideoPreferences.maxRecordingDurationSeconds(getParentActivity()));
             default: return "";
         }
     }
@@ -793,7 +793,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                 ((HeaderCell) holder.itemView).setText(row.title);
             } else if (row.type == NOTE) {
                 if (LIMIT_INFO.equals(row.key)) {
-                    boolean capped = RoundVideoRecorderSettings.isThirtySecondProfile(getParentActivity());
+                    boolean capped = RoundVideoPreferences.isThirtySecondProfile(getParentActivity());
                     String text = capped
                             ? getString(R.string.RVDurationCapInfo)
                             : getString(R.string.RVDurationDefaultInfo);

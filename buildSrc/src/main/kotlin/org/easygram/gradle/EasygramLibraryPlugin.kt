@@ -28,6 +28,8 @@ class EasygramLibraryPlugin : Plugin<Project> {
         target.tasks.withType(KotlinCompile::class.java).configureEach {
             compilerOptions {
                 jvmTarget.set(JvmTarget.JVM_1_8)
+                // video-message-recorder.aar is built with Kotlin 2.4 metadata while upstream builds with 2.1.
+                freeCompilerArgs.add("-Xskip-metadata-version-check")
             }
         }
 
@@ -45,11 +47,13 @@ class EasygramLibraryPlugin : Plugin<Project> {
         val orgJson = libs?.findLibrary("org-json")?.orElse(null)
             ?: "org.json:json:20240303"
         target.dependencies.apply {
-            add("compileOnly", target.files("libs/video-message-recorder.aar"))
+            val videoRecorderAar = target.files("libs/video-message-recorder.aar")
+            add("compileOnly", videoRecorderAar)
             // easygram: on-device voice transcription (sherpa-onnx, Apache-2.0; arm ABIs only, see NOTICE)
             add("compileOnly", target.files("libs/sherpa-onnx-static-2.0.1-arm.aar"))
             add("implementation", kotlinStdlib)
             add("implementation", photoPicker)
+            add("testImplementation", videoRecorderAar)
             add("testImplementation", junit)
             add("testImplementation", orgJson)
         }

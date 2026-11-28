@@ -7,6 +7,7 @@ import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import org.telegram.easygram.roundvideo.RoundVideoPreferences;
 import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.UserConfig;
@@ -50,7 +51,7 @@ public abstract class InstantCameraViewBase extends FrameLayout {
             Theme.ResourcesProvider resourcesProvider,
             boolean isNewDesign
     ) {
-        return !RoundVideoRecorderSettings.useCustomRecorder(context)
+        return !RoundVideoPreferences.useCustomRecorder(context)
                 && isCamera2Enabled(UserConfig.selectedAccount)
                 ? new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign)
                 : new InstantCameraView(context, delegate, resourcesProvider, isNewDesign);
