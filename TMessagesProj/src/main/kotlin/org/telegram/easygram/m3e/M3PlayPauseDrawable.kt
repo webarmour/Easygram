@@ -14,7 +14,6 @@ import android.graphics.ColorFilter
 import android.view.View
 import org.telegram.easygram.settings.EasygramPreferences
 import org.telegram.messenger.AndroidUtilities
-import org.telegram.messenger.MusicBeatTracker
 import org.telegram.ui.Components.PlayPauseDrawable
 
 /**
@@ -70,7 +69,7 @@ class M3PlayPauseDrawable(
         if (reactToBeat && icon.isPause()) {
             val tracker = MusicBeatTracker.getInstance()
             tracker.markInterest()
-            scale += 0.12f * tracker.getPulse()
+            scale += 0.12f * tracker.pulse
             animating = true
         }
         val b = bounds

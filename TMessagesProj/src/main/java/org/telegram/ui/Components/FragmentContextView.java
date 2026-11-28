@@ -2747,9 +2747,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
             return miniVoiceLevels;
         }
-        float[] levels = org.telegram.messenger.AudioWaveformGenerator.get(playing);
+        float[] levels = org.telegram.easygram.m3e.AudioWaveformGenerator.get(playing);
         if (levels == null) {
-            org.telegram.messenger.AudioWaveformGenerator.request(playing, this::invalidate);
+            org.telegram.easygram.m3e.AudioWaveformGenerator.request(playing, this::invalidate);
         }
         return levels;
     }

@@ -14,7 +14,6 @@ import android.graphics.Path
 import android.os.SystemClock
 import android.view.View
 import org.telegram.messenger.AndroidUtilities
-import org.telegram.messenger.MusicBeatTracker
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -103,19 +102,19 @@ class M3ExpressiveTrack {
             tracker.markInterest()
             if (calm) {
                 // heavily low-passed: syllables / plosives no longer make the wave jump
-                val rawPulse = tracker.getPulse()
-                val rawEnergy = tracker.getEnergy()
+                val rawPulse = tracker.pulse
+                val rawEnergy = tracker.energy
                 val drive = min(1f, 0.55f * rawEnergy + 0.6f * rawPulse)
                 calmThumbDrive += (drive - calmThumbDrive) * if (drive > calmThumbDrive) 0.5f else 0.25f
                 beatPulse += (rawPulse * 0.35f - beatPulse) * 0.12f
-                beatEnergy += (tracker.getEnergy() - beatEnergy) * 0.06f
+                beatEnergy += (tracker.energy - beatEnergy) * 0.06f
                 smoothedBoost += ((1f + 0.06f * beatEnergy + 0.034f * beatPulse) - smoothedBoost) * 0.05f // never shrinks
-                bassTremble += (tracker.getBassTremble() * 0.255f - bassTremble) * 0.1f
+                bassTremble += (tracker.bassTremble * 0.255f - bassTremble) * 0.1f
             } else {
-                beatPulse = tracker.getPulse()
-                beatEnergy = tracker.getEnergy()
+                beatPulse = tracker.pulse
+                beatEnergy = tracker.energy
                 smoothedBoost += (audioBoost(beatEnergy, beatPulse) - smoothedBoost) * 0.35f
-                bassTremble += (tracker.getBassTremble() - bassTremble) * 0.4f
+                bassTremble += (tracker.bassTremble - bassTremble) * 0.4f
             }
             needInvalidate = true
         } else {

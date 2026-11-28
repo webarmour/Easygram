@@ -10,9 +10,7 @@ package org.telegram.easygram.m3e
 
 import androidx.media3.common.C
 import org.telegram.messenger.AndroidUtilities
-import org.telegram.messenger.DrumOnsetDetector
 import org.telegram.messenger.FourierTransform
-import org.telegram.messenger.MusicBeatTracker
 import org.telegram.ui.Components.VideoPlayer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

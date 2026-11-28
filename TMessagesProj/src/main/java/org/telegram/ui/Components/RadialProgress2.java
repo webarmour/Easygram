@@ -653,7 +653,7 @@ public class RadialProgress2 {
             boolean animating = m3Icon.update();
             float pulse = 0f;
             if (expressiveBeat && currentIcon == MediaActionDrawable.ICON_PAUSE) {
-                org.telegram.messenger.MusicBeatTracker tracker = org.telegram.messenger.MusicBeatTracker.getInstance();
+                org.telegram.easygram.m3e.MusicBeatTracker tracker = org.telegram.easygram.m3e.MusicBeatTracker.getInstance();
                 tracker.markInterest();
                 pulse = tracker.getPulse();
                 animating = true;

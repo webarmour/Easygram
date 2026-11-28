@@ -653,9 +653,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
                 float[] levels = null;
                 if (expressive && playing != null) {
-                    levels = org.telegram.messenger.AudioWaveformGenerator.get(playing);
+                    levels = org.telegram.easygram.m3e.AudioWaveformGenerator.get(playing);
                     if (levels == null) {
-                        org.telegram.messenger.AudioWaveformGenerator.request(playing, this::invalidate);
+                        org.telegram.easygram.m3e.AudioWaveformGenerator.request(playing, this::invalidate);
                     }
                 }
                 setExpressiveStyle(expressive, playing != null && !MediaController.getInstance().isMessagePaused(), levels);
