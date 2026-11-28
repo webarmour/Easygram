@@ -29,7 +29,6 @@ import org.telegram.messenger.SharedConfig
 import org.telegram.messenger.VideoEditedInfo
 import org.telegram.ui.Components.CubicBezierInterpolator
 import org.telegram.ui.Components.VideoMessageRecorderAdapter
-import org.telegram.ui.Components.VideoMessageSegmentMerger
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
