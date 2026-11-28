@@ -268,4 +268,50 @@ class MuteScheduleModelsTest {
         assertNotNull(defaultInterval)
         assertEquals(MuteInterval(MuteScheduleModels.DAYS_ALL, false, 22 * 60, 8 * 60), defaultInterval)
     }
+
+    @Test
+    fun hasScheduleChanges_detectsEnabledAndIntervalDifferences() {
+        val base = DialogSchedule(1L, 0L).apply {
+            enabled = true
+            intervals.add(MuteInterval(MuteScheduleModels.DAYS_WEEKDAYS, false, 22 * 60, 8 * 60))
+        }
+        assertTrue(MuteScheduleModels.hasScheduleChanges(null, base))
+        assertFalse(MuteScheduleModels.hasScheduleChanges(base, base.copy()))
+
+        val toggled = base.copy().apply { enabled = false }
+        assertTrue(MuteScheduleModels.hasScheduleChanges(base, toggled))
+
+        val changedInterval = base.copy().apply { intervals[0].endMinute = 9 * 60 }
+        assertTrue(MuteScheduleModels.hasScheduleChanges(base, changedInterval))
+
+        val addedInterval = base.copy().apply { intervals.add(MuteInterval(MuteScheduleModels.DAYS_WEEKENDS, true, 0, 0)) }
+        assertTrue(MuteScheduleModels.hasScheduleChanges(base, addedInterval))
+    }
+
+    @Test
+    fun createNextInterval_picksRemainingDaysOrDefaultWorkHours() {
+        val weekdaysOnly = listOf(MuteInterval(MuteScheduleModels.DAYS_WEEKDAYS, false, 22 * 60, 8 * 60))
+        assertEquals(
+            MuteInterval(MuteScheduleModels.DAYS_WEEKENDS, true, 0, 0),
+            MuteScheduleModels.createNextInterval(weekdaysOnly)
+        )
+
+        val allDaysCovered = listOf(
+            MuteInterval(MuteScheduleModels.DAYS_WEEKDAYS, false, 22 * 60, 8 * 60),
+            MuteInterval(MuteScheduleModels.DAYS_WEEKENDS, true, 0, 0)
+        )
+        assertEquals(
+            MuteInterval(MuteScheduleModels.DAYS_ALL, false, 9 * 60, 18 * 60),
+            MuteScheduleModels.createNextInterval(allDaysCovered)
+        )
+    }
+
+    @Test
+    fun cleanIntervalsForSave_dropsEmptyIntervalsAndCopiesRemaining() {
+        val empty = MuteInterval(0, false, 10 * 60, 12 * 60)
+        val valid = MuteInterval(MuteScheduleModels.DAY_MON, false, 22 * 60, 8 * 60)
+        val cleaned = MuteScheduleModels.cleanIntervalsForSave(listOf(empty, valid))
+        assertEquals(listOf(valid), cleaned)
+        assertTrue(cleaned[0] !== valid)
+    }
 }

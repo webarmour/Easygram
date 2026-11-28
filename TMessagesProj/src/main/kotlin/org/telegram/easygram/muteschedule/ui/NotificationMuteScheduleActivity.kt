@@ -6,48 +6,36 @@
  * Copyright webarmour, 2026.
  */
 
-package org.telegram.ui
+package org.telegram.easygram.muteschedule.ui
 
 import android.content.Context
 import android.content.DialogInterface
-import android.graphics.Canvas
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
-import org.telegram.messenger.AndroidUtilities
-import org.telegram.messenger.AndroidUtilities.dp
+import org.telegram.easygram.muteschedule.DialogSchedule
+import org.telegram.easygram.muteschedule.MuteInterval
+import org.telegram.easygram.muteschedule.MuteScheduleModels
+import org.telegram.easygram.muteschedule.NotificationMuteScheduleController
 import org.telegram.messenger.ContactsController
 import org.telegram.messenger.DialogObject
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
-import org.telegram.easygram.muteschedule.DialogSchedule
-import org.telegram.easygram.muteschedule.MuteInterval
-import org.telegram.easygram.muteschedule.NotificationMuteScheduleController
 import org.telegram.messenger.R
-import org.telegram.messenger.Utilities
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
-import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ActionBar.ThemeBind
 import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Cells.TextCheckCell
-import org.telegram.ui.Components.AlertsCreator
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.LayoutHelper
-import org.telegram.ui.Components.NumberPicker
 import org.telegram.ui.Components.RecyclerListView
-import org.telegram.ui.Components.Text
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import org.telegram.ui.Components.UniversalRecyclerView
-import org.telegram.ui.Stories.recorder.ButtonWithCounterView
-import java.util.Locale
 
 class NotificationMuteScheduleActivity : BaseFragment {
 
@@ -180,15 +168,7 @@ class NotificationMuteScheduleActivity : BaseFragment {
         return ""
     }
 
-    private fun hasChanges(): Boolean {
-        val initial = initialSchedule ?: return true
-        if (initial.enabled != workingSchedule.enabled) return true
-        if (initial.intervals.size != workingSchedule.intervals.size) return true
-        for (i in initial.intervals.indices) {
-            if (initial.intervals[i] != workingSchedule.intervals[i]) return true
-        }
-        return false
-    }
+    private fun hasChanges(): Boolean = MuteScheduleModels.hasScheduleChanges(initialSchedule, workingSchedule)
 
     private fun checkDone(animated: Boolean) {
         doneButton?.setActive(hasChanges(), animated)
@@ -205,7 +185,7 @@ class NotificationMuteScheduleActivity : BaseFragment {
         }
 
         // Drop completely empty intervals if there is at least one valid interval
-        val cleaned = workingSchedule.intervals.filter { it.daysMask != 0 }.map { it.copy() }
+        val cleaned = MuteScheduleModels.cleanIntervalsForSave(workingSchedule.intervals)
         if (cleaned.isNotEmpty()) {
             workingSchedule.intervals.clear()
             workingSchedule.intervals.addAll(cleaned)
@@ -256,8 +236,8 @@ class NotificationMuteScheduleActivity : BaseFragment {
                 )
 
                 if (!interval.allDay) {
-                    val startStr = NotificationMuteScheduleController.formatMinute(interval.startMinute)
-                    var endStr = NotificationMuteScheduleController.formatMinute(interval.endMinute)
+                    val startStr = MuteScheduleModels.formatMinute(interval.startMinute)
+                    var endStr = MuteScheduleModels.formatMinute(interval.endMinute)
                     if (interval.isOvernight()) {
                         endStr = LocaleController.formatString(R.string.NotificationMuteScheduleNextDay, endStr)
                     }
@@ -270,7 +250,7 @@ class NotificationMuteScheduleActivity : BaseFragment {
                 }
             }
 
-            if (workingSchedule.intervals.size < NotificationMuteScheduleController.MAX_INTERVALS) {
+            if (workingSchedule.intervals.size < MuteScheduleModels.MAX_INTERVALS) {
                 items.add(UItem.asShadow(-101, null))
                 items.add(
                     UItem.asButton(ID_ADD_INTERVAL, R.drawable.menu_premium_clock_add, getString(R.string.NotificationMuteScheduleAddInterval))
@@ -301,17 +281,8 @@ class NotificationMuteScheduleActivity : BaseFragment {
                 return
             }
             ID_ADD_INTERVAL -> {
-                if (workingSchedule.intervals.size < NotificationMuteScheduleController.MAX_INTERVALS) {
-                    var usedMask = 0
-                    for (interval in workingSchedule.intervals) {
-                        usedMask = usedMask or interval.daysMask
-                    }
-                    val remaining = NotificationMuteScheduleController.DAYS_ALL and usedMask.inv()
-                    if (remaining != 0) {
-                        workingSchedule.intervals.add(MuteInterval(remaining, true, 0, 0))
-                    } else {
-                        workingSchedule.intervals.add(MuteInterval(NotificationMuteScheduleController.DAYS_ALL, false, 9 * 60, 18 * 60))
-                    }
+                if (workingSchedule.intervals.size < MuteScheduleModels.MAX_INTERVALS) {
+                    workingSchedule.intervals.add(MuteScheduleModels.createNextInterval(workingSchedule.intervals))
                     listView?.adapter?.update(true)
                     checkDone(true)
                 }
@@ -351,7 +322,7 @@ class NotificationMuteScheduleActivity : BaseFragment {
                     checkDone(true)
                 }
                 OFFSET_START -> {
-                    showTimePicker(
+                    MuteScheduleTimePickerDialog.show(
                         context,
                         getString(R.string.NotificationMuteScheduleStartPicker),
                         interval.startMinute,
@@ -359,14 +330,14 @@ class NotificationMuteScheduleActivity : BaseFragment {
                     ) { picked ->
                         interval.startMinute = picked
                         if (view is TextCell) {
-                            view.setValue(NotificationMuteScheduleController.formatMinute(picked), true)
+                            view.setValue(MuteScheduleModels.formatMinute(picked), true)
                         }
                         listView?.adapter?.update(true)
                         checkDone(true)
                     }
                 }
                 OFFSET_END -> {
-                    showTimePicker(
+                    MuteScheduleTimePickerDialog.show(
                         context,
                         getString(R.string.NotificationMuteScheduleEndPicker),
                         interval.endMinute,
@@ -388,138 +359,6 @@ class NotificationMuteScheduleActivity : BaseFragment {
         }
     }
 
-    class WeekDaysSelectorCell(
-        context: Context,
-        private val resourcesProvider: Theme.ResourcesProvider?
-    ) : LinearLayout(context) {
-
-        private val dayViews = ArrayList<TextView>(7)
-        private var daysMask: Int = 0
-        private var needDivider: Boolean = false
-        private var onMaskChanged: Utilities.Callback<Int>? = null
-
-        init {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-            setWillNotDraw(false)
-
-            for (dayIdx in 0 until 7) {
-                val tv = TextView(context).apply {
-                    gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
-                    typeface = AndroidUtilities.bold()
-                    isSingleLine = true
-                    text = NotificationMuteScheduleController.getShortDayName(dayIdx)
-                    setOnClickListener {
-                        daysMask = daysMask xor (1 shl dayIdx)
-                        updateButtons()
-                        onMaskChanged?.run(daysMask)
-                    }
-                }
-                dayViews.add(tv)
-                val lp = LayoutParams(0, dp(36f), 1f).apply {
-                    leftMargin = dp(3f)
-                    rightMargin = dp(3f)
-                }
-                addView(tv, lp)
-            }
-        }
-
-        fun bind(mask: Int, divider: Boolean, listener: Utilities.Callback<Int>?) {
-            daysMask = mask
-            needDivider = divider
-            onMaskChanged = listener
-            updateButtons()
-            invalidate()
-        }
-
-        private fun updateButtons() {
-            val activeBg = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)
-            val activePressed = Theme.getColor(Theme.key_featuredStickers_addButtonPressed, resourcesProvider)
-            val activeText = Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider)
-            val grayText = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider)
-            val inactiveBg = Theme.multAlpha(grayText, 0.14f)
-            val inactivePressed = Theme.multAlpha(grayText, 0.24f)
-            val inactiveText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)
-
-            for (i in 0 until 7) {
-                val selected = (daysMask and (1 shl i)) != 0
-                val tv = dayViews[i]
-                tv.text = NotificationMuteScheduleController.getShortDayName(i)
-                tv.setTextColor(if (selected) activeText else inactiveText)
-                tv.background = Theme.createSimpleSelectorRoundRectDrawable(
-                    dp(18f),
-                    if (selected) activeBg else inactiveBg,
-                    if (selected) activePressed else inactivePressed
-                )
-            }
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(
-                MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(56f), MeasureSpec.EXACTLY)
-            )
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            if (needDivider) {
-                canvas.drawLine(
-                    if (LocaleController.isRTL) 0f else dp(20f).toFloat(),
-                    (measuredHeight - 1).toFloat(),
-                    (measuredWidth - if (LocaleController.isRTL) dp(20f) else 0).toFloat(),
-                    (measuredHeight - 1).toFloat(),
-                    Theme.dividerPaint
-                )
-            }
-        }
-
-        class Factory : UItem.UItemFactory<WeekDaysSelectorCell>() {
-            override fun createView(
-                context: Context,
-                listView: RecyclerListView,
-                currentAccount: Int,
-                classGuid: Int,
-                resourcesProvider: Theme.ResourcesProvider?
-            ): WeekDaysSelectorCell = WeekDaysSelectorCell(context, resourcesProvider)
-
-            override fun bindView(
-                view: View,
-                item: UItem,
-                divider: Boolean,
-                adapter: UniversalAdapter,
-                listView: UniversalRecyclerView
-            ) {
-                (view as WeekDaysSelectorCell).bind(item.intValue, divider, item.intCallback)
-            }
-
-            override fun isClickable(): Boolean = false
-
-            override fun equals(a: UItem, b: UItem): Boolean = a.id == b.id
-
-            // Compare owning MuteInterval identity too so removing an earlier interval rebinds the callback
-            override fun contentsEquals(a: UItem, b: UItem): Boolean =
-                a.intValue == b.intValue && a.`object` === b.`object`
-
-            companion object {
-                init {
-                    setup(Factory())
-                }
-
-                fun of(id: Int, ownerInterval: MuteInterval, daysMask: Int, onChanged: Utilities.Callback<Int>): UItem {
-                    return UItem.ofFactory(Factory::class.java).apply {
-                        this.id = id
-                        this.`object` = ownerInterval
-                        this.intValue = daysMask
-                        this.intCallback = onChanged
-                    }
-                }
-            }
-        }
-    }
-
     companion object {
         private const val DONE_BUTTON = 1
         private const val ID_ENABLE = -1
@@ -531,144 +370,5 @@ class NotificationMuteScheduleActivity : BaseFragment {
         private const val OFFSET_START = 2
         private const val OFFSET_END = 3
         private const val OFFSET_REMOVE = 4
-
-        private fun showTimePicker(
-            context: Context?,
-            title: String,
-            initialMinute: Int,
-            resourcesProvider: Theme.ResourcesProvider?,
-            onPicked: (Int) -> Unit
-        ) {
-            if (context == null) return
-            val colors = AlertsCreator.ScheduleDatePickerColors(resourcesProvider)
-            val builder = BottomSheet.Builder(context, false, resourcesProvider)
-            builder.setApplyBottomPadding(false)
-
-            val initHour = Utilities.clamp(initialMinute / 60, 23, 0)
-            val initMin = Utilities.clamp(initialMinute % 60, 59, 0)
-
-            val hourPicker = object : NumberPicker(context, resourcesProvider) {
-                override fun getContentDescription(value: Int): CharSequence =
-                    LocaleController.formatPluralString("Hours", value)
-            }.apply {
-                minValue = 0
-                maxValue = 23
-                wrapSelectorWheel = true
-                setAllItemsCount(24)
-                setItemCount(5)
-                setTextColor(colors.textColor)
-                gravity = Gravity.RIGHT
-                setTextOffset(-dp(12f))
-                value = initHour
-                setFormatter { value ->
-                    if (LocaleController.is24HourFormat) {
-                        String.format(Locale.US, "%02d", value)
-                    } else {
-                        val h = value % 12
-                        String.format(Locale.US, "%02d", if (h == 0) 12 else h)
-                    }
-                }
-            }
-
-            val minutePicker = object : NumberPicker(context, resourcesProvider) {
-                override fun getContentDescription(value: Int): CharSequence =
-                    LocaleController.formatPluralString("Minutes", value)
-            }.apply {
-                minValue = 0
-                maxValue = 59
-                wrapSelectorWheel = true
-                setAllItemsCount(60)
-                setItemCount(5)
-                setTextColor(colors.textColor)
-                gravity = Gravity.LEFT
-                setTextOffset(dp(12f))
-                value = initMin
-                setFormatter { value -> String.format(Locale.US, "%02d", value) }
-            }
-
-            val pickerRow = object : LinearLayout(context) {
-                private val separatorText = Text(":", 18f)
-                private var isAM = false
-                private var ampmText: Text? = null
-
-                override fun dispatchDraw(canvas: Canvas) {
-                    separatorText.draw(canvas, (width - separatorText.currentWidth) / 2f, height / 2f, colors.textColor, 1f)
-                    if (!LocaleController.is24HourFormat) {
-                        val am = hourPicker.value < 12
-                        if (isAM != am || ampmText == null) {
-                            isAM = am
-                            ampmText = Text(if (am) "AM" else "PM", 18f)
-                        }
-                        ampmText?.draw(canvas, width / 2f + dp(48f), height / 2f + dp(1f), colors.textColor, 1f)
-                    }
-                    super.dispatchDraw(canvas)
-                }
-            }.apply {
-                orientation = LinearLayout.HORIZONTAL
-                weightSum = 1f
-                addView(hourPicker, LayoutHelper.createLinear(0, 54 * 5, 0.5f))
-                addView(minutePicker, LayoutHelper.createLinear(0, 54 * 5, 0.5f))
-            }
-            hourPicker.setOnValueChangedListener { _, _, _ -> pickerRow.invalidate() }
-
-            val container = object : LinearLayout(context) {
-                private var ignoreLayout = false
-
-                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    ignoreLayout = true
-                    val count = if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) 3 else 5
-                    hourPicker.setItemCount(count)
-                    minutePicker.setItemCount(count)
-                    hourPicker.layoutParams.height = dp(NumberPicker.DEFAULT_SIZE_PER_COUNT.toFloat()) * count
-                    minutePicker.layoutParams.height = dp(NumberPicker.DEFAULT_SIZE_PER_COUNT.toFloat()) * count
-                    ignoreLayout = false
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                }
-
-                override fun requestLayout() {
-                    if (ignoreLayout) return
-                    super.requestLayout()
-                }
-            }.apply {
-                orientation = LinearLayout.VERTICAL
-            }
-
-            val titleLayout = FrameLayout(context)
-            val titleView = TextView(context).apply {
-                text = title
-                setTextColor(colors.textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
-                typeface = AndroidUtilities.bold()
-            }
-            titleLayout.addView(
-                titleView,
-                LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.LEFT or Gravity.TOP, 0f, 12f, 0f, 0f)
-            )
-            container.addView(
-                titleLayout,
-                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT or Gravity.TOP, 22, 0, 0, 4)
-            )
-            container.addView(
-                pickerRow,
-                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0, 12)
-            )
-
-            var sheet: BottomSheet? = null
-            val button = ButtonWithCounterView(context, resourcesProvider).setRound().apply {
-                setText(getString(R.string.Select), false)
-                setOnClickListener {
-                    val picked = hourPicker.value * 60 + minutePicker.value
-                    sheet?.dismiss()
-                    onPicked(picked)
-                }
-            }
-            container.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 16, 12, 16, 12))
-
-            builder.setCustomView(container)
-            sheet = builder.show().apply {
-                setBackgroundColor(colors.backgroundColor)
-                fixNavigationBar(colors.backgroundColor)
-            }
-        }
     }
 }

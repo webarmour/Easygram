@@ -132,6 +132,33 @@ object MuteScheduleModels {
         }
         return result
     }
+
+    internal fun hasScheduleChanges(initial: DialogSchedule?, working: DialogSchedule): Boolean {
+        if (initial == null) return true
+        if (initial.enabled != working.enabled) return true
+        if (initial.intervals.size != working.intervals.size) return true
+        for (i in initial.intervals.indices) {
+            if (initial.intervals[i] != working.intervals[i]) return true
+        }
+        return false
+    }
+
+    internal fun cleanIntervalsForSave(intervals: List<MuteInterval>): List<MuteInterval> {
+        return intervals.filter { it.daysMask != 0 }.map { it.copy() }
+    }
+
+    internal fun createNextInterval(existingIntervals: List<MuteInterval>): MuteInterval {
+        var usedMask = 0
+        for (interval in existingIntervals) {
+            usedMask = usedMask or interval.daysMask
+        }
+        val remaining = DAYS_ALL and usedMask.inv()
+        return if (remaining != 0) {
+            MuteInterval(remaining, true, 0, 0)
+        } else {
+            MuteInterval(DAYS_ALL, false, 9 * 60, 18 * 60)
+        }
+    }
 }
 
 class MuteInterval @JvmOverloads constructor(

@@ -6750,7 +6750,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             public void openSchedule() {
                 if (did != 0) {
-                    presentFragment(new NotificationMuteScheduleActivity(did, topicId, resourcesProvider));
+                    presentFragment(new org.telegram.easygram.muteschedule.ui.NotificationMuteScheduleActivity(did, topicId, resourcesProvider));
                 }
             }
         }, getResourceProvider());

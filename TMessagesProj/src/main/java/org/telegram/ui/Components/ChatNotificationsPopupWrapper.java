@@ -26,7 +26,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.LaunchActivity;
-import org.telegram.ui.NotificationMuteScheduleActivity;
+import org.telegram.easygram.muteschedule.ui.NotificationMuteScheduleActivity;
 import org.telegram.ui.ProfileNotificationsActivity;
 
 import java.util.HashSet;

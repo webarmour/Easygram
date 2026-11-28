@@ -585,7 +585,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     presentFragment(new NotificationsCustomSettingsActivity(type, exceptions, autoExceptions));
                 }
             } else if (position == scheduleRow) {
-                presentFragment(new NotificationMuteSchedulesActivity());
+                presentFragment(new org.telegram.easygram.muteschedule.ui.NotificationMuteSchedulesActivity());
             } else if (position == callsRingtoneRow) {
                 try {
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);

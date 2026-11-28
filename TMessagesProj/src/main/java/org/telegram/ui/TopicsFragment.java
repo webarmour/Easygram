@@ -2025,7 +2025,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             public void openSchedule() {
                 finishPreviewFragment();
                 AndroidUtilities.runOnUIThread(() -> {
-                    presentFragment(new NotificationMuteScheduleActivity(-chatId, topic.id, themeDelegate));
+                    presentFragment(new org.telegram.easygram.muteschedule.ui.NotificationMuteScheduleActivity(-chatId, topic.id, themeDelegate));
                 }, 500);
             }
         }, getResourceProvider());

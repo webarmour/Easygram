@@ -634,7 +634,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     @Override
                     public void openSchedule() {
                         if (did != 0) {
-                            presentFragment(new NotificationMuteScheduleActivity(did, topicId, getResourceProvider()));
+                            presentFragment(new org.telegram.easygram.muteschedule.ui.NotificationMuteScheduleActivity(did, topicId, getResourceProvider()));
                         }
                     }
 

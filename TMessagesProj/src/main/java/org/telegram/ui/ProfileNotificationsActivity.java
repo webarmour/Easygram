@@ -408,7 +408,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
                     ThemeBind.textColor(button, Theme.key_text_RedBold);
                 }
             } else if (position == scheduleRow) {
-                presentFragment(new NotificationMuteScheduleActivity(dialogId, topicId, resourcesProvider));
+                presentFragment(new org.telegram.easygram.muteschedule.ui.NotificationMuteScheduleActivity(dialogId, topicId, resourcesProvider));
             } else if (position == soundRow) {
                 Bundle bundle = new Bundle();
                 bundle.putLong("dialog_id", dialogId);
