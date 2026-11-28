@@ -1,0 +1,258 @@
+/*
+ * This file is part of easygram, a fork of Telegram for Android.
+ * It is licensed under GNU GPL v. 2 or later.
+ * You should have received a copy of the license in this archive (see LICENSE).
+ *
+ * Copyright webarmour, 2026.
+ */
+
+package org.telegram.easygram.asr.ui
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import org.telegram.easygram.asr.EasygramAsrModelManager
+import org.telegram.easygram.asr.EasygramAsrModels
+import org.telegram.easygram.asr.EasygramAsrSettings
+import org.telegram.easygram.asr.EasygramDictation
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController
+import org.telegram.messenger.MessagesController
+import org.telegram.messenger.NotificationCenter
+import org.telegram.messenger.R
+import org.telegram.messenger.UserConfig
+import org.telegram.ui.ActionBar.ActionBar
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.BaseFragment
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Cells.HeaderCell
+import org.telegram.ui.Cells.ShadowSectionCell
+import org.telegram.ui.Cells.TextCell
+import org.telegram.ui.Cells.TextInfoPrivacyCell
+import org.telegram.ui.Cells.TextSettingsCell
+import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.Components.RecyclerListView
+
+/**
+ * Settings → Local AI: on-device speech recognition features and model storage.
+ */
+class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener {
+
+    private var listView: RecyclerListView? = null
+    private var adapter: ListAdapter? = null
+
+    private var rowCount = 0
+    private var voiceHeaderRow = 0
+    private var voiceRow = 0
+    private var dictationRow = 0
+    private var voiceInfoRow = 0
+    private var storageHeaderRow = 0
+    private var storageRow = 0
+    private var deleteAllRow = 0
+    private var storageInfoRow = 0
+
+    private fun updateRows() {
+        rowCount = 0
+        voiceHeaderRow = rowCount++
+        voiceRow = rowCount++
+        dictationRow = rowCount++
+        voiceInfoRow = rowCount++
+        storageHeaderRow = rowCount++
+        storageRow = rowCount++
+        deleteAllRow = rowCount++
+        storageInfoRow = rowCount++
+    }
+
+    override fun onFragmentCreate(): Boolean {
+        updateRows()
+        EasygramAsrModelManager.addListener(this)
+        return super.onFragmentCreate()
+    }
+
+    override fun onFragmentDestroy() {
+        EasygramAsrModelManager.removeListener(this)
+        super.onFragmentDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        adapter?.notifyDataSetChanged()
+    }
+
+    override fun onAsrModelChanged(modelId: String) {
+        val model = EasygramAsrModels.byId(modelId)
+        val state = if (model == null) -1 else EasygramAsrModelManager.getState(model)
+        val listAdapter = adapter
+        if (listAdapter != null && (state == EasygramAsrModelManager.STATE_READY || state == EasygramAsrModelManager.STATE_NONE)) {
+            listAdapter.notifyItemChanged(voiceRow)
+            listAdapter.notifyItemChanged(dictationRow)
+            listAdapter.notifyItemChanged(storageRow)
+        }
+    }
+
+    override fun createView(context: Context): View {
+        actionBar.setBackButtonImage(R.drawable.ic_ab_back)
+        actionBar.setAllowOverlayTitle(true)
+        actionBar.setTitle(LocaleController.getString(R.string.EasygramLocalAiTitle))
+        actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
+            override fun onItemClick(id: Int) {
+                if (id == -1) finishFragment()
+            }
+        })
+
+        val root = FrameLayout(context)
+        root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray))
+        val listAdapter = ListAdapter(context)
+        adapter = listAdapter
+        val recycler = RecyclerListView(context).apply {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+            adapter = listAdapter
+            isVerticalScrollBarEnabled = false
+        }
+        listView = recycler
+        root.addView(recycler, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
+
+        recycler.setOnItemClickListener { _, position ->
+            when (position) {
+                voiceRow -> presentFragment(EasygramAsrSettingsActivity())
+                dictationRow -> presentFragment(EasygramAsrSettingsActivity(true))
+                deleteAllRow -> {
+                    if (EasygramAsrModelManager.getUsedSpace() == 0L) {
+                        return@setOnItemClickListener
+                    }
+                    val dialog = AlertDialog.Builder(context)
+                        .setTitle(LocaleController.getString(R.string.EasygramAsrDeleteAll))
+                        .setMessage(LocaleController.getString(R.string.EasygramAsrDeleteAllConfirm))
+                        .setPositiveButton(LocaleController.getString(R.string.Delete)) { _, _ ->
+                            EasygramAsrModelManager.deleteAll()
+                            for (a in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
+                                if (UserConfig.getInstance(a).isClientActivated) {
+                                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL)
+                                }
+                            }
+                        }
+                        .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                        .create()
+                    showDialog(dialog)
+                    dialog.redPositive()
+                }
+            }
+        }
+
+        fragmentView = root
+        return root
+    }
+
+    private inner class ListAdapter(private val context: Context) : RecyclerListView.SelectionAdapter() {
+
+        override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean {
+            val position = holder.adapterPosition
+            return position == voiceRow || position == dictationRow || position == deleteAllRow
+        }
+
+        override fun getItemCount(): Int = rowCount
+
+        override fun getItemViewType(position: Int): Int {
+            if (position == voiceHeaderRow || position == storageHeaderRow) return TYPE_HEADER
+            if (position == voiceRow || position == dictationRow) return TYPE_FEATURE
+            if (position == storageRow || position == deleteAllRow) return TYPE_SETTING
+            if (position == voiceInfoRow || position == storageInfoRow) return TYPE_INFO
+            return TYPE_SHADOW
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val view: View = when (viewType) {
+                TYPE_HEADER -> HeaderCell(context)
+                TYPE_FEATURE -> TextCell(context)
+                TYPE_SETTING -> TextSettingsCell(context)
+                TYPE_INFO -> TextInfoPrivacyCell(context)
+                else -> ShadowSectionCell(context)
+            }
+            if (viewType != TYPE_INFO && viewType != TYPE_SHADOW) {
+                view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite))
+            }
+            view.layoutParams = RecyclerView.LayoutParams(
+                RecyclerView.LayoutParams.MATCH_PARENT,
+                RecyclerView.LayoutParams.WRAP_CONTENT,
+            )
+            return RecyclerListView.Holder(view)
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            when (holder.itemViewType) {
+                TYPE_HEADER -> {
+                    (holder.itemView as HeaderCell).setText(
+                        LocaleController.getString(
+                            if (position == voiceHeaderRow) R.string.EasygramLocalAiVoiceHeader else R.string.EasygramLocalAiStorageHeader,
+                        ),
+                    )
+                }
+                TYPE_FEATURE -> {
+                    val cell = holder.itemView as TextCell
+                    if (position == dictationRow) {
+                        val model = EasygramDictation.getModel()
+                        val status = when {
+                            model == null -> LocaleController.getString(R.string.EasygramDictationSelectModel)
+                            EasygramAsrModelManager.isReady(model) -> model.title
+                            else -> LocaleController.formatString(R.string.EasygramAsrNotDownloaded, model.title)
+                        }
+                        cell.setTextAndValueAndIcon(LocaleController.getString(R.string.EasygramDictationTitle), status, R.drawable.input_dictation, false)
+                    } else {
+                        cell.setTextAndValueAndIcon(LocaleController.getString(R.string.EasygramAsrTitle), voiceStatus(), R.drawable.settings_asr, true)
+                    }
+                    cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText)
+                }
+                TYPE_SETTING -> {
+                    val cell = holder.itemView as TextSettingsCell
+                    if (position == storageRow) {
+                        cell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+                        cell.setTextAndValue(
+                            LocaleController.getString(R.string.EasygramAsrStorage),
+                            AndroidUtilities.formatFileSize(EasygramAsrModelManager.getUsedSpace()),
+                            true,
+                        )
+                    } else {
+                        cell.setText(LocaleController.getString(R.string.EasygramAsrDeleteAll), false)
+                        cell.setTextColor(Theme.getColor(Theme.key_text_RedRegular))
+                    }
+                }
+                TYPE_INFO -> {
+                    (holder.itemView as TextInfoPrivacyCell).setText(
+                        LocaleController.getString(
+                            if (position == voiceInfoRow) R.string.EasygramLocalAiVoiceInfo else R.string.EasygramLocalAiStorageInfo,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val TYPE_HEADER = 0
+        private const val TYPE_FEATURE = 1
+        private const val TYPE_INFO = 2
+        private const val TYPE_SHADOW = 3
+        private const val TYPE_SETTING = 4
+
+        /** "Off", "No model downloaded" or the downloaded models in use, e.g. "GigaAM v3, Moonshine Base". */
+        private fun voiceStatus(): String {
+            if (!EasygramAsrSettings.isEnabled()) {
+                return LocaleController.getString(R.string.EasygramLocalAiOff)
+            }
+            val sb = StringBuilder()
+            for (lang in arrayOf(EasygramAsrModels.LANG_RU, EasygramAsrModels.LANG_EN)) {
+                val m = EasygramAsrModelManager.readyModelFor(lang)
+                if (m != null) {
+                    if (sb.isNotEmpty()) {
+                        sb.append(", ")
+                    }
+                    sb.append(m.title)
+                }
+            }
+            return if (sb.isNotEmpty()) sb.toString() else LocaleController.getString(R.string.EasygramLocalAiNoModels)
+        }
+    }
+}

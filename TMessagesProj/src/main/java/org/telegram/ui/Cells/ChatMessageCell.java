@@ -14331,7 +14331,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                     if (needDrawTextDefault && caption && currentMessageObject != null && currentMessageObject.isVoiceTranscriptionOpen()
                             && currentMessageObject.messageOwner.voiceTranscription != null
-                            && org.telegram.ui.Components.EasygramTranscriptionReveal.draw(this, canvas, currentMessageObject, block.textLayout,
+                            && org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.draw(this, canvas, currentMessageObject, block.textLayout,
                                 block.charactersOffset, currentMessageObject.messageOwner.voiceTranscription.length())) {
                         needDrawTextDefault = false; // easygram: M3E "decoding" reveal of a new transcription
                     }

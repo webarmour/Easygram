@@ -827,7 +827,7 @@ public class TranscribeButton {
                     MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageId, finalText, messageObject.messageOwner);
                     if (isFinal) {
                         if (!TextUtils.isEmpty(finalText)) {
-                            EasygramTranscriptionReveal.start(messageObject); // easygram: M3E reveal of a ready result
+                            org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.start(messageObject); // easygram: M3E reveal of a ready result
                         }
                         AndroidUtilities.runOnUIThread(() -> finishTranscription(messageObject, finalId, finalText), Math.max(0, minDuration - duration));
                     }
@@ -858,7 +858,7 @@ public class TranscribeButton {
     /** Messages for which the "no model for this language" hint was shown: the next tap uses the other model. */
     private static final java.util.HashSet<Integer> asrLangHintShown = new java.util.HashSet<>();
 
-    /** easygram: transcribes on the device (see org.telegram.messenger.asr); {@code lang} null picks it automatically. */
+    /** easygram: transcribes on the device (see org.telegram.easygram.asr); {@code lang} null picks it automatically. */
     public static void transcribeLocally(MessageObject messageObject, String lang, ChatMessageCell.ChatMessageCellDelegate delegate) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return;
@@ -893,7 +893,7 @@ public class TranscribeButton {
                             () -> {
                                 org.telegram.ui.ActionBar.BaseFragment fragment = org.telegram.ui.LaunchActivity.getSafeLastFragment();
                                 if (fragment != null) {
-                                    fragment.presentFragment(new org.telegram.ui.EasygramAsrSettingsActivity());
+                                    fragment.presentFragment(new org.telegram.easygram.asr.ui.EasygramAsrSettingsActivity());
                                 }
                             }).show();
                     return;
@@ -913,7 +913,7 @@ public class TranscribeButton {
             TranscribeButton.openVideoTranscription(messageObject);
             messageObject.messageOwner.voiceTranscriptionOpen = true;
             if (!TextUtils.isEmpty(text)) {
-                EasygramTranscriptionReveal.start(messageObject);
+                org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.start(messageObject);
             }
             finishTranscription(messageObject, 0, text);
         });

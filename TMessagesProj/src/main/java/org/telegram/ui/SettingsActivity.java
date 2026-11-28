@@ -984,7 +984,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 presentSettingFragment(new M3ExpressiveSettingsActivity());
                 break;
             case 104:
-                presentSettingFragment(new EasygramLocalAiActivity());
+                presentSettingFragment(new org.telegram.easygram.asr.ui.EasygramLocalAiActivity());
                 break;
             case 102:
                 ApplicationLoader.openEasygramSupport(this, resourceProvider);
