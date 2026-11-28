@@ -224,7 +224,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 
 #### 3.1 ASR / Локальная расшифровка и ИИ (12 Java-файлов, 3 404 строки → `org.telegram.easygram.asr`)
 - [x] Модели и конфиг: `EasygramAsrModels.java` (167), `EasygramAsrCatalog.java` (77), `EasygramAsrSettings.java` (133) → Kotlin `object` в `org.telegram.easygram.asr` (`Tools/asr_models_mirror.py` обновлён, 3 теста)
-- [ ] Аудио и движок: `EasygramAsrAudio.java` (301), `EasygramAsrEngine.java` (420), `EasygramDictation.java` (206) → Kotlin
+- [x] Аудио и движок: `EasygramAsrAudio.java` (301), `EasygramAsrEngine.java` (420), `EasygramDictation.java` (206) → Kotlin в `org.telegram.easygram.asr` (JNI `audio.c` и `proguard-rules.pro` обновлены, 5 тестов)
 - [ ] Менеджер моделей (`EasygramAsrModelManager.java`, 546 строк) → разбить на `AsrModelDownloader.kt` (HTTP, докачка, SHA-256) + `EasygramAsrModelManager.kt` (состояния, очередь, слушатели)
 - [ ] Транскрибер (`EasygramAsrTranscriber.java`, 373 строки) → Kotlin + опционально вынести `AsrLanguageDetector.kt` (эвристика скриптов и кэш языков диалогов)
 - [ ] UI ASR:
@@ -276,6 +276,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
   - [x] `EmbeddedPhotoPickerController` (5 тестов: пороги SDK 34 + ext 15 и `ChatActivity`, упорядоченная дельта URI, отложенное закрытие оффскрин-камеры, отмена при возврате, очистка устаревшей `cameraView` и запрет закрытия в standalone-режиме)
   - [x] `PhotoMenuCustomizer` / `MainTabsConfigHelper` (4 теста: поиск первой кастомной View по идентичности, упорядочивание доступных ID меню фото, фильтрация и фолбэк вкладок к `Chats`, сохранение/фолбэк позиции при перестройке вкладок)
   - [x] `EasygramAsrModels` / `EasygramAsrCatalog` / `EasygramAsrSettings` (3 теста: каталог 6 моделей, валидация/кэш JSON `resolve`, выбор модели по умолчанию, профиль производительности, потоки и детекция слабых устройств)
+  - [x] `EasygramAsrAudio` / `EasygramAsrEngine` / `EasygramDictation` (5 тестов: ресемплер 48→16 кГц и passthrough, рост буфера `Output` и сохранение малого хвоста, поиск тихого окна `findAsrSegmentEnd`, `postProcessAsrText`, тихий разрез `quietSplit`)
   - [ ] `MessageHistoryDiff` (сравнение версий текста)
   - [ ] `EasygramContentFilter` (фильтры рекламы/контента)
   - [ ] `UpdateFeedClient` (парсинг тегов и сравнение `versionCode`)
@@ -309,9 +310,9 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | Готово | `3 / 3` | Разнесено в `org.telegram.easygram.roundvideo(.ui)` (`RoundVideoPreferences`, `RoundVideoPreferenceSanitizer`, `RoundVideoSettingsFormatter`, `EasygramRoundVideoSettingsActivity`), заглушка `RoundVideoSettingsActivity.java` (`merge=ours`), `RoundVideoRecorderSettings.java` удалён, 18 тестов + `assembleAfatDebug` |
 | **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | Готово | `2 / 2` | `MusicWidgetUpdater.java` → `MusicWidgetColors.kt` + `MusicWidgetRenderer.kt` + `MusicWidgetUpdater.kt` (`org.telegram.easygram.widget`), провайдеры виджетов на Kotlin (`src/main/kotlin/org/telegram/messenger/`), старые `.java` удалены, 5 тестов + `assembleAfatDebug` |
 | **Фаза 2** | Вынос логики Easygram из апстримных монолитов | Готово | `8 / 8` | `MessagesStorage.java` (`+359/-2` → `+14/-1`), `VideoPlayer.java` (`-140`), `InstantCameraView.java` (`+461/-3` → `+155/-3`), `CacheControlActivity.java` (`+502/-107` → `+211/-107`), `ChatActivityEnterView.java` (`+513/-78` → `+360/-78`), `ChatActivity.java` (`+668/-38` → `+269/-45`), `ChatAttachAlertPhotoLayout.java` (`+371/-30` → `+299/-30`), `PhotoViewer.java` (`-75`) + `MainTabsActivity.java` (`-20`) — 41 новый JVM-тест + `assembleAfatDebug` |
-| **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | В процессе | `1 / 5` | `EasygramAsrModels.kt`, `EasygramAsrCatalog.kt`, `EasygramAsrSettings.kt` перенесены в `org.telegram.easygram.asr`, старые `.java` удалены, `Tools/asr_models_mirror.py` обновлён, 3 теста + `assembleAfatDebug` |
+| **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | В процессе | `2 / 5` | `EasygramAsrModels`, `EasygramAsrCatalog`, `EasygramAsrSettings`, `EasygramAsrAudio`, `EasygramAsrEngine`, `EasygramDictation` перенесены в `org.telegram.easygram.asr`, старые `.java` удалены, `audio.c`/`proguard-rules.pro`/`asr_models_mirror.py` обновлены, 8 тестов + `assembleAfatDebug` |
 | **Фаза 3.2** | Миграция M3E и аудиоволн на Kotlin (12 файлов) | Не начато | `0 / 3` | — |
 | **Фаза 3.3** | Миграция Round Video поддержки на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Не начато | `0 / 4` | — |
-| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`111 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`, `MessageArchiveStorage`, `M3eBeatAudioAnalyzer`, `RoundVideoSessionController`, `PackageStorageUsage`, `DictationInputController`, `ChatActivity` delegates, `EmbeddedPhotoPickerController`, `PhotoMenuCustomizer`, `MainTabsConfigHelper`, `EasygramAsrModels/Catalog/Settings`) |
+| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`116 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`, `MessageArchiveStorage`, `M3eBeatAudioAnalyzer`, `RoundVideoSessionController`, `PackageStorageUsage`, `DictationInputController`, `ChatActivity` delegates, `EmbeddedPhotoPickerController`, `PhotoMenuCustomizer`, `MainTabsConfigHelper`, `EasygramAsrModels/Catalog/Settings`, `EasygramAsrAudio/Engine/Dictation`) |

@@ -38,7 +38,7 @@
 -keep class org.telegram.messenger.voip.* { *; }
 # easygram on-device transcription: sherpa-onnx JNI reads its Kotlin config classes by field name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
--keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.asr.* {
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.easygram.asr.* {
     native <methods>;
 }
 -keep class org.telegram.SQLite.** { *; }

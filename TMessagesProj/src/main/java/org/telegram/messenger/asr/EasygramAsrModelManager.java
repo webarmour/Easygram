@@ -16,6 +16,7 @@ import android.os.SystemClock;
 import androidx.annotation.Nullable;
 
 import org.telegram.easygram.asr.EasygramAsrCatalog;
+import org.telegram.easygram.asr.EasygramAsrEngine;
 import org.telegram.easygram.asr.EasygramAsrModels;
 import org.telegram.easygram.asr.EasygramAsrSettings;
 import org.telegram.messenger.AndroidUtilities;
