@@ -225,7 +225,10 @@ class VideoMessageRecorderAdapter(
             },
             { result ->
                 val file = result.file
-                RoundVideoTelemetryWriter.save(applicationContext.cacheDir, result.telemetryCsv)
+                val csv = result.telemetryCsv
+                if (csv != null) {
+                    RoundVideoTelemetryWriter.save(applicationContext.cacheDir, csv)
+                }
                 main.post { onRecordingFinished(file) }
             }
         )
