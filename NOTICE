@@ -20,7 +20,7 @@ header ("This file is part of easygram ..."). Images and data files that
 cannot hold a comment (PNG icons and previews, updates/*.json) are
 easygram's own as well.
 
-TMessagesProj/src/main/java/org/telegram/ui/Components/UpdateLayout.java is
+TMessagesProj/src/main/kotlin/org/telegram/easygram/updater/EasygramUpdateLayout.kt is
 based on Telegram's UpdateLayout (TMessagesProj_AppStandalone) and keeps
 Telegram's copyright next to easygram's.
 

@@ -13,7 +13,7 @@ import android.view.ViewGroup
 import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.ui.Components.EasygramUpdater
+import org.telegram.easygram.updater.EasygramUpdater
 import org.telegram.ui.Components.QRCodeBottomSheet
 import org.telegram.ui.IUpdateLayout
 

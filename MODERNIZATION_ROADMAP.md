@@ -244,9 +244,9 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 - [x] `VideoMessageRecorderAdapter.java` (523) → Kotlin `VideoMessageRecorderAdapter.kt` + `RoundVideoTelemetryWriter.kt` в `org.telegram.easygram.roundvideo` (hot-path `onSurfaceTextureUpdated`/`zoom` без аллокаций, 3 теста)
 
 #### 3.4 OTA-обновления (3 Java-файла, 862 строки → `org.telegram.easygram.updater`)
-- [ ] `EasygramUpdater.java` (511) → разбить на `UpdateFeedClient.kt` (GitHub/JSON фид, парсинг релизов), `UpdateApkInstaller.kt` (загрузка, SHA-256, проверка подписи APK, установка) и `EasygramUpdater.kt` (координация и UI-состояние)
-- [ ] `UpdateLayout.java` (240) → переименовать в `EasygramUpdateLayout.kt` (защита от возможного совпадения имени с апстримом)
-- [ ] `EasygramUpdateSheet.java` (111) → Kotlin
+- [x] `EasygramUpdater.java` (511) → разбит на `UpdateFeedClient.kt` (GitHub/JSON фид, парсинг релизов), `UpdateApkInstaller.kt` (загрузка, SHA-256, проверка подписи APK, установка) и `EasygramUpdater.kt` (координация и UI-состояние) (5 тестов)
+- [x] `UpdateLayout.java` (240) → переименован в `EasygramUpdateLayout.kt` (защита от возможного совпадения имени с апстримом, путь в `NOTICE` обновлён)
+- [x] `EasygramUpdateSheet.java` (111) → `EasygramUpdateSheet.kt`
 
 #### 3.5 Мелкие утилиты и оставшиеся классы (5 Java-файлов, 224 строки)
 - [ ] `MessageHistoryDiff.java` (152) → `org.telegram.easygram.archive.MessageHistoryDiff.kt`
@@ -282,7 +282,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
   - [x] `EasygramTranscriptionReveal` (3 теста: расчёт длительности reveal `computeRevealDuration`, таймауты `isRunExpired`, детерминированный `scrambleChar` с сохранением скрипта/регистра/цифр и прогресса слова)
   - [ ] `MessageHistoryDiff` (сравнение версий текста)
   - [ ] `EasygramContentFilter` (фильтры рекламы/контента)
-  - [ ] `UpdateFeedClient` (парсинг тегов и сравнение `versionCode`)
+  - [x] `UpdateFeedClient` (5 тестов: каналы `stable`/`beta`/`web`, парсинг/сериализация JSON и `validUpdate`, теги stable/beta и защита от overflow `versionCode`, отклонение неоднозначных multi-APK и недоверенных URL, `sha256` файла)
 
 ---
 
@@ -316,6 +316,6 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | Готово | `5 / 5` | Все 12 файлов ASR/Local AI перенесены в `org.telegram.easygram.asr(.ui)` (15 Kotlin-файлов, старые `.java` удалены, `audio.c`/`proguard-rules.pro`/`asr_models_mirror.py` обновлены), 18 тестов + `assembleAfatDebug` |
 | **Фаза 3.2** | Миграция M3E и аудиоволн на Kotlin (12 файлов) | Готово | `3 / 3` | Все 12 файлов M3E/аудиоволн перенесены в `org.telegram.easygram.m3e(.ui)` (12 Kotlin-файлов, старые `.java` удалены), 10 тестов + `assembleAfatDebug` |
 | **Фаза 3.3** | Миграция Round Video поддержки на Kotlin (3 файла) | Готово | `3 / 3` | Все 3 файла перенесены в `org.telegram.easygram.roundvideo` (`VideoMessageSegmentMerger`, `RoundVideoCameraSupport`, `VideoMessageRecorderAdapter` + `RoundVideoTelemetryWriter`, старые `.java` удалены, проверен zero-allocation hot-path), 8 тестов + `assembleAfatDebug` |
-| **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Не начато | `0 / 3` | — |
+| **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Готово | `3 / 3` | Все 3 файла перенесены в `org.telegram.easygram.updater` (`UpdateFeedClient`, `UpdateApkInstaller`, `EasygramUpdater`, `EasygramUpdateLayout`, `EasygramUpdateSheet`, `NOTICE` и `EasygramChannel.kt` обновлены, старые `.java` удалены), 5 тестов + `assembleAfatDebug` |
 | **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Не начато | `0 / 4` | — |
-| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`144 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`, `MessageArchiveStorage`, `M3eBeatAudioAnalyzer`, `RoundVideoSessionController`, `PackageStorageUsage`, `DictationInputController`, `ChatActivity` delegates, `EmbeddedPhotoPickerController`, `PhotoMenuCustomizer`, `MainTabsConfigHelper`, `EasygramAsr*`, `M3Expressive*`, `VideoMessageSegmentMerger`, `RoundVideoCameraSupport`, `RoundVideoTelemetryWriter`) |
+| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`149 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`, `MessageArchiveStorage`, `M3eBeatAudioAnalyzer`, `RoundVideoSessionController`, `PackageStorageUsage`, `DictationInputController`, `ChatActivity` delegates, `EmbeddedPhotoPickerController`, `PhotoMenuCustomizer`, `MainTabsConfigHelper`, `EasygramAsr*`, `M3Expressive*`, `VideoMessageSegmentMerger`, `RoundVideoCameraSupport`, `RoundVideoTelemetryWriter`, `UpdateFeedClient`) |
