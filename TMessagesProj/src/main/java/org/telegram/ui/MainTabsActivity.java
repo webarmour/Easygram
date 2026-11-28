@@ -6,6 +6,7 @@ import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_ACCOUNTS;
 
 import org.telegram.easygram.settings.EasygramPreferences;
+import org.telegram.easygram.settings.MainTabsConfigHelper;
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
 import android.content.Context;
@@ -105,14 +106,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private final ArrayList<Integer> activeTabs = new ArrayList<>();
 
     private void rebuildActiveTabs() {
-        activeTabs.clear();
-        android.content.SharedPreferences prefs = MessagesController.getGlobalMainSettings();
-        for (int index : EasygramPreferences.getTabOrder(prefs)) {
-            if (EasygramPreferences.isTabEnabled(index, prefs, currentAccount)) {
-                activeTabs.add(index);
-            }
-        }
-        if (activeTabs.isEmpty()) activeTabs.add(INDEX_CHATS);
+        MainTabsConfigHelper.rebuildActiveTabs(activeTabs, MessagesController.getGlobalMainSettings(), currentAccount);
     }
 
     private int indexToPosition(int index) {
@@ -121,22 +115,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void updateTabsVisibility(boolean animated) {
-        if (tabsView == null || tabs == null) return;
-        tabsView.removeAllViews();
-        for (int index : EasygramPreferences.getTabOrder(MessagesController.getGlobalMainSettings())) {
-            tabsView.addView(tabs[index]);
-            tabsView.setViewVisible(tabs[index], activeTabs.contains(index), animated);
-        }
-        boolean hideLabels = EasygramPreferences.isHideNavLabelsEnabled();
-        tabsView.setCompactMode(hideLabels);
-        for (GlassTabView tab : tabs) tab.setLabelsVisible(!hideLabels);
-        if (tabsViewBackground != null) tabsViewBackground.setRadius(dp(DialogsActivity.getMainTabsHeight() / 2f));
-        ViewGroup.LayoutParams params = tabsView.getLayoutParams();
-        if (params != null) {
-            params.height = dp(DialogsActivity.getMainTabsHeight() + DialogsActivity.MAIN_TABS_MARGIN * 2);
-            tabsView.setLayoutParams(params);
-        }
-        if (contentView != null) contentView.requestApplyInsets();
+        MainTabsConfigHelper.applyTabsVisibility(tabsView, tabs, tabsViewBackground, contentView, activeTabs, animated);
     }
 
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
@@ -819,7 +798,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected int getStartPosition() {
-        return Math.max(0, indexToPosition(INDEX_CHATS));
+        if (activeTabs.isEmpty()) rebuildActiveTabs();
+        return MainTabsConfigHelper.resolveStartPosition(activeTabs);
     }
 
     private DialogsActivity dialogsActivity;
@@ -1046,8 +1026,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (id == NotificationCenter.mainTabsGlassModeChanged) {
             blur3_updateColors();
         } else if (id == NotificationCenter.callTabsVisibleToggled || id == NotificationCenter.mainTabsLayoutChanged) {
-            int selectedIndex = viewPager != null && viewPager.getCurrentPosition() < activeTabs.size()
-                    ? activeTabs.get(viewPager.getCurrentPosition()) : INDEX_CHATS;
+            int selectedIndex = viewPager != null
+                    ? MainTabsConfigHelper.resolveSelectedTabIndex(activeTabs, viewPager.getCurrentPosition())
+                    : INDEX_CHATS;
             for (int i = fragmentsArr.size() - 1; i >= 0; i--) {
                 dropFragmentAtPosition(fragmentsArr.keyAt(i));
             }
@@ -1055,8 +1036,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             rebuildActiveTabs();
             updateTabsVisibility(false);
             if (viewPager != null) {
-                int position = indexToPosition(selectedIndex);
-                viewPager.setPosition(position >= 0 ? position : getStartPosition());
+                viewPager.setPosition(MainTabsConfigHelper.resolvePositionAfterRebuild(activeTabs, selectedIndex));
                 viewPager.rebuild(false);
                 selectTab(viewPager.getCurrentPosition(), false);
             }
