@@ -119,9 +119,9 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 - [x] **Перенести `easygram_abis.gradle` → `buildSrc/src/main/kotlin/org/easygram/gradle/EasygramAbisPlugin.kt`** (плагин `org.easygram.abis`, `easygram_abis.gradle` удалён, проверено на `arm64-v8a` в APK).
 - [x] **Вынести Easygram-конфигурацию приложения → `buildSrc/src/main/kotlin/org/easygram/gradle/EasygramAppPlugin.kt`** (signing из `local.properties`, flavors `afat`/`bundleAfat`, именование `Easygram Beta/v*.apk` и `EasygramBundle *.aab`, зависимости, хук `easygram_strings.xml`).
 - [x] **Вынести Easygram-конфигурацию библиотеки → `buildSrc/src/main/kotlin/org/easygram/gradle/EasygramLibraryPlugin.kt`** (`kotlin-android`, `sherpa-onnx` / `video-message-recorder`, `minSdk 24`, `TELEGRAM_API_ID`/`HASH` + debug fallback, хук `easygram_strings.xml`).
-- [ ] **Перенести строки Easygram в `values/easygram_strings.xml` и `values-ru/easygram_strings.xml`** *(хуки в `EasygramLibraryPlugin` и `EasygramAppPlugin` уже подключены — осталось перенести сами ~400 ключей из `strings.xml`)*.
+- [x] **Перенести строки Easygram в `values/easygram_strings.xml` и `values-ru/easygram_strings.xml`** *(перенесены все собственные ключи Easygram; дифф апстримных `strings.xml` сократился с `+796/-24` до `+31/-24`, бинарные таблицы `localization_en.bin` / `localization_ru.bin` и `stable-ids.txt` проверены)*.
 - [x] **Настроить игнорирование апстрима для видеокружков и убрать CI-автомерж:** создан `.gitattributes` с `merge=ours` для `RoundVideoSettingsActivity.java`, включён `git config merge.ours.driver true` локально, удалён `.github/workflows/upstream-release.yml`.
-- [ ] **Начать наполнять `TMessagesProj/src/main/kotlin/org/telegram/easygram/`** (с первого переносимого модуля в Фазе 1).
+- [x] **Начать наполнять `TMessagesProj/src/main/kotlin/org/telegram/easygram/`** *(открыто модулем `org.telegram.easygram.export` в Фазе 1.1)*.
 
 ---
 
@@ -130,21 +130,21 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 #### 1.1 Экспорт чатов (`ChatExportController.kt` — 2 024 строки, `ChatExportActivity.kt` — 1 284 строки)
 Сейчас два файла содержат 3 308 строк и объединяют всё подряд: модели, TL-запросы, SQLite секретных чатов, скачивание медиа, HTML/CSS-генерацию, ZIP, MediaStore и кастомный календарь.
 
-- [ ] Разбить `ChatExportController.kt` (2 024 → 6 файлов в `org.telegram.easygram.export`):
-  - `ChatExportModels.kt` — `ExportConfig`, `ExportResult`, `MediaKind`, `MediaDescriptor`, `SenderInfo`, `Callback` (~130 строк)
-  - `ChatExportMessageFetcher.kt` — `fetchAllMessages`, `fetchCloudMessagesForDialog`, `fetchEncryptedLocalMessages`, пагинация и `mergeDialogId` (~320 строк)
-  - `ChatExportMediaLoader.kt` — `inspectMedia`, `isDownloadablePhotoSize`, `resolveAndDownloadMedia`, `findExistingMediaFile`, `downloadMediaFile` (~290 строк)
-  - `ChatExportHtmlRenderer.kt` — `writeHtmlContent`, `writeMediaHtml`, `writeSpecialMediaHtml`, `writeReactionsHtml`, `formatEntitiesToHtml`, экранирование и резолв отправителей (~550 строк)
-  - `ChatExportTemplates.kt` — `CSS_STYLES`, `THEME_TOGGLE_SCRIPT`, константы палитры (~150 строк)
-  - `ChatExportStorage.kt` — `writeZipExport`, `writeHtmlFile`, `saveCopyToDownloads`, `cleanupOldExports`, генерация имён файлов (~260 строк)
-  - `ChatExportController.kt` — тонкий оркестратор пайплайна и отмены (~250 строк)
-- [ ] Разбить `ChatExportActivity.kt` (1 284 → 5 файлов в `org.telegram.easygram.export.ui`):
-  - `ChatExportDateUtils.kt` — `toDayKey`, `dayKeyToCalendar`, форматирование периода, пресеты (~120 строк)
-  - `ExportPresetChipsCell.kt` — `PresetChipsCell` + `Factory` (~140 строк)
-  - `ExportCalendarMonthGridView.kt` — `CalendarMonthGridView` (отрисовка сетки и hit-testing) (~230 строк)
-  - `ExportCalendarRangeCell.kt` — `CalendarRangeCell`, `CalendarState`, `CalendarListener` + `Factory` (~190 строк)
-  - `ExportMonthYearPickerDialog.kt` — `showMonthYearPicker` (~100 строк)
-  - `ChatExportActivity.kt` — только координация экрана, прогресса и шаринга (~450 строк)
+- [x] Разбить `ChatExportController.kt` (2 024 → 7 файлов в `org.telegram.easygram.export`):
+  - `ChatExportModels.kt` — `ChatExportConfig`, `ChatExportResult`, `ChatExportCallback`, `ExportMediaKind`, `ExportMediaDescriptor`, `ExportSenderInfo`, `ExportCancellationSignal`
+  - `ChatExportMessageFetcher.kt` — `fetchAllMessages`, `fetchCloudMessagesForDialog`, `fetchEncryptedLocalMessages`, пагинация и `mergeDialogId`
+  - `ChatExportMediaLoader.kt` — `inspectMedia`, `isDownloadablePhotoSize`, `resolveAndDownloadMedia`, `findExistingMediaFile`, `downloadMediaFile`
+  - `ChatExportHtmlRenderer.kt` — `writeHtmlContent`, `writeMediaHtml`, `writeSpecialMediaHtml`, `writeReactionsHtml`, `formatEntitiesToHtml`, экранирование и резолв отправителей
+  - `ChatExportTemplates.kt` — `CSS_STYLES`, `THEME_TOGGLE_SCRIPT`, `SENDER_COLORS`
+  - `ChatExportStorage.kt` — `writeZipExport`, `writeHtmlFile`, `saveCopyToDownloads`, `cleanupOldExports`, генерация имён файлов
+  - `ChatExportController.kt` — тонкий оркестратор пайплайна и отмены
+- [x] Разбить `ChatExportActivity.kt` (1 284 → 6 файлов в `org.telegram.easygram.export.ui`):
+  - `ChatExportDateUtils.kt` — `toDayKey`, `dayKeyToCalendar`, `computeInclusiveDayCount`, форматирование периода, пресеты
+  - `ExportPresetChipsCell.kt` — `ExportPresetChipsCell` + `Factory`
+  - `ExportCalendarMonthGridView.kt` — `ExportCalendarMonthGridView`, `ExportCalendarState`, `ExportCalendarListener`
+  - `ExportCalendarRangeCell.kt` — `ExportCalendarRangeCell` + `Factory`
+  - `ExportMonthYearPickerDialog.kt` — `ExportMonthYearPickerDialog.show(...)`
+  - `ChatExportActivity.kt` — только координация экрана, прогресса и шаринга
 
 #### 1.2 Глобальные настройки и экран «Прочие настройки» (`OtherSettingsActivity.java` — 1 060 строк)
 Сейчас UI-фрагмент одновременно служит глобальным хранилищем SharedPreferences с десятками статических методов, вызываемых из десятков классов.
@@ -288,8 +288,8 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 
 | Фаза | Область | Статус | Прогресс | Коммит / Заметки |
 |---|---|---|---|---|
-| **Фаза 0** | Сборка на Kotlin (`buildSrc`, Version Catalog, `merge=ours`, хуки строк) | В работе | `7 / 9` | Вариант A внедрён и проверен; осталось перенести ключи в `easygram_strings.xml` |
-| **Фаза 1.1** | Декомпозиция `ChatExport` (3 308 строк → 11 файлов) | Не начато | `0 / 2` | Самый крупный монолит Easygram |
+| **Фаза 0** | Сборка на Kotlin (`buildSrc`, Version Catalog, `merge=ours`, `easygram_strings.xml`) | Готово | `9 / 9` | Вариант A внедрён, строки изолированы (`+31/-24` в `strings.xml`), `src/main/kotlin/org/telegram/easygram/` открыт |
+| **Фаза 1.1** | Декомпозиция `ChatExport` (3 308 строк → 13 файлов) | Готово | `2 / 2` | Разнесено в `org.telegram.easygram.export` и `export.ui`, старые файлы удалены, `assembleAfatDebug` пройден |
 | **Фаза 1.2** | `OtherSettingsActivity` → `EasygramPreferences` + Kotlin UI | Не начато | `0 / 4` | Развяжет глобальные настройки и UI |
 | **Фаза 1.3** | Декомпозиция `NotificationMuteSchedule` | Не начато | `0 / 3` | Уже на Kotlin, нужно разбить |
 | **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | Не начато | `0 / 3` | Заглушка с `merge=ours` + Kotlin-реализация |

@@ -75,7 +75,7 @@ import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.ChatActivity;
-import org.telegram.ui.ChatExportActivity;
+import org.telegram.easygram.export.ui.ChatExportActivity;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ChatNotificationsPopupWrapper;

@@ -8,6 +8,7 @@ This file defines mandatory rules and engineering practices for AI agents workin
 
 * **All new source files MUST be written in Kotlin (`.kt`).**
   * Do not create new `.java` files when implementing new features, controllers, activities/fragments, receivers, views, or helpers.
+  * Place new Easygram Kotlin files under `TMessagesProj/src/main/kotlin/org/telegram/easygram/<feature>/` (except manifest-referenced components that must preserve their existing FQN).
   * Kotlin is enabled in `:TMessagesProj` (`kotlin-android`, `jvmTarget = "1.8"`, `kotlin-stdlib`).
   * Existing upstream Java files may be modified in place with minimal, surgical changes.
 * **Java Interoperability:**
@@ -29,7 +30,7 @@ This file defines mandatory rules and engineering practices for AI agents workin
      */
     ```
 * **Localization:**
-  * Always add user-visible strings to **both** `TMessagesProj/src/main/res/values/strings.xml` (English) and `TMessagesProj/src/main/res/values-ru/strings.xml` (Russian).
+  * Always add new Easygram user-visible strings to **both** `TMessagesProj/src/main/res/values/easygram_strings.xml` (English) and `TMessagesProj/src/main/res/values-ru/easygram_strings.xml` (Russian). Keep upstream `strings.xml` reserved for upstream string overrides only (never duplicate the same key in both files).
 
 ---
 
