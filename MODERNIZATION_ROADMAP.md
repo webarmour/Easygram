@@ -169,14 +169,14 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 #### 1.4 Настройки кастомного рекордера кружков (`RoundVideoSettingsActivity.java` — 830 строк, `RoundVideoRecorderSettings.java` — 875 строк)
 **Политика апстрима:** все апстримные изменения видеокружков игнорируются — у Easygram своя библиотека `video-message-recorder.aar`.
 
-- [ ] **Перенести экран настроек в `org.telegram.easygram.roundvideo.ui.EasygramRoundVideoSettingsActivity.kt`**, а в `RoundVideoSettingsActivity.java` оставить минимальную заглушку (под защитой `merge=ours` в `.gitattributes`), чтобы не ловить `modify/delete`-конфликт при мерже апстрима.
+- [x] **Перенести экран настроек в `org.telegram.easygram.roundvideo.ui.EasygramRoundVideoSettingsActivity.kt`**, а в `RoundVideoSettingsActivity.java` оставить минимальную заглушку (под защитой `merge=ours` в `.gitattributes`), чтобы не ловить `modify/delete`-конфликт при мерже апстрима.
 - [x] Разбить `RoundVideoRecorderSettings.java` (875 → 2 файла в `org.telegram.easygram.roundvideo`):
   - `RoundVideoPreferences.kt` — ключи, дефолты, чтение/запись и сборка `RecordingMode`
   - `RoundVideoPreferenceSanitizer.kt` — `sanitizePreferences`, `nearestSupportedInt`, `sanitizeMode`, `RoundVideoCameraSupportQuery`
   - Старые неиспользуемые `AlertDialog`-меню (`showDialog`, `showVideo`, `showFrontCamera`, `showProcessing`, ~315 строк) проверены (0 вызовов) и удалены вместе с `RoundVideoRecorderSettings.java`
 - [ ] Разбить `EasygramRoundVideoSettingsActivity.kt`:
-  - `RoundVideoSettingsFormatter.kt` — форматирование значений (FPS, битрейт, диоптрии, зум, enum-лейблы, описания строк) (~260 строк)
-  - `EasygramRoundVideoSettingsActivity.kt` — экран настроек (на `UniversalRecyclerView` + `UItem`, ~350 строк)
+  - `RoundVideoSettingsFormatter.kt` — форматирование значений (FPS, битрейт, диоптрии, зум, enum-лейблы, описания строк, правила доступности/состояний) + JVM unit-тесты
+  - `EasygramRoundVideoSettingsActivity.kt` — координация экрана 1-к-1 на нативных ячейках Telegram
 
 #### 1.5 Музыкальный виджет (`MusicWidgetUpdater.java` — 627 строк)
 - [ ] Разбить и перевести на Kotlin в `org.telegram.easygram.widget`:
@@ -296,7 +296,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 1.1** | Декомпозиция `ChatExport` (3 308 строк → 13 файлов) | Готово | `2 / 2` | Разнесено в `org.telegram.easygram.export` и `export.ui`, старые файлы удалены, 18 тестов + `assembleAfatDebug` |
 | **Фаза 1.2** | `OtherSettingsActivity` → `EasygramPreferences` + Kotlin UI | Готово | `4 / 4` | Разнесено в `org.telegram.easygram.settings`, все вызовы переведены, `OtherSettingsActivity.java` удалён, 11 тестов + `assembleAfatDebug` |
 | **Фаза 1.3** | Декомпозиция `NotificationMuteSchedule` | Готово | `3 / 3` | Контроллер и UI разнесены в `org.telegram.easygram.muteschedule(.ui)`, ресивер на FQN, старые файлы удалены, 15 тестов + `assembleAfatDebug` |
-| **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | В процессе | `1 / 3` | `RoundVideoRecorderSettings.java` разбит на `RoundVideoPreferences.kt` + `RoundVideoPreferenceSanitizer.kt`, мёртвые диалоги и старый `.java` удалены, 10 тестов + `assembleAfatDebug` |
+| **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | В процессе | `2 / 3` | `RoundVideoPreferences.kt` + `RoundVideoPreferenceSanitizer.kt`, `EasygramRoundVideoSettingsActivity.kt` + тонкая заглушка `RoundVideoSettingsActivity.java` (`merge=ours`) |
 | **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | Не начато | `0 / 2` | Сохранить FQN провайдеров виджетов |
 | **Фаза 2** | Вынос логики Easygram из апстримных монолитов | Не начато | `0 / 8` | Начать с `MessagesStorage` и `VideoPlayer` |
 | **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | Не начато | `0 / 5` | — |
