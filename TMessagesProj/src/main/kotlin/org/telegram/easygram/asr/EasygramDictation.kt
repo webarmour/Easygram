@@ -16,7 +16,6 @@ import android.media.MediaRecorder
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessagesController
-import org.telegram.messenger.asr.EasygramAsrModelManager
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 

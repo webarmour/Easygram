@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.easygram.asr.EasygramAsrModelManager;
 import org.telegram.easygram.asr.EasygramAsrModels;
 import org.telegram.easygram.asr.EasygramAsrSettings;
 import org.telegram.easygram.asr.EasygramDictation;
@@ -27,7 +28,6 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.messenger.asr.EasygramAsrModelManager;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;

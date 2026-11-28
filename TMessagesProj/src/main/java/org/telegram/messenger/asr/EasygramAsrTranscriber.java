@@ -15,6 +15,7 @@ import androidx.annotation.Nullable;
 
 import org.telegram.easygram.asr.EasygramAsrAudio;
 import org.telegram.easygram.asr.EasygramAsrEngine;
+import org.telegram.easygram.asr.EasygramAsrModelManager;
 import org.telegram.easygram.asr.EasygramAsrModels;
 import org.telegram.easygram.asr.EasygramAsrSettings;
 import org.telegram.SQLite.SQLiteCursor;

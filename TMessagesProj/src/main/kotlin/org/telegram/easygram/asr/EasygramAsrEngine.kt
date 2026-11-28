@@ -30,7 +30,6 @@ import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.DispatchQueue
 import org.telegram.messenger.FileLog
-import org.telegram.messenger.asr.EasygramAsrModelManager
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
