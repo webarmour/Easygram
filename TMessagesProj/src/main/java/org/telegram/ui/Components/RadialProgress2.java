@@ -79,7 +79,7 @@ public class RadialProgress2 {
         m3BounceStart = android.os.SystemClock.uptimeMillis();
         if (parent != null) {
             M3ExpressiveTrack.invalidateNextFrame(parent);
-            if (org.telegram.ui.OtherSettingsActivity.isDownloadHapticEnabled()) {
+            if (org.telegram.easygram.settings.EasygramPreferences.isDownloadHapticEnabled()) {
                 try { // soft "knock" together with the bounce
                     parent.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30
                                     ? android.view.HapticFeedbackConstants.CONFIRM : android.view.HapticFeedbackConstants.KEYBOARD_TAP,

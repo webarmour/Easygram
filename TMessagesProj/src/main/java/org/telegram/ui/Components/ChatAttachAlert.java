@@ -6265,7 +6265,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             typeButtonsAvailable = avatarPicker == 0 && !storyMediaPicker;
             String galleryPackage = ApplicationLoader.applicationContext
                     .getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
-                    .getString(org.telegram.ui.OtherSettingsActivity.DEFAULT_GALLERY_PACKAGE, null);
+                    .getString(org.telegram.easygram.settings.EasygramPreferences.DEFAULT_GALLERY_PACKAGE, null);
             if (baseFragment instanceof ChatActivity && typeButtonsAvailable && !TextUtils.isEmpty(galleryPackage)) {
                 openDocumentsLayout(false);
                 layoutToSet = documentLayout;
@@ -7266,7 +7266,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     private void openMediaPicker(BaseFragment fragment) {
         SharedPreferences preferences = ApplicationLoader.applicationContext
                 .getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        String packageName = preferences.getString(org.telegram.ui.OtherSettingsActivity.DEFAULT_GALLERY_PACKAGE, null);
+        String packageName = preferences.getString(org.telegram.easygram.settings.EasygramPreferences.DEFAULT_GALLERY_PACKAGE, null);
 
         showLayout(photoLayout);
         selectAttachTab(LAYOUT_TYPE_MEDIA_PICKER);
@@ -7277,7 +7277,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             return;
         }
 
-        if (org.telegram.ui.OtherSettingsActivity.EMBEDDED_PHOTO_PICKER.equals(packageName)) {
+        if (org.telegram.easygram.settings.EasygramPreferences.EMBEDDED_PHOTO_PICKER.equals(packageName)) {
             if (photoLayout != null && photoLayout.showEmbeddedPhotoPicker()) {
                 return;
             }
@@ -7305,7 +7305,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     return;
                 } catch (Exception fallbackError) {
                     FileLog.e(fallbackError);
-                    preferences.edit().remove(org.telegram.ui.OtherSettingsActivity.DEFAULT_GALLERY_PACKAGE).apply();
+                    preferences.edit().remove(org.telegram.easygram.settings.EasygramPreferences.DEFAULT_GALLERY_PACKAGE).apply();
                 }
             }
         }

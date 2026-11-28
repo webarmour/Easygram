@@ -16,7 +16,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserObject;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
-import org.telegram.ui.OtherSettingsActivity;
+import org.telegram.easygram.settings.EasygramPreferences;
 import org.telegram.ui.Components.TranscribeButton;
 
 class ChatMessageAudio {
@@ -202,7 +202,7 @@ class ChatMessageAudio {
         if (cell.drawPhotoImage && cell.currentMessageObject != null && cell.currentMessageObject.hasMediaSpoilers() && cell.currentMessageObject.isSensitive() && (!cell.currentMessageObject.isMediaSpoilersRevealed || cell.mediaSpoilerRevealProgress != 0 && cell.mediaSpoilerRevealProgress < 1)) {
             cell.radialProgress.iconScale *= cell.mediaSpoilerRevealProgress;
         }
-        cell.radialProgress.setExpressive(OtherSettingsActivity.isMaterialExpressiveEnabled(), true);
+        cell.radialProgress.setExpressive(EasygramPreferences.isMaterialExpressiveEnabled(), true);
         cell.radialProgress.draw(canvas);
 
         canvas.save();
@@ -236,7 +236,7 @@ class ChatMessageAudio {
             }
             canvas.translate(tx + cell.seekBarX, y);
             // Songs / audio files: M3E wavy progress + loudness waveform, controlled by the M3E setting.
-            boolean expressive = OtherSettingsActivity.isMaterialExpressiveEnabled();
+            boolean expressive = EasygramPreferences.isMaterialExpressiveEnabled();
             cell.seekBar.setExpressiveStyle(expressive);
             float[] levels = null;
             if (expressive) {
@@ -293,7 +293,7 @@ class ChatMessageAudio {
     void drawTranscribeButton(Canvas canvas, float transcribeAlpha, float playingRoundAlpha, int seekBarX) {
         canvas.save();
         // M3E voice wave is drawn 1 dp lower (see ChatMessageCell), keep the button centred on its horizon
-        int m3eShift = cell.documentAttachType == ChatMessageCell.DOCUMENT_ATTACH_TYPE_AUDIO && org.telegram.ui.OtherSettingsActivity.isM3eVoiceEnabled() ? dp(1) : 0;
+        int m3eShift = cell.documentAttachType == ChatMessageCell.DOCUMENT_ATTACH_TYPE_AUDIO && EasygramPreferences.isM3eVoiceEnabled() ? dp(1) : 0;
         int backgroundWidth = cell.getCurrentBackgroundRight() - cell.getCurrentBackgroundLeft() + dp(cell.pinnedBottom ? 6 : 0);
         int seekBarWidth = backgroundWidth - dp(92 + (cell.hasLinkPreview ? 10 : 0) + 36);
         if (cell.transcribeButton == null) {

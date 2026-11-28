@@ -24,7 +24,7 @@ public class AppStartReceiver extends BroadcastReceiver {
                 }
                 ApplicationLoader.startPushService();
                 ApplicationLoader.postInitApplication();
-                NotificationMuteScheduleController.checkAllAccounts(true, null);
+                org.telegram.easygram.muteschedule.MuteScheduleAlarmScheduler.checkAllAccounts(true, null);
             });
         }
     }

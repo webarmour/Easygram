@@ -15,7 +15,7 @@ import android.graphics.RectF;
 import android.os.SystemClock;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.ui.OtherSettingsActivity;
+import org.telegram.easygram.settings.EasygramPreferences;
 
 /**
  * Material 3 Expressive loaders, drawn in place of the stock Telegram ones when the M3E setting is on:
@@ -29,7 +29,7 @@ public final class M3ExpressiveLoader {
     private M3ExpressiveLoader() { }
 
     public static boolean enabled() {
-        return OtherSettingsActivity.isMaterialExpressiveEnabled();
+        return EasygramPreferences.isMaterialExpressiveEnabled();
     }
 
     // ---------------------------------------------------------------- shape-morphing indicator

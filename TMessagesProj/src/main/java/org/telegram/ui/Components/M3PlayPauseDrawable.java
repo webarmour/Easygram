@@ -19,7 +19,7 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MusicBeatTracker;
-import org.telegram.ui.OtherSettingsActivity;
+import org.telegram.easygram.settings.EasygramPreferences;
 
 /**
  * Drop-in replacement for {@link PlayPauseDrawable}: with the Material 3 Expressive setting on it draws the
@@ -75,7 +75,7 @@ public class M3PlayPauseDrawable extends PlayPauseDrawable {
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        if (!OtherSettingsActivity.isMaterialExpressiveEnabled()) {
+        if (!EasygramPreferences.isMaterialExpressiveEnabled()) {
             super.draw(canvas);
             return;
         }

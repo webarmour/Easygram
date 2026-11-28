@@ -1645,7 +1645,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     private static final int M3E_PROGRESS_EXTRA_DP = 6;
 
     public int getStyleHeight() {
-        if (currentStyle == STYLE_AUDIO_PLAYER && org.telegram.ui.OtherSettingsActivity.isMaterialExpressiveEnabled()) {
+        if (currentStyle == STYLE_AUDIO_PLAYER && org.telegram.easygram.settings.EasygramPreferences.isMaterialExpressiveEnabled()) {
             return 36 + M3E_PROGRESS_EXTRA_DP;
         }
         return currentStyle == STYLE_INACTIVE_GROUP_CALL ? 48 : 36;
@@ -2716,7 +2716,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 final float bottom = getMeasuredHeight();
                 final float top = bottom - dpf2(2);
 
-                if (org.telegram.ui.OtherSettingsActivity.isMaterialExpressiveEnabled()) {
+                if (org.telegram.easygram.settings.EasygramPreferences.isMaterialExpressiveEnabled()) {
                     drawExpressiveProgress(canvas, playingMessageObject);
                 } else {
                     progressPaint.setColor(getThemedColor(Theme.key_telegram_color));
@@ -2800,7 +2800,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
     /** Called from checkPlayer: collapse 1 s after playback (re)starts, show the title for 1 s on every track change. */
     private void updateM3eCollapse(boolean trackChanged, boolean create) {
-        if (!org.telegram.ui.OtherSettingsActivity.isMaterialExpressiveEnabled()) {
+        if (!org.telegram.easygram.settings.EasygramPreferences.isMaterialExpressiveEnabled()) {
             resetM3eCollapse();
             return;
         }
@@ -2835,7 +2835,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     }
 
     private void setM3eCollapsed(boolean collapsed, boolean animated) {
-        if (collapsed && (currentStyle != STYLE_AUDIO_PLAYER || !org.telegram.ui.OtherSettingsActivity.isMaterialExpressiveEnabled())) {
+        if (collapsed && (currentStyle != STYLE_AUDIO_PLAYER || !org.telegram.easygram.settings.EasygramPreferences.isMaterialExpressiveEnabled())) {
             return;
         }
         if (m3eCollapsedTarget == collapsed && (m3eCollapseAnimator != null || m3eCollapse == (collapsed ? 1f : 0f))) {
@@ -2885,7 +2885,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         boolean isPlaying = !MediaController.getInstance().isMessagePaused();
         // optional detailed look: the same loudness waveform as in the chat bubble (voice) / full player (music)
         final boolean voice = playing.isVoice() || playing.isRoundVideo();
-        final float[] levels = org.telegram.ui.OtherSettingsActivity.isMiniPlayerDetailedWaveEnabled(voice) ? getMiniPlayerLevels(playing, voice) : null;
+        final float[] levels = org.telegram.easygram.settings.EasygramPreferences.isMiniPlayerDetailedWaveEnabled(voice) ? getMiniPlayerLevels(playing, voice) : null;
         expressiveTrack.setCalm(levels != null && voice); // voice in chats reacts gently, keep it the same here
         boolean animating = expressiveTrack.update(isPlaying, levels);
 

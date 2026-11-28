@@ -18,6 +18,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.easygram.settings.EasygramPreferences;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -63,7 +64,7 @@ public class M3ExpressiveSettingsActivity extends BaseFragment {
         loadersPreviewRow = rowCount++;
         enableInfoRow = rowCount++;
         // separately tunable parts, only while M3E is on
-        boolean on = OtherSettingsActivity.isMaterialExpressiveEnabled();
+        boolean on = EasygramPreferences.isMaterialExpressiveEnabled();
         voiceHeaderRow = on ? rowCount++ : -1;
         voicePreviewRow = on ? rowCount++ : -1;
         voiceRow = on ? rowCount++ : -1;
@@ -107,8 +108,8 @@ public class M3ExpressiveSettingsActivity extends BaseFragment {
 
         listView.setOnItemClickListener((view, position) -> {
             if (position == enableRow) {
-                boolean next = !OtherSettingsActivity.isMaterialExpressiveEnabled();
-                OtherSettingsActivity.setMaterialExpressiveEnabled(next);
+                boolean next = !EasygramPreferences.isMaterialExpressiveEnabled();
+                EasygramPreferences.setMaterialExpressiveEnabled(next);
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(next);
                 }
@@ -121,20 +122,20 @@ public class M3ExpressiveSettingsActivity extends BaseFragment {
                 }
                 notifyChats();
             } else if (position == voiceRow) {
-                boolean next = !OtherSettingsActivity.isM3eVoiceEnabled();
-                OtherSettingsActivity.setM3eVoiceEnabled(next);
+                boolean next = !EasygramPreferences.isM3eVoiceEnabled();
+                EasygramPreferences.setM3eVoiceEnabled(next);
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(next);
                 }
                 adapter.notifyItemChanged(voicePreviewRow); // dims / restores the voice preview
                 notifyChats();
             } else if (position == miniDetailedRow) {
-                setMiniDetailed(false, !OtherSettingsActivity.isMiniPlayerDetailedWaveEnabled(false));
+                setMiniDetailed(false, !EasygramPreferences.isMiniPlayerDetailedWaveEnabled(false));
             } else if (position == miniVoiceDetailedRow) {
-                setMiniDetailed(true, !OtherSettingsActivity.isMiniPlayerDetailedWaveEnabled(true));
+                setMiniDetailed(true, !EasygramPreferences.isMiniPlayerDetailedWaveEnabled(true));
             } else if (position == hapticRow) {
-                boolean next = !OtherSettingsActivity.isDownloadHapticEnabled();
-                OtherSettingsActivity.setDownloadHapticEnabled(next);
+                boolean next = !EasygramPreferences.isDownloadHapticEnabled();
+                EasygramPreferences.setDownloadHapticEnabled(next);
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(next);
                 }
@@ -149,7 +150,7 @@ public class M3ExpressiveSettingsActivity extends BaseFragment {
     }
 
     private void setMiniDetailed(boolean voice, boolean detailed) {
-        OtherSettingsActivity.setMiniPlayerDetailedWaveEnabled(voice, detailed);
+        EasygramPreferences.setMiniPlayerDetailedWaveEnabled(voice, detailed);
         adapter.notifyItemChanged(voice ? miniVoiceDetailedRow : miniDetailedRow);
         adapter.notifyItemChanged(voice ? miniVoicePreviewRow : miniPreviewRow);
     }
@@ -251,19 +252,19 @@ public class M3ExpressiveSettingsActivity extends BaseFragment {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
                     if (position == enableRow) {
                         cell.setTextAndCheck(LocaleController.getString(R.string.EasygramMaterialExpressive),
-                                OtherSettingsActivity.isMaterialExpressiveEnabled(), false);
+                                EasygramPreferences.isMaterialExpressiveEnabled(), false);
                     } else if (position == voiceRow) {
                         cell.setTextAndCheck(LocaleController.getString(R.string.EasygramM3eVoice),
-                                OtherSettingsActivity.isM3eVoiceEnabled(), false);
+                                EasygramPreferences.isM3eVoiceEnabled(), false);
                     } else if (position == miniDetailedRow) {
                         cell.setTextAndCheck(LocaleController.getString(R.string.EasygramM3eMiniMusicDetailed),
-                                OtherSettingsActivity.isMiniPlayerDetailedWaveEnabled(false), false);
+                                EasygramPreferences.isMiniPlayerDetailedWaveEnabled(false), false);
                     } else if (position == miniVoiceDetailedRow) {
                         cell.setTextAndCheck(LocaleController.getString(R.string.EasygramM3eMiniVoiceDetailed),
-                                OtherSettingsActivity.isMiniPlayerDetailedWaveEnabled(true), false);
+                                EasygramPreferences.isMiniPlayerDetailedWaveEnabled(true), false);
                     } else if (position == hapticRow) {
                         cell.setTextAndCheck(LocaleController.getString(R.string.EasygramDownloadHaptic),
-                                OtherSettingsActivity.isDownloadHapticEnabled(), false);
+                                EasygramPreferences.isDownloadHapticEnabled(), false);
                     }
                     break;
                 }

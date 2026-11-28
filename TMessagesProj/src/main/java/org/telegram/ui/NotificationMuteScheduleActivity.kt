@@ -23,9 +23,9 @@ import org.telegram.messenger.ContactsController
 import org.telegram.messenger.DialogObject
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
-import org.telegram.messenger.NotificationMuteScheduleController
-import org.telegram.messenger.NotificationMuteScheduleController.DialogSchedule
-import org.telegram.messenger.NotificationMuteScheduleController.MuteInterval
+import org.telegram.easygram.muteschedule.DialogSchedule
+import org.telegram.easygram.muteschedule.MuteInterval
+import org.telegram.easygram.muteschedule.NotificationMuteScheduleController
 import org.telegram.messenger.R
 import org.telegram.messenger.Utilities
 import org.telegram.ui.ActionBar.ActionBar

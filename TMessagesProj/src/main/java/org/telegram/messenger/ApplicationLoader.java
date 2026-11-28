@@ -193,7 +193,7 @@ public class ApplicationLoader extends Application {
             return;
         }
         applicationInited = true;
-        org.telegram.ui.OtherSettingsActivity.initDefaultsIfNeeded();
+        org.telegram.easygram.settings.EasygramPreferences.initDefaultsIfNeeded();
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
         try {
@@ -276,7 +276,7 @@ public class ApplicationLoader extends Application {
             DownloadController.getInstance(a);
         }
         BillingController.getInstance().startConnection();
-        AndroidUtilities.runOnUIThread(() -> NotificationMuteScheduleController.checkAllAccounts(false, null));
+        AndroidUtilities.runOnUIThread(() -> org.telegram.easygram.muteschedule.MuteScheduleAlarmScheduler.checkAllAccounts(false, null));
         // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
         // frame does not wait for it.
         AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(
@@ -351,7 +351,7 @@ public class ApplicationLoader extends Application {
                 if (wasInBackground) {
                     ensureCurrentNetworkGet(true);
                     if (applicationInited) {
-                        NotificationMuteScheduleController.checkAllAccounts(false, null);
+                        org.telegram.easygram.muteschedule.MuteScheduleAlarmScheduler.checkAllAccounts(false, null);
                     }
                 }
             }

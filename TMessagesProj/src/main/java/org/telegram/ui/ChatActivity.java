@@ -7140,7 +7140,7 @@ public class ChatActivity extends BaseFragment implements
                 scrollUp = dy < 0;
                 // easygram: the user drags up through the chat with the keyboard open -> close the keyboard
                 if (dy < 0 && recyclerView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING
-                        && OtherSettingsActivity.isHideKeyboardOnScrollEnabled()
+                        && org.telegram.easygram.settings.EasygramPreferences.isHideKeyboardOnScrollEnabled()
                         && chatActivityEnterView != null && isKeyboardVisible()) {
                     hideKeyboardScrollDy -= dy;
                     if (hideKeyboardScrollDy >= AndroidUtilities.dp(24)) { // a deliberate scroll, not a jitter of the finger

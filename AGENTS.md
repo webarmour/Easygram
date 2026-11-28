@@ -43,7 +43,7 @@ This file defines mandatory rules and engineering practices for AI agents workin
   * **Progress & loading indicators:** `RadialProgressView`, `RadialProgress`, `RadialProgress2`, `CircularProgressDrawable`, `ContextProgressView`, `InfiniteProgress`, `MediaActionDrawable`, `LoadingDrawable`.
   * **Theming:** Always resolve colors via `Theme.getColor(..., resourcesProvider)` and pass `Theme.ResourcesProvider` through child views/dialogs so light, dark, and custom chat themes stay consistent.
 * **Material 3 Expressive (M3E) mode:**
-  * Check whether M3E mode is active via `OtherSettingsActivity.isMaterialExpressiveEnabled()` / `M3ExpressiveLoader.enabled()` (and `OtherSettingsActivity.isM3eVoiceEnabled()` for voice waveforms).
+  * Check whether M3E mode is active via `EasygramPreferences.isMaterialExpressiveEnabled()` / `M3ExpressiveLoader.enabled()` (and `EasygramPreferences.isM3eVoiceEnabled()` for voice waveforms).
   * Prefer Telegram's built-in progress components (`RadialProgressView`, `RadialProgress`, `RadialProgress2`, `CircularProgressDrawable`, `ContextProgressView`, `InfiniteProgress`, `MediaActionDrawable`), which already switch to M3E visuals automatically when M3E is enabled (call `RadialProgress2.setExpressive(true, ...)` where applicable).
   * When implementing custom loading buttons, progress indicators, or media controls, always support M3E mode using easygram's dedicated M3E components:
     * **`M3ExpressiveLoader.Morph`** — shape-morphing indeterminate loader for spinners and loading buttons (see `TranscribeButton`, `RadialProgressView`, `CircularProgressDrawable`, `ContextProgressView`).

@@ -22,7 +22,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.M3ExpressiveTrack;
-import org.telegram.ui.OtherSettingsActivity;
+import org.telegram.easygram.settings.EasygramPreferences;
 
 /**
  * Live preview of an M3E voice message (mirrored loudness wave, as in the chat bubble). Dimmed while the M3E
@@ -79,7 +79,7 @@ public class EasygramWavePreviewCell extends View {
         textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
 
         // voice message: mirrored loudness envelope, played part in the accent colour
-        boolean voiceOn = OtherSettingsActivity.isM3eVoiceEnabled();
+        boolean voiceOn = EasygramPreferences.isM3eVoiceEnabled();
         float cy = AndroidUtilities.dp(38);
         int saved = voiceOn ? -1 : canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 90);
         drawPlayButton(canvas, buttonX, cy, accent, onAccent);

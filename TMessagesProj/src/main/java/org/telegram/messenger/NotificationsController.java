@@ -375,7 +375,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
             NotificationsController.getInstance(currentAccount).updateServerNotificationsSettings(did, topicId);
-            NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(did, topicId, true);
+            org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(did, topicId, true);
         }
     }
 
@@ -3323,7 +3323,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     private int getNotifyOverride(SharedPreferences preferences, long dialog_id, long topicId) {
-        if (NotificationMuteScheduleController.getInstance(currentAccount).isDialogScheduledMutedNow(dialog_id, topicId)) {
+        if (org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).isDialogScheduledMutedNow(dialog_id, topicId)) {
             return 2;
         }
         int notifyOverride = dialogsNotificationsFacade.getProperty(NotificationsSettingsFacade.PROPERTY_NOTIFY, dialog_id, topicId, -1);
@@ -6107,7 +6107,7 @@ public class NotificationsController extends BaseController implements Notificat
         }
         editor.commit();
         updateServerNotificationsSettings(dialog_id, topicId);
-        NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(dialog_id, topicId, setting != SETTING_MUTE_UNMUTE);
+        org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(dialog_id, topicId, setting != SETTING_MUTE_UNMUTE);
     }
 
     public void updateServerNotificationsSettings(long dialog_id, long topicId) {
@@ -6366,7 +6366,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             editor.apply();
             updateServerNotificationsSettings(dialog_id, topicId);
-            NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(dialog_id, topicId, false);
+            org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(dialog_id, topicId, false);
         }
     }
 

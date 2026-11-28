@@ -975,7 +975,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 presentFragment(new RoundVideoSettingsActivity());
                 break;
             case 100:
-                presentSettingFragment(new OtherSettingsActivity());
+                presentSettingFragment(new org.telegram.easygram.settings.OtherSettingsActivity());
                 break;
             case 101:
                 ApplicationLoader.checkEasygramUpdate(getParentActivity(), true);

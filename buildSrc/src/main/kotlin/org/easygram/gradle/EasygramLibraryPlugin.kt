@@ -38,12 +38,20 @@ class EasygramLibraryPlugin : Plugin<Project> {
         @Suppress("NewApi")
         val photoPicker = libs?.findLibrary("androidx-photopicker")?.orElse(null)
             ?: "androidx.photopicker:photopicker:1.0.0-alpha02"
+        @Suppress("NewApi")
+        val junit = libs?.findLibrary("junit")?.orElse(null)
+            ?: "junit:junit:4.13.2"
+        @Suppress("NewApi")
+        val orgJson = libs?.findLibrary("org-json")?.orElse(null)
+            ?: "org.json:json:20240303"
         target.dependencies.apply {
             add("compileOnly", target.files("libs/video-message-recorder.aar"))
             // easygram: on-device voice transcription (sherpa-onnx, Apache-2.0; arm ABIs only, see NOTICE)
             add("compileOnly", target.files("libs/sherpa-onnx-static-2.0.1-arm.aar"))
             add("implementation", kotlinStdlib)
             add("implementation", photoPicker)
+            add("testImplementation", junit)
+            add("testImplementation", orgJson)
         }
 
         val android = target.extensions.findByType(LibraryExtension::class.java)

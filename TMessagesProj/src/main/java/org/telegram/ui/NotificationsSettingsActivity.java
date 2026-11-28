@@ -1196,7 +1196,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         textCell.setTextAndValue(getString("RepeatNotifications", R.string.RepeatNotifications), value, updateRepeatNotifications, false);
                         updateRepeatNotifications = false;
                     } else if (position == scheduleRow) {
-                        int count = org.telegram.messenger.NotificationMuteScheduleController.getInstance(currentAccount).getEnabledSchedulesCount();
+                        int count = org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).getEnabledSchedulesCount();
                         String value = count > 0
                                 ? LocaleController.formatString(R.string.NotificationMuteScheduleScheduledChats, count)
                                 : getString(R.string.NotificationMuteScheduleOff);

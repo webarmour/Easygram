@@ -114,7 +114,7 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
 import org.telegram.ui.Components.blur3.capture.IBlur3Hash;
 import org.telegram.ui.LaunchActivity;
-import org.telegram.ui.OtherSettingsActivity;
+import org.telegram.easygram.settings.EasygramPreferences;
 import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.recorder.AlbumButton;
@@ -843,7 +843,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         gridView.getFastScroll().setAlpha(0f);
         gridView.getFastScroll().usePadding = false;
         gridView.getFastScroll().topOffset = ActionBar.getCurrentActionBarHeight(); // + AndroidUtilities.statusBarHeight;
-        gridView.setAdapter(adapter = new PhotoAttachAdapter(context, needCamera && OtherSettingsActivity.isGalleryCameraEnabled()));
+        gridView.setAdapter(adapter = new PhotoAttachAdapter(context, needCamera && EasygramPreferences.isGalleryCameraEnabled()));
         gridView.addItemDecoration(cameraViewItemDecoration = new CameraViewItemDecoration(gridView));
         adapter.createCache();
         gridView.setClipToPadding(false);
@@ -2563,7 +2563,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
-        if ((!SharedConfig.inappCamera || !OtherSettingsActivity.isGalleryCameraEnabled()) && !forceCameraPreview) {
+        if ((!SharedConfig.inappCamera || !EasygramPreferences.isGalleryCameraEnabled()) && !forceCameraPreview) {
             deviceHasGoodCamera = false;
         } else {
             if (Build.VERSION.SDK_INT >= 23) {
@@ -3982,7 +3982,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onInit(boolean hasVideo, boolean hasPhoto, boolean hasDocuments) {
-        boolean showCameraCell = needCamera && OtherSettingsActivity.isGalleryCameraEnabled();
+        boolean showCameraCell = needCamera && EasygramPreferences.isGalleryCameraEnabled();
         if (adapter != null && adapter.needCamera != showCameraCell) {
             adapter.needCamera = showCameraCell;
             if (!showCameraCell && !cameraOpened) {
@@ -4293,7 +4293,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 //                    afterCameraInitRunnable = null;
 //                    isCameraFrontfaceBeforeEnteringEditMode = null;
 //                };
-                if ((SharedConfig.inappCamera && OtherSettingsActivity.isGalleryCameraEnabled()) || forceCameraPreview || isStandaloneCamera) {
+                if ((SharedConfig.inappCamera && EasygramPreferences.isGalleryCameraEnabled()) || forceCameraPreview || isStandaloneCamera) {
                     showCamera();
                 }
             }

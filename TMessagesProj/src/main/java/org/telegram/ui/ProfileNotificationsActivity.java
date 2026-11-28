@@ -797,7 +797,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
                     } else {
                         ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText, ProfileNotificationsActivity.this.getResourceProvider());
                         if (position == scheduleRow) {
-                            String summary = org.telegram.messenger.NotificationMuteScheduleController.getInstance(currentAccount).getScheduleSummary(dialogId, topicId);
+                            String summary = org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).getScheduleSummary(dialogId, topicId);
                             textCell.setTextAndValue(LocaleController.getString(R.string.NotificationMuteScheduleTitle),
                                     summary != null ? summary : LocaleController.getString(R.string.NotificationMuteScheduleOff), true);
                         } else if (position == soundRow) {

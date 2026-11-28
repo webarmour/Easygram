@@ -13161,7 +13161,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (drawPhotoImage && currentMessageObject != null && currentMessageObject.hasMediaSpoilers() && currentMessageObject.isSensitive() && (!currentMessageObject.isMediaSpoilersRevealed || mediaSpoilerRevealProgress != 0 && mediaSpoilerRevealProgress < 1)) {
                     radialProgress.iconScale *= mediaSpoilerRevealProgress;
                 }
-                radialProgress.setExpressive(org.telegram.ui.OtherSettingsActivity.isM3eVoiceEnabled(), false);
+                radialProgress.setExpressive(org.telegram.easygram.settings.EasygramPreferences.isM3eVoiceEnabled(), false);
                 drawVoiceOnce(canvas, seekBarWaveform == null ? 1f : 1f - seekBarWaveform.explosionRate, () -> radialProgress.draw(canvas));
             }
 
@@ -13188,7 +13188,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (useSeekBarWaveform) {
                     // M3E voice wave: 1 dp lower than the stock bars' area, so the wave and the duration under it take the
                     // same place as the stock waveform + duration (same paddings as the original voice message)
-                    float m3eShift = documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO && org.telegram.ui.OtherSettingsActivity.isM3eVoiceEnabled() ? dp(1) : 0;
+                    float m3eShift = documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO && org.telegram.easygram.settings.EasygramPreferences.isM3eVoiceEnabled() ? dp(1) : 0;
                     canvas.translate(seekBarX + dp(13) - seekBarWaveformTranslateX, seekBarY + yoffset + m3eShift);
                     seekBarWaveform.setAlpha(isRoundVideo ? CubicBezierInterpolator.EASE_IN.getInterpolation(getVideoTranscriptionProgress()) : 1f);
                     seekBarWaveform.draw(canvas, this);

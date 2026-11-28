@@ -6681,7 +6681,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             updateExceptions();
             getNotificationsController().updateServerNotificationsSettings(did, topicId);
-            org.telegram.messenger.NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(did, topicId, !checked);
+            org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).onManualMuteChange(did, topicId, !checked);
             checkCell.setChecked(checked);
             RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findViewHolderForPosition(notificationsRow);
             updateNotifications(true);
@@ -14128,7 +14128,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (val == null) {
                             val = LocaleController.getString(R.string.NotificationsOff);
                         }
-                        String scheduleSummary = org.telegram.messenger.NotificationMuteScheduleController.getInstance(currentAccount).getScheduleSummary(did, topicId);
+                        String scheduleSummary = org.telegram.easygram.muteschedule.NotificationMuteScheduleController.getInstance(currentAccount).getScheduleSummary(did, topicId);
                         if (scheduleSummary != null) {
                             val = val + " · " + scheduleSummary;
                         }

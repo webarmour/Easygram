@@ -28,8 +28,8 @@ import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.NotificationCenter
-import org.telegram.messenger.NotificationMuteScheduleController
-import org.telegram.messenger.NotificationMuteScheduleController.DialogSchedule
+import org.telegram.easygram.muteschedule.DialogSchedule
+import org.telegram.easygram.muteschedule.NotificationMuteScheduleController
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog

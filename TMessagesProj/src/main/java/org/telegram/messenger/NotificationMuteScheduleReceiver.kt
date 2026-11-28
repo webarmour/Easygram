@@ -11,13 +11,14 @@ package org.telegram.messenger
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import org.telegram.easygram.muteschedule.MuteScheduleAlarmScheduler
 import java.util.concurrent.atomic.AtomicBoolean
 
 class NotificationMuteScheduleReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context?, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != NotificationMuteScheduleController.ACTION_CHECK_SCHEDULE &&
+        if (action != MuteScheduleAlarmScheduler.ACTION_CHECK_SCHEDULE &&
             action != Intent.ACTION_TIME_CHANGED &&
             action != Intent.ACTION_TIMEZONE_CHANGED
         ) {
@@ -43,7 +44,7 @@ class NotificationMuteScheduleReceiver : BroadcastReceiver() {
                 ApplicationLoader.postInitApplication()
                 // Hard ceiling so goAsync() never exceeds BroadcastReceiver ANR window
                 AndroidUtilities.runOnUIThread(finishOnce, 5000L)
-                NotificationMuteScheduleController.checkAllAccountsWithResult(true) { didApplyActions ->
+                MuteScheduleAlarmScheduler.checkAllAccountsWithResult(true) { didApplyActions ->
                     if (didApplyActions) {
                         AndroidUtilities.runOnUIThread(finishOnce, 1500L)
                     } else {

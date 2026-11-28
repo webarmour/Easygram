@@ -647,7 +647,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             @Override
             protected void onDraw(Canvas canvas) {
                 // M3E look for the music player, controlled by the same setting as chats / video / voice.
-                boolean expressive = org.telegram.ui.OtherSettingsActivity.isMaterialExpressiveEnabled();
+                boolean expressive = org.telegram.easygram.settings.EasygramPreferences.isMaterialExpressiveEnabled();
                 MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
                 float[] levels = null;
                 if (expressive && playing != null) {

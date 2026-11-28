@@ -5,6 +5,7 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_ACCOUNTS;
 
+import org.telegram.easygram.settings.EasygramPreferences;
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
 import android.content.Context;
@@ -95,19 +96,19 @@ import me.vkryl.android.animator.FactorAnimator;
 
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
-    public static final int INDEX_CHATS = OtherSettingsActivity.INDEX_CHATS;
-    public static final int INDEX_CONTACTS = OtherSettingsActivity.INDEX_CONTACTS;
-    public static final int INDEX_CALLS = OtherSettingsActivity.INDEX_CALLS;
-    public static final int INDEX_SETTINGS = OtherSettingsActivity.INDEX_SETTINGS;
-    public static final int INDEX_PROFILE = OtherSettingsActivity.INDEX_PROFILE;
+    public static final int INDEX_CHATS = EasygramPreferences.INDEX_CHATS;
+    public static final int INDEX_CONTACTS = EasygramPreferences.INDEX_CONTACTS;
+    public static final int INDEX_CALLS = EasygramPreferences.INDEX_CALLS;
+    public static final int INDEX_SETTINGS = EasygramPreferences.INDEX_SETTINGS;
+    public static final int INDEX_PROFILE = EasygramPreferences.INDEX_PROFILE;
 
     private final ArrayList<Integer> activeTabs = new ArrayList<>();
 
     private void rebuildActiveTabs() {
         activeTabs.clear();
         android.content.SharedPreferences prefs = MessagesController.getGlobalMainSettings();
-        for (int index : OtherSettingsActivity.getTabOrder(prefs)) {
-            if (OtherSettingsActivity.isTabEnabled(index, prefs, currentAccount)) {
+        for (int index : EasygramPreferences.getTabOrder(prefs)) {
+            if (EasygramPreferences.isTabEnabled(index, prefs, currentAccount)) {
                 activeTabs.add(index);
             }
         }
@@ -122,11 +123,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private void updateTabsVisibility(boolean animated) {
         if (tabsView == null || tabs == null) return;
         tabsView.removeAllViews();
-        for (int index : OtherSettingsActivity.getTabOrder(MessagesController.getGlobalMainSettings())) {
+        for (int index : EasygramPreferences.getTabOrder(MessagesController.getGlobalMainSettings())) {
             tabsView.addView(tabs[index]);
             tabsView.setViewVisible(tabs[index], activeTabs.contains(index), animated);
         }
-        boolean hideLabels = OtherSettingsActivity.isHideNavLabelsEnabled();
+        boolean hideLabels = EasygramPreferences.isHideNavLabelsEnabled();
         tabsView.setCompactMode(hideLabels);
         for (GlassTabView tab : tabs) tab.setLabelsVisible(!hideLabels);
         if (tabsViewBackground != null) tabsViewBackground.setRadius(dp(DialogsActivity.getMainTabsHeight() / 2f));
@@ -486,13 +487,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (getUserConfig().showCallsTab) {
             o.add(R.drawable.msg_archive_hide, getString(R.string.HideCallTab), () -> {
                 getUserConfig().setShowCallsTab(false);
-                MessagesController.getGlobalMainSettings().edit().putBoolean(OtherSettingsActivity.KEY_TAB_CALLS, false).apply();
+                MessagesController.getGlobalMainSettings().edit().putBoolean(EasygramPreferences.KEY_TAB_CALLS, false).apply();
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.callTabsVisibleToggled);
             });
         } else {
             o.add(R.drawable.menu_add_tab_24, getString(R.string.GroupCallShowInMainTabs), () -> {
                 getUserConfig().setShowCallsTab(true);
-                MessagesController.getGlobalMainSettings().edit().putBoolean(OtherSettingsActivity.KEY_TAB_CALLS, true).apply();
+                MessagesController.getGlobalMainSettings().edit().putBoolean(EasygramPreferences.KEY_TAB_CALLS, true).apply();
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.callTabsVisibleToggled);
             });
         }

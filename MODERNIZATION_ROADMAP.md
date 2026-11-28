@@ -149,22 +149,22 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 #### 1.2 Глобальные настройки и экран «Прочие настройки» (`OtherSettingsActivity.java` — 1 060 строк)
 Сейчас UI-фрагмент одновременно служит глобальным хранилищем SharedPreferences с десятками статических методов, вызываемых из десятков классов.
 
-- [ ] **Выделить `EasygramPreferences.kt`** (`org.telegram.easygram.settings`) — перенести все ключи, кэши, `initDefaultsIfNeeded`, геттеры/сеттеры (M3E, галерея, скрытие подписей навигации, скрытие клавиатуры при скролле, вибрация загрузки, волны мини-плеера, порядок вкладок и меню фото) с `@JvmStatic` для Java-вызовов.
-- [ ] Оставить в `OtherSettingsActivity` либо перенаправить все вызовы напрямую на `EasygramPreferences` (постепенно убрать зависимость всего приложения от UI-класса `OtherSettingsActivity`).
-- [ ] Выделить `ReorderCheckCell.kt` и `ReorderTouchHelperCallback.kt` (~200 строк).
-- [ ] Переписать `OtherSettingsActivity.java` → `OtherSettingsActivity.kt` (опционально перевести с ручного `ListAdapter` на современный `UniversalRecyclerView` + `UItem`, сократив объём кода примерно вдвое).
+- [x] **Выделить `EasygramPreferences.kt`** (`org.telegram.easygram.settings`) — перенести все ключи, кэши, `initDefaultsIfNeeded`, геттеры/сеттеры (M3E, галерея, скрытие подписей навигации, скрытие клавиатуры при скролле, вибрация загрузки, волны мини-плеера, порядок вкладок и меню фото) с `@JvmStatic` для Java-вызовов.
+- [x] Оставить в `OtherSettingsActivity` либо перенаправить все вызовы напрямую на `EasygramPreferences` *(все 19 файлов-вызывателей переведены напрямую на `EasygramPreferences`, старый `OtherSettingsActivity.java` удалён)*.
+- [x] Выделить `ReorderCheckCell.kt` и `ReorderTouchHelperCallback.kt` (~200 строк).
+- [x] Перенести `OtherSettingsActivity.java` → `OtherSettingsActivity.kt` 1-к-1 (без смешивания миграции с переписыванием UI, на тех же нативных компонентах Telegram).
 
 #### 1.3 Расписание отключения уведомлений (`NotificationMuteScheduleController.kt` — 998 строк + 2 экрана на 1 213 строк)
 Уже на Kotlin, но контроллер и экраны перегружены вложенными классами.
 
-- [ ] Разбить `NotificationMuteScheduleController.kt` (998 → 3 файла в `org.telegram.easygram.muteschedule`):
-  - `MuteScheduleModels.kt` — `MuteInterval`, `DialogSchedule`, расчёт `getNextTransitionTimeMillis`, форматирование статусов, JSON-сериализация (~350 строк)
-  - `MuteScheduleAlarmScheduler.kt` — `AlarmManager`, `setReceiverEnabled`, `checkAllAccounts`, multi-account coordination (~250 строк)
-  - `NotificationMuteScheduleController.kt` — хранение в prefs, загрузка пиров, применение mute/unmute (~380 строк)
+- [x] Разбить `NotificationMuteScheduleController.kt` (998 → 3 файла в `org.telegram.easygram.muteschedule`):
+  - `MuteScheduleModels.kt` — `MuteInterval`, `DialogSchedule`, расчёт `getNextTransitionTimeMillis`, форматирование статусов, JSON-сериализация
+  - `MuteScheduleAlarmScheduler.kt` — `AlarmManager`, `setReceiverEnabled`, `checkAllAccounts`, multi-account coordination
+  - `NotificationMuteScheduleController.kt` — хранение в prefs, загрузка пиров, применение mute/unmute
 - [ ] Разбить UI (`org.telegram.easygram.muteschedule.ui`):
   - Вынести `WeekDaysSelectorCell.kt` (~140 строк) и `MuteScheduleTimePickerDialog.kt` (~150 строк) из `NotificationMuteScheduleActivity.kt` (675 → ~380 строк).
   - Вынести `DialogScheduleCell.kt` (~280 строк) из `NotificationMuteSchedulesActivity.kt` (538 → ~260 строк).
-- [ ] Оставить `NotificationMuteScheduleReceiver.kt` на текущем FQN `org.telegram.messenger.NotificationMuteScheduleReceiver` (т. к. зарегистрирован в `AndroidManifest.xml`), делегируя внутрь `MuteScheduleAlarmScheduler`.
+- [x] Оставить `NotificationMuteScheduleReceiver.kt` на текущем FQN `org.telegram.messenger.NotificationMuteScheduleReceiver` (т. к. зарегистрирован в `AndroidManifest.xml`), делегируя внутрь `MuteScheduleAlarmScheduler`.
 
 #### 1.4 Настройки кастомного рекордера кружков (`RoundVideoSettingsActivity.java` — 830 строк, `RoundVideoRecorderSettings.java` — 875 строк)
 **Политика апстрима:** все апстримные изменения видеокружков игнорируются — у Easygram своя библиотека `video-message-recorder.aar`.
@@ -260,13 +260,14 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 
 После выноса чистой логики из монолитов появляется возможность покрывать её быстрыми JVM-тестами (без сборки C++ и без эмулятора):
 
-- [ ] Настроить и проверить запуск JVM unit-тестов (`./gradlew :TMessagesProj:testDebugUnitTest`).
-- [ ] Покрыть тестами чистую логику Easygram:
-  - `MuteScheduleModels` (переходы через полночь, DST, выходные/будни, сериализация JSON)
-  - `ChatExportHtmlRenderer` / `ChatExportDateUtils` (экранирование HTML, небезопасные схемы URL, вложенные entities, високосные годы и 29–31 числа)
-  - `MessageHistoryDiff` (сравнение версий текста)
-  - `EasygramContentFilter` (фильтры рекламы/контента)
-  - `UpdateFeedClient` (парсинг тегов и сравнение `versionCode`)
+- [x] Настроить и проверить запуск JVM unit-тестов (`./gradlew :TMessagesProj:testDebugUnitTest`).
+- [ ] Покрыть тестами чистую логику Easygram *(покрываем по ходу миграции каждого модуля)*:
+  - [x] `ChatExportHtmlRenderer` / `ChatExportStorage` / `ChatExportDateUtils` (18 тестов)
+  - [x] `EasygramPreferences` (11 тестов: порядок вкладок/меню фото, маппинг `menuId`, v2 defaults, блокировка `Settings` и min-1 вкладка)
+  - [x] `MuteScheduleModels` (12 тестов: переходы через полночь и границу недели, весенний/осенний DST, будни/выходные, `skipUntilMillis`, сериализация JSON)
+  - [ ] `MessageHistoryDiff` (сравнение версий текста)
+  - [ ] `EasygramContentFilter` (фильтры рекламы/контента)
+  - [ ] `UpdateFeedClient` (парсинг тегов и сравнение `versionCode`)
 
 ---
 
@@ -274,13 +275,15 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 
 Перед тем как поставить `[x]` на любой пункт плана:
 1. **Удалить старый `.java` файл**, если класс был перенесён/переписан на Kotlin (проверить `git status`, что нет дублей).
-2. **Проверить Java-совместимость:** на методах/константах, вызываемых из апстримных `.java`-файлов, стоят `@JvmStatic`, `@JvmField` или `@JvmOverloads`.
-3. **Проверить дифф апстримных файлов:** убедиться, что количество изменённых строк в апстримных `.java` уменьшилось, а не выросло.
-4. **Собрать проект реальным Gradle:**
+2. **Не совмещать миграцию с переписыванием UI:** сохранять поведение 1-к-1 и использовать существующие нативные компоненты Telegram.
+3. **Покрыть вынесенную чистую логику JVM unit-тестами** (`:TMessagesProj:testDebugUnitTest`).
+4. **Проверить Java-совместимость:** на методах/константах, вызываемых из апстримных `.java`-файлов, стоят `@JvmStatic`, `@JvmField` или `@JvmOverloads`.
+5. **Проверить дифф апстримных файлов:** убедиться, что количество изменённых строк в апстримных `.java` уменьшилось, а не выросло.
+6. **Собрать проект реальным Gradle:**
    ```bash
-   ./gradlew :TMessagesProj_App:assembleAfatDebug
+   ./gradlew :TMessagesProj:testDebugUnitTest :TMessagesProj_App:assembleAfatDebug
    ```
-5. **Обновить таблицу прогресса ниже.**
+7. **Обновить таблицу прогресса ниже.**
 
 ---
 
@@ -289,9 +292,9 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | Фаза | Область | Статус | Прогресс | Коммит / Заметки |
 |---|---|---|---|---|
 | **Фаза 0** | Сборка на Kotlin (`buildSrc`, Version Catalog, `merge=ours`, `easygram_strings.xml`) | Готово | `9 / 9` | Вариант A внедрён, строки изолированы (`+31/-24` в `strings.xml`), `src/main/kotlin/org/telegram/easygram/` открыт |
-| **Фаза 1.1** | Декомпозиция `ChatExport` (3 308 строк → 13 файлов) | Готово | `2 / 2` | Разнесено в `org.telegram.easygram.export` и `export.ui`, старые файлы удалены, `assembleAfatDebug` пройден |
-| **Фаза 1.2** | `OtherSettingsActivity` → `EasygramPreferences` + Kotlin UI | Не начато | `0 / 4` | Развяжет глобальные настройки и UI |
-| **Фаза 1.3** | Декомпозиция `NotificationMuteSchedule` | Не начато | `0 / 3` | Уже на Kotlin, нужно разбить |
+| **Фаза 1.1** | Декомпозиция `ChatExport` (3 308 строк → 13 файлов) | Готово | `2 / 2` | Разнесено в `org.telegram.easygram.export` и `export.ui`, старые файлы удалены, 18 тестов + `assembleAfatDebug` |
+| **Фаза 1.2** | `OtherSettingsActivity` → `EasygramPreferences` + Kotlin UI | Готово | `4 / 4` | Разнесено в `org.telegram.easygram.settings`, все вызовы переведены, `OtherSettingsActivity.java` удалён, 11 тестов + `assembleAfatDebug` |
+| **Фаза 1.3** | Декомпозиция `NotificationMuteSchedule` | В процессе | `2 / 3` | Контроллер разбит в `org.telegram.easygram.muteschedule`, ресивер делегирует в `MuteScheduleAlarmScheduler`, 12 тестов + `assembleAfatDebug`; остался UI |
 | **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | Не начато | `0 / 3` | Заглушка с `merge=ours` + Kotlin-реализация |
 | **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | Не начато | `0 / 2` | Сохранить FQN провайдеров виджетов |
 | **Фаза 2** | Вынос логики Easygram из апстримных монолитов | Не начато | `0 / 8` | Начать с `MessagesStorage` и `VideoPlayer` |
@@ -300,4 +303,4 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 3.3** | Миграция Round Video поддержки на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Не начато | `0 / 4` | — |
-| **Фаза 4** | JVM unit-тесты для вынесенной логики | Не начато | `0 / 2` | — |
+| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`41 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`) |

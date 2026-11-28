@@ -4721,11 +4721,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (popupLayout == null) return;
 
         SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        List<Integer> order = OtherSettingsActivity.getPhotoMenuOrder(prefs);
+        List<Integer> order = org.telegram.easygram.settings.EasygramPreferences.getPhotoMenuOrder(prefs);
 
         for (int i = 0; i <= 7; i++) {
-            boolean enabled = OtherSettingsActivity.isPhotoMenuItemEnabled(i, prefs);
-            int menuId = OtherSettingsActivity.getMenuIdForPhotoIndex(i);
+            boolean enabled = org.telegram.easygram.settings.EasygramPreferences.isPhotoMenuItemEnabled(i, prefs);
+            int menuId = org.telegram.easygram.settings.EasygramPreferences.getMenuIdForPhotoIndex(i);
             if (!enabled) {
                 if (menuId == gallery_menu_save) {
                     if (galleryButton != null) galleryButton.setVisibility(View.GONE);
@@ -4741,7 +4741,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (linearLayout != null) {
                 Map<Integer, View> viewMap = new HashMap<>();
                 for (int i = 0; i <= 7; i++) {
-                    int menuId = OtherSettingsActivity.getMenuIdForPhotoIndex(i);
+                    int menuId = org.telegram.easygram.settings.EasygramPreferences.getMenuIdForPhotoIndex(i);
                     View v;
                     if (menuId == gallery_menu_save) {
                         v = galleryButton;
@@ -4776,7 +4776,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
                     int insertPos = firstIndex;
                     for (int idx : order) {
-                        int menuId = OtherSettingsActivity.getMenuIdForPhotoIndex(idx);
+                        int menuId = org.telegram.easygram.settings.EasygramPreferences.getMenuIdForPhotoIndex(idx);
                         View v = viewMap.get(menuId);
                         if (v != null) {
                             linearLayout.addView(v, insertPos++);
@@ -9789,7 +9789,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoPlayerSeekbarView = new View(containerView.getContext()) {
             @Override
             protected void onDraw(Canvas canvas) {
-                videoPlayerSeekbar.setExpressiveStyle(OtherSettingsActivity.isMaterialExpressiveEnabled());
+                videoPlayerSeekbar.setExpressiveStyle(org.telegram.easygram.settings.EasygramPreferences.isMaterialExpressiveEnabled());
                 videoPlayerSeekbar.setPlaying(isPlaying);
                 videoPlayerSeekbar.draw(canvas, this);
             }

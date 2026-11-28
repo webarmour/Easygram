@@ -22,7 +22,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.M3ExpressiveTrack;
-import org.telegram.ui.OtherSettingsActivity;
+import org.telegram.easygram.settings.EasygramPreferences;
 
 /**
  * Both M3E mini player waves side by side: the simple wave and the detailed one (loudness line for music,
@@ -80,7 +80,7 @@ public class EasygramMiniWavePreviewCell extends View {
         }
         if (event.getAction() == MotionEvent.ACTION_UP) {
             boolean detailed = event.getX() > getWidth() / 2f;
-            if (detailed != OtherSettingsActivity.isMiniPlayerDetailedWaveEnabled(voice) && listener != null) {
+            if (detailed != EasygramPreferences.isMiniPlayerDetailedWaveEnabled(voice) && listener != null) {
                 listener.onSelected(detailed);
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
             }
@@ -93,7 +93,7 @@ public class EasygramMiniWavePreviewCell extends View {
     protected void onDraw(Canvas canvas) {
         final int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
         final int trackColor = Theme.multAlpha(accent, 0.28f);
-        final boolean detailedSelected = OtherSettingsActivity.isMiniPlayerDetailedWaveEnabled(voice);
+        final boolean detailedSelected = EasygramPreferences.isMiniPlayerDetailedWaveEnabled(voice);
         final float progress = (SystemClock.uptimeMillis() % PLAY_CYCLE_MS) / (float) PLAY_CYCLE_MS;
         plainTrack.update(true, null);
         detailedTrack.update(true, levels);
