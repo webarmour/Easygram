@@ -43,6 +43,9 @@ private class RoundVideoCameraSupportAdapter(
     override fun isFaceExposureAvailable(): Boolean = support.isFaceExposureAvailable
 }
 
+internal fun RoundVideoCameraSupport.asQuery(): RoundVideoCameraSupportQuery =
+    RoundVideoCameraSupportAdapter(this)
+
 /**
  * Validates all stored round-video preferences against the device's actual Camera2 capabilities,
  * clamping unsupported values into the supported range and disabling unavailable switches.
