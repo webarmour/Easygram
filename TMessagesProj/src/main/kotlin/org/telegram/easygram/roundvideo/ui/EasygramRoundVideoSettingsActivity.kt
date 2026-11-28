@@ -486,8 +486,16 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
     )
 
     private fun valueFor(key: String?, p: SharedPreferences): String {
-        val startDelayMs = RoundVideoPreferences.recordingStartDelayMs(parentActivity)
-        val maxDurationSec = RoundVideoPreferences.maxRecordingDurationSeconds(parentActivity)
+        val startDelayMs = if (key == RECORDING_START_DELAY) {
+            RoundVideoPreferences.recordingStartDelayMs(parentActivity)
+        } else {
+            0L
+        }
+        val maxDurationSec = if (key == MAX_DURATION) {
+            RoundVideoPreferences.maxRecordingDurationSeconds(parentActivity)
+        } else {
+            0
+        }
         return if (automatic()) {
             RoundVideoSettingsFormatter.formatAutomaticValue(key, automaticConfig, startDelayMs, maxDurationSec)
         } else {

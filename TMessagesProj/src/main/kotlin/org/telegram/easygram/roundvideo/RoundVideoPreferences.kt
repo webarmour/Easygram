@@ -154,9 +154,9 @@ object RoundVideoPreferences {
      */
     @JvmStatic
     fun recordingStartDelayMs(context: Context): Long {
-        val automatic = isAutomatic(context)
+        if (isAutomatic(context)) return DEFAULT_RECORDING_START_DELAY_MS.toLong()
         val saved = prefs(context).getInt(RECORDING_START_DELAY, DEFAULT_RECORDING_START_DELAY_MS)
-        return clampRecordingStartDelayMs(automatic, saved)
+        return clampRecordingStartDelayMs(false, saved)
     }
 
     /**
@@ -172,9 +172,9 @@ object RoundVideoPreferences {
     /** Always clamp persisted values: old preferences cannot bypass new limits. */
     @JvmStatic
     fun maxRecordingDurationSeconds(context: Context): Int {
-        val automatic = isAutomatic(context)
+        if (isAutomatic(context)) return 30
         val configured = prefs(context).getInt(MAX_DURATION, DEFAULT_MAX_DURATION_SECONDS)
-        return clampRecordingDurationSeconds(automatic, configured, maxAllowedDurationSeconds(context))
+        return clampRecordingDurationSeconds(false, configured, maxAllowedDurationSeconds(context))
     }
 
     @JvmStatic
