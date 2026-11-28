@@ -14,11 +14,8 @@ import static org.telegram.messenger.LocaleController.formatString;
 
 import android.animation.Animator;
 import android.animation.ObjectAnimator;
-import android.app.usage.StorageStats;
-import android.app.usage.StorageStatsManager;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -29,16 +26,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.StatFs;
-import android.os.storage.StorageManager;
-import android.system.ErrnoException;
-import android.system.Os;
-import android.system.OsConstants;
-import android.system.StructStat;
 import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.format.Formatter;
 import android.util.LongSparseArray;
@@ -60,7 +51,8 @@ import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import org.telegram.easygram.archive.MessageArchiveStorage;
+import org.telegram.easygram.storage.EasygramStorageCleaner;
+import org.telegram.easygram.storage.PackageStorageUsage;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BotWebViewVibrationEffect;
@@ -80,8 +72,6 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -135,7 +125,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Objects;
 
@@ -823,7 +812,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     private void refreshPackageStorage() {
         int request = ++packageStorageRequest;
         Utilities.cacheClearQueue.postRunnable(() -> {
-            PackageStorageUsage usage = new PackageStorageUsage(ApplicationLoader.applicationContext);
+            PackageStorageUsage usage = PackageStorageUsage.measure(ApplicationLoader.applicationContext);
             AndroidUtilities.runOnUIThread(() -> {
                 if (request == packageStorageRequest && listAdapter != null) {
                     packageStorageUsage = usage;
@@ -838,233 +827,19 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         if (calculating || packageStorageUsage == null) {
             return;
         }
-
-        PackageStorageUsage usage = packageStorageUsage;
-        long mediaShown = Math.max(0, photoSize) + Math.max(0, videoSize)
-                + Math.max(0, documentsSize) + Math.max(0, musicSize)
-                + Math.max(0, audioSize) + Math.max(0, storiesSize);
-        long cacheShown = Math.max(0, stickersCacheSize) + Math.max(0, cacheSize) + Math.max(0, cacheTempSize);
-        displayedStorageTotal = mediaShown + cacheShown + Math.max(0, logsSize);
-        for (PackageStorageUsage.Category category : PackageStorageUsage.Category.values()) {
-            long size = usage.sizes[category.ordinal()];
-            switch (category) {
-                case MEDIA:
-                    size = Math.max(0, size - mediaShown);
-                    break;
-                case CACHE:
-                    size = Math.max(0, size - cacheShown);
-                    break;
-                case LOGS:
-                    size = Math.max(0, size - Math.max(0, logsSize));
-                    break;
-                case ANDROID_OTHER:
-                    size = Math.max(0, usage.systemTotal - displayedStorageTotal);
-                    break;
-            }
-            if (size > 0) {
-                displayedStorageTotal += size;
-                itemInners.add(ItemInner.asPackageSize(LocaleController.getString(category.label), size, category));
-            }
-        }
-        if (usage.systemTotal >= 0 && usage.systemTotal != displayedStorageTotal) {
-            itemInners.add(ItemInner.asPackageSize(LocaleController.getString(R.string.PackageStorageTotal), usage.systemTotal, null));
+        PackageStorageUsage.BreakdownResult breakdown = packageStorageUsage.computeBreakdown(
+                photoSize, videoSize, documentsSize, musicSize, audioSize, storiesSize,
+                stickersCacheSize, cacheSize, cacheTempSize, logsSize);
+        displayedStorageTotal = breakdown.displayedStorageTotal;
+        for (PackageStorageUsage.BreakdownRow row : breakdown.rows) {
+            itemInners.add(ItemInner.asPackageSize(LocaleController.getString(row.labelResId), row.sizeBytes, row.category));
         }
     }
 
     private void showPackageStorageAction(PackageStorageUsage.Category category) {
-        if (getParentActivity() == null || category == null || !category.canClear()) {
-            return;
-        }
-        if (category == PackageStorageUsage.Category.ARCHIVED_MEDIA) {
-            clearMessageArchive();
-            return;
-        }
-        if (category == PackageStorageUsage.Category.MESSAGE_DATABASES) {
-            clearDatabase(false);
-            return;
-        }
-
-        boolean[] selection = new boolean[10];
-        int message;
-        switch (category) {
-            case MEDIA:
-                Arrays.fill(selection, 0, 6, true);
-                message = R.string.StorageUsageInfo;
-                break;
-            case CACHE:
-                Arrays.fill(selection, 6, 9, true);
-                message = R.string.PackageStorageClearCacheConfirm;
-                break;
-            case LOGS:
-                selection[9] = true;
-                message = R.string.PackageStorageClearLogsConfirm;
-                break;
-            default:
-                return;
-        }
-        showDialog(new AlertDialog.Builder(getParentActivity())
-                .setTitle(LocaleController.getString(category.label))
-                .setMessage(LocaleController.getString(message))
-                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                .setPositiveButton(LocaleController.getString(R.string.CacheClear),
-                        (dialog, which) -> doClearCache(selection, false))
-                .create());
-    }
-
-    private static class PackageStorageUsage {
-        private enum Category {
-            APP(R.string.PackageStorageApp, Theme.key_statisticChartLine_indigo, R.raw.cache_documents),
-            ARCHIVED_MEDIA(R.string.PackageStorageArchivedMedia, Theme.key_statisticChartLine_purple, R.raw.cache_videos),
-            MESSAGE_DATABASES(R.string.PackageStorageMessageDatabases, Theme.key_statisticChartLine_blue, R.raw.cache_documents),
-            LOGS(R.string.LocalLogsCache, Theme.key_statisticChartLine_golden, R.raw.cache_other),
-            MEDIA(R.string.PackageStorageMedia, Theme.key_statisticChartLine_green, R.raw.cache_photos),
-            CACHE(R.string.PackageStorageCache, Theme.key_statisticChartLine_cyan, R.raw.cache_stickers),
-            OTHER(R.string.PackageStorageOther, Theme.key_statisticChartLine_orange, R.raw.cache_other),
-            ANDROID_OTHER(R.string.PackageStorageUnattributed, Theme.key_statisticChartLine_lightblue, R.raw.cache_other);
-
-            final int label;
-            final int color;
-            final int particle;
-
-            Category(int label, int color, int particle) {
-                this.label = label;
-                this.color = color;
-                this.particle = particle;
-            }
-
-            boolean canClear() {
-                return this == ARCHIVED_MEDIA || this == MESSAGE_DATABASES || this == LOGS
-                        || this == MEDIA || this == CACHE;
-            }
-        }
-
-        final long[] sizes = new long[Category.values().length];
-        final long systemTotal;
-        final long[] archivedMediaByAccount = new long[UserConfig.MAX_ACCOUNT_COUNT];
-        long unassignedArchiveMedia;
-
-        PackageStorageUsage(Context context) {
-            ApplicationInfo info = context.getApplicationInfo();
-            HashMap<File, Category> categories = new HashMap<>();
-            HashSet<File> roots = new HashSet<>();
-            addDataDirectory(context, roots, categories);
-            if (Build.VERSION.SDK_INT >= 24) {
-                addDataDirectory(context.createDeviceProtectedStorageContext(), roots, categories);
-            }
-            categories.put(MessageArchiveStorage.getArchiveMediaRoot(), Category.ARCHIVED_MEDIA);
-            for (File directory : context.getExternalFilesDirs(null)) {
-                if (directory != null) {
-                    roots.add(directory);
-                    categories.put(new File(directory, "logs"), Category.LOGS);
-                }
-            }
-            for (File directory : context.getExternalCacheDirs()) {
-                if (directory != null) {
-                    roots.add(directory);
-                    categories.put(directory, Category.CACHE);
-                    categories.put(new File(directory, "logs"), Category.LOGS);
-                }
-            }
-            for (File directory : context.getExternalMediaDirs()) {
-                if (directory != null) {
-                    roots.add(directory);
-                }
-            }
-            int[] mediaTypes = {
-                    FileLoader.MEDIA_DIR_IMAGE, FileLoader.MEDIA_DIR_VIDEO, FileLoader.MEDIA_DIR_AUDIO,
-                    FileLoader.MEDIA_DIR_DOCUMENT, FileLoader.MEDIA_DIR_FILES, FileLoader.MEDIA_DIR_STORIES
-            };
-            for (int type : mediaTypes) {
-                File directory = FileLoader.checkDirectory(type);
-                if (directory != null) {
-                    categories.put(directory, Category.MEDIA);
-                }
-            }
-            File mediaCache = FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE);
-            if (mediaCache != null) {
-                categories.put(mediaCache, Category.CACHE);
-            }
-
-            for (File root : roots) {
-                measure(root, Category.OTHER, categories);
-            }
-            long appBytes = 0;
-            long dataBytes = -1;
-            if (Build.VERSION.SDK_INT >= 26) {
-                try {
-                    StorageStatsManager manager = context.getSystemService(StorageStatsManager.class);
-                    StorageStats stats = manager.queryStatsForPackage(
-                            info.storageUuid == null ? StorageManager.UUID_DEFAULT : info.storageUuid,
-                            context.getPackageName(), android.os.Process.myUserHandle());
-                    appBytes = stats.getAppBytes();
-                    dataBytes = stats.getDataBytes(); // Android includes cache bytes in data bytes.
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-            if (dataBytes < 0) {
-                measure(new File(info.sourceDir), Category.APP, categories);
-                if (info.splitSourceDirs != null) {
-                    for (String apk : info.splitSourceDirs) {
-                        measure(new File(apk), Category.APP, categories);
-                    }
-                }
-                if (info.nativeLibraryDir != null) {
-                    measure(new File(info.nativeLibraryDir), Category.APP, categories);
-                }
-            } else {
-                sizes[Category.APP.ordinal()] = appBytes;
-            }
-            systemTotal = dataBytes < 0 ? -1 : appBytes + dataBytes;
-        }
-
-        private static void addDataDirectory(Context context, HashSet<File> roots, HashMap<File, Category> categories) {
-            File directory = Build.VERSION.SDK_INT >= 24
-                    ? context.getDataDir() : new File(context.getApplicationInfo().dataDir);
-            roots.add(directory);
-            File cache = context.getCacheDir();
-            categories.put(cache, Category.CACHE);
-            categories.put(new File(cache, "logs"), Category.LOGS);
-            categories.put(context.getCodeCacheDir(), Category.CACHE);
-            categories.put(new File(context.getFilesDir(), "logs"), Category.LOGS);
-        }
-
-        private void measure(File file, Category inherited, HashMap<File, Category> categories) {
-            try {
-                StructStat stat = Os.lstat(file.getAbsolutePath());
-                Category category = categories.get(file);
-                if (category == null) {
-                    category = inherited;
-                }
-                if (category == Category.OTHER && (file.getName().equals("cache4.db")
-                        || file.getName().startsWith("cache4.db-"))) {
-                    category = Category.MESSAGE_DATABASES;
-                }
-                sizes[category.ordinal()] += stat.st_blocks * 512L;
-                if (OsConstants.S_ISDIR(stat.st_mode)) {
-                    File[] children = file.listFiles();
-                    if (children != null) {
-                        for (File child : children) {
-                            if (category == Category.ARCHIVED_MEDIA && inherited != Category.ARCHIVED_MEDIA) {
-                                long previousSize = sizes[category.ordinal()];
-                                measure(child, category, categories);
-                                long childSize = sizes[category.ordinal()] - previousSize;
-                                int account = MessageArchiveStorage.getArchiveMediaAccount(child);
-                                if (account >= 0) {
-                                    archivedMediaByAccount[account] += childSize;
-                                } else {
-                                    unassignedArchiveMedia += childSize;
-                                }
-                            } else {
-                                measure(child, category, categories);
-                            }
-                        }
-                    }
-                }
-            } catch (ErrnoException ignored) {
-                // A download or cleanup can move a file while the scan is running.
-            }
-        }
+        EasygramStorageCleaner.showPackageStorageAction(
+                this, currentAccount, category, packageStorageUsage,
+                () -> clearDatabase(false), this::doClearCache, this::refreshPackageStorage);
     }
 
     @Override
@@ -1228,7 +1003,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         long clearedSize = 0;
         boolean allItemsClear = true;
         final int[] clearDirI = new int[] { 0 };
-        int clearDirCount = (selection[0] ? (includePublicMedia ? 2 : 1) : 0) + (selection[1] ? (includePublicMedia ? 2 : 1) : 0) + (selection[2] ? 2 : 0) + (selection[3] ? 2 : 0) + (selection[4] ? 1 : 0) + (selection[5] ? 2 : 0) + (selection[6] ? 1 : 0) + (selection[7] ? 1 : 0) + (selection[8] ? 1 : 0) + (selection[9] ? 1 : 0);
+        int clearDirCount = EasygramStorageCleaner.computeClearDirCount(selection, includePublicMedia);
         long time = System.currentTimeMillis();
         Utilities.Callback<Float> updateProgress = t -> {
             onProgress.run(clearDirI[0] / (float) clearDirCount + (1f / clearDirCount) * MathUtils.clamp(t, 0, 1), false);
@@ -1924,66 +1699,9 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         FilesMigrationService.checkBottomSheet(this);
     }
 
-    private CharSequence getArchiveCleanupMessage() {
-        StringBuilder message = new StringBuilder(LocaleController.getString(R.string.ClearMessageArchiveConfirm));
-        if (packageStorageUsage == null) {
-            return message;
-        }
-        message.append("\n");
-        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
-            long size = packageStorageUsage.archivedMediaByAccount[account];
-            if (account == currentAccount || size > 0 || UserConfig.isValidAccount(account)) {
-                TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
-                String accountLabel = user == null
-                        ? formatString("ArchiveAccountSlot", R.string.ArchiveAccountSlot, account + 1)
-                        : UserObject.getUserName(user);
-                if (account == currentAccount) {
-                    accountLabel = formatString("ArchiveCurrentAccount", R.string.ArchiveCurrentAccount, accountLabel);
-                }
-                message.append("\n").append(accountLabel).append(" — ")
-                        .append(Formatter.formatFileSize(getContext(), size));
-            }
-        }
-        if (packageStorageUsage.unassignedArchiveMedia > 0) {
-            message.append("\n").append(LocaleController.getString(R.string.ArchiveUnassignedFiles)).append(" — ")
-                    .append(Formatter.formatFileSize(getContext(), packageStorageUsage.unassignedArchiveMedia));
-        }
-        return message;
-    }
-
     private void clearMessageArchive() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString(R.string.ClearMessageArchive));
-        builder.setMessage(getArchiveCleanupMessage());
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        builder.setPositiveButton(LocaleController.getString(R.string.CacheClear), (dialog, which) -> {
-            if (getParentActivity() == null) {
-                return;
-            }
-            AlertDialog archiveProgress = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
-            archiveProgress.setCanCancel(false);
-            archiveProgress.showDelayed(500);
-            Utilities.Callback<Boolean> onComplete = success -> {
-                archiveProgress.dismiss();
-                if (getParentActivity() == null) {
-                    return;
-                }
-                refreshPackageStorage();
-                if (!success) {
-                    AlertDialog.Builder error = new AlertDialog.Builder(getParentActivity());
-                    error.setMessage(LocaleController.getString(R.string.ErrorOccurred));
-                    error.setPositiveButton(LocaleController.getString(R.string.OK), null);
-                    showDialog(error.create());
-                }
-            };
-            MessageArchiveStorage.getInstance(currentAccount).clearMessageArchive(onComplete);
-        });
-        AlertDialog dialog = builder.create();
-        showDialog(dialog);
-        View button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        if (button instanceof TextView) {
-            ((TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold));
-        }
+        EasygramStorageCleaner.showClearMessageArchiveDialog(
+                this, currentAccount, packageStorageUsage, this::refreshPackageStorage);
     }
 
     private void clearDatabase(boolean fullReset) {
@@ -2819,13 +2537,9 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     break;
                 case VIEW_TYPE_CHART:
                     PackageStorageUsage.Category[] categories = PackageStorageUsage.Category.values();
-                    int[] colors = new int[categories.length];
-                    int[] particles = new int[categories.length];
-                    for (int i = 0; i < categories.length; i++) {
-                        colors[i] = categories[i].color;
-                        particles[i] = categories[i].particle;
-                    }
-                    view = cacheChart = new CacheChart(mContext, colors, particles) {
+                    view = cacheChart = new CacheChart(mContext,
+                            PackageStorageUsage.Category.chartColors(),
+                            PackageStorageUsage.Category.chartParticles()) {
                         @Override
                         protected String formatSegmentSize(long size) {
                             return Formatter.formatShortFileSize(getContext(), size);
@@ -2970,7 +2684,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     } else {
                         selected = CacheControlActivity.this.selected[item.index];
                     }
-                    int percent = displayedStorageTotal == 0 ? 0 : (int) Math.round(100.0 * item.size / displayedStorageTotal);
+                    int percent = EasygramStorageCleaner.computeSectionPercent(item.size, displayedStorageTotal);
                     cell.setText(getCheckBoxTitle(item.headerName, percent, item.index < 0),
                             Formatter.formatFileSize(getContext(), item.size), selected, item.index < 0 ? !collapsed : !item.last);
                     cell.setCheckBoxColor(item.colorKey, Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_checkboxCheck);
@@ -3008,13 +2722,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     textCell2.setSubtitle(subtitle);
                     break;
                 case VIEW_TYPE_PACKAGE_SIZE:
-                    CharSequence label = item.text;
-                    if (item.packageCategory != null) {
-                        SpannableString coloredLabel = new SpannableString("●  " + label);
-                        coloredLabel.setSpan(new ForegroundColorSpan(Theme.getColor(item.packageCategory.color, getResourceProvider())),
-                                0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        label = coloredLabel;
-                    }
+                    CharSequence label = EasygramStorageCleaner.formatColoredPackageLabel(
+                            item.text, item.packageCategory, getResourceProvider());
                     TextSettingsCell packageCell = (TextSettingsCell) holder.itemView;
                     packageCell.setTextAndValue(label, Formatter.formatFileSize(getContext(), item.size), true);
                     packageCell.setTextColor(Theme.getColor(item.packageCategory != null && item.packageCategory.canClear()
