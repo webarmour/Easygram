@@ -183,7 +183,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
   - `MusicWidgetColors.kt` — динамическая палитра, Material You / night / HSL-расчёт
   - `MusicWidgetRenderer.kt` — отрисовка обложки, виниловой пластинки, волны и иконки play/pause в `Bitmap`, расчёт размеров и зон перемотки
   - `MusicWidgetUpdater.kt` — цикл обновления, загрузка обложек, `RemoteViews` (`MusicWidgetUpdater.java` удалён)
-- [ ] Перевести `MusicPlayerWidgetProvider.java` и `MusicPlayerWidgetLargeProvider.java` на Kotlin на текущем FQN (`org.telegram.messenger.*`, т. к. прописаны в `AndroidManifest.xml`).
+- [x] Перевести `MusicPlayerWidgetProvider.java` и `MusicPlayerWidgetLargeProvider.java` на Kotlin на текущем FQN (`org.telegram.messenger.*`, т. к. прописаны в `AndroidManifest.xml`, перенесены в `src/main/kotlin/org/telegram/messenger/`, старые `.java` удалены).
 
 ---
 
@@ -298,7 +298,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 1.2** | `OtherSettingsActivity` → `EasygramPreferences` + Kotlin UI | Готово | `4 / 4` | Разнесено в `org.telegram.easygram.settings`, все вызовы переведены, `OtherSettingsActivity.java` удалён, 11 тестов + `assembleAfatDebug` |
 | **Фаза 1.3** | Декомпозиция `NotificationMuteSchedule` | Готово | `3 / 3` | Контроллер и UI разнесены в `org.telegram.easygram.muteschedule(.ui)`, ресивер на FQN, старые файлы удалены, 15 тестов + `assembleAfatDebug` |
 | **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | Готово | `3 / 3` | Разнесено в `org.telegram.easygram.roundvideo(.ui)` (`RoundVideoPreferences`, `RoundVideoPreferenceSanitizer`, `RoundVideoSettingsFormatter`, `EasygramRoundVideoSettingsActivity`), заглушка `RoundVideoSettingsActivity.java` (`merge=ours`), `RoundVideoRecorderSettings.java` удалён, 18 тестов + `assembleAfatDebug` |
-| **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | В процессе | `1 / 2` | `MusicWidgetUpdater.java` → `MusicWidgetColors.kt` + `MusicWidgetRenderer.kt` + `MusicWidgetUpdater.kt` (`org.telegram.easygram.widget`), 5 тестов + `assembleAfatDebug` |
+| **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | Готово | `2 / 2` | `MusicWidgetUpdater.java` → `MusicWidgetColors.kt` + `MusicWidgetRenderer.kt` + `MusicWidgetUpdater.kt` (`org.telegram.easygram.widget`), провайдеры виджетов на Kotlin (`src/main/kotlin/org/telegram/messenger/`), старые `.java` удалены, 5 тестов + `assembleAfatDebug` |
 | **Фаза 2** | Вынос логики Easygram из апстримных монолитов | Не начато | `0 / 8` | Начать с `MessagesStorage` и `VideoPlayer` |
 | **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | Не начато | `0 / 5` | — |
 | **Фаза 3.2** | Миграция M3E и аудиоволн на Kotlin (12 файлов) | Не начато | `0 / 3` | — |
