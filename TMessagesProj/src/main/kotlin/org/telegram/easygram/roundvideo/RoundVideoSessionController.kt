@@ -28,7 +28,6 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.SharedConfig
 import org.telegram.messenger.VideoEditedInfo
 import org.telegram.ui.Components.CubicBezierInterpolator
-import org.telegram.ui.Components.VideoMessageRecorderAdapter
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
@@ -295,15 +294,15 @@ class RoundVideoSessionController(
                     }
                 }
 
-                override fun onRecordingPaused(recordedFile: File?, durationMs: Long) {
+                override fun onRecordingPaused(videoFile: File, durationMs: Long) {
                     Log.i(DIAG_TAG, "InstantCameraView.onRecordingPaused() durationMs=$durationMs")
-                    finishRecording(recordedFile, host.recordPlusTime)
+                    finishRecording(videoFile, host.recordPlusTime)
                 }
 
-                override fun onVideoNoteReady(recordedFile: File?, durationMs: Long) {
+                override fun onVideoNoteReady(videoFile: File, durationMs: Long) {
                     Log.i(DIAG_TAG, "InstantCameraView.onVideoNoteReady() durationMs=$durationMs")
                     recorder = null // Underlying library has already been closed by adapter.
-                    finishRecording(recordedFile, host.recordPlusTime + durationMs)
+                    finishRecording(videoFile, host.recordPlusTime + durationMs)
                 }
 
                 override fun onCancelled() {
