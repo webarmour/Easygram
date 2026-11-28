@@ -886,7 +886,7 @@ public class TranscribeButton {
                     }
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                     asrLangHintShown.add(key);
-                    boolean english = org.telegram.messenger.asr.EasygramAsrModels.LANG_EN.equals(msgLang);
+                    boolean english = org.telegram.easygram.asr.EasygramAsrModels.LANG_EN.equals(msgLang);
                     BulletinFactory.global().createSimpleBulletin(R.raw.info,
                             org.telegram.messenger.LocaleController.getString(english ? R.string.EasygramAsrNoEnModel : R.string.EasygramAsrNoRuModel),
                             org.telegram.messenger.LocaleController.getString(R.string.EasygramAsrDownload),

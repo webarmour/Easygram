@@ -309,7 +309,7 @@ public final class EasygramTranscriptionReveal {
      * {@link #TICK_MIN_INTERVAL_MS}), and a stronger one right after the last word has settled.
      */
     private static void haptics(View parent, Run run, float elapsed, long now) {
-        if (run.finishedHaptic || !org.telegram.messenger.asr.EasygramAsrSettings.isRevealHaptic()) {
+        if (run.finishedHaptic || !org.telegram.easygram.asr.EasygramAsrSettings.isRevealHaptic()) {
             return;
         }
         float span = Math.max(1, run.duration - 260);

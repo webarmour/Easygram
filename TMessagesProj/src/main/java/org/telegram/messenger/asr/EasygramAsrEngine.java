@@ -33,6 +33,8 @@ import com.k2fsa.sherpa.onnx.SpokenLanguageIdentification;
 import com.k2fsa.sherpa.onnx.SpokenLanguageIdentificationConfig;
 import com.k2fsa.sherpa.onnx.SpokenLanguageIdentificationWhisperConfig;
 
+import org.telegram.easygram.asr.EasygramAsrModels;
+import org.telegram.easygram.asr.EasygramAsrSettings;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.DispatchQueue;

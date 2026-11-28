@@ -28,7 +28,7 @@ import tarfile
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CATALOG = os.path.join(ROOT, "TMessagesProj/src/main/java/org/telegram/messenger/asr/EasygramAsrModels.java")
+CATALOG = os.path.join(ROOT, "TMessagesProj/src/main/kotlin/org/telegram/easygram/asr/EasygramAsrModels.kt")
 TAG = "asr-models-v1"
 REPO = "webarmour/Easygram"
 UPSTREAM = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
@@ -48,7 +48,7 @@ SOURCES = {
 
 
 def read_catalog():
-    """Returns {model id: [(file name, size, sha256)]} parsed from EasygramAsrModels.java."""
+    """Returns {model id: [(file name, size, sha256)]} parsed from EasygramAsrModels.kt."""
     text = open(CATALOG, encoding="utf-8").read()
     files = {}
     for m in re.finditer(r'mirrored\("([^"]+)", "([^"]+)", (\d+)L, "([0-9a-f]{64})"', text):

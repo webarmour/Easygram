@@ -13,6 +13,8 @@ import android.text.TextUtils;
 
 import androidx.annotation.Nullable;
 
+import org.telegram.easygram.asr.EasygramAsrModels;
+import org.telegram.easygram.asr.EasygramAsrSettings;
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
