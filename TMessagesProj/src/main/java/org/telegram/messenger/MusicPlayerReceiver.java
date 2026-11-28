@@ -13,6 +13,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.view.KeyEvent;
 
+import org.telegram.easygram.widget.MusicWidgetUpdater;
+
 public class MusicPlayerReceiver extends BroadcastReceiver {
 
     @Override

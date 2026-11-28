@@ -39,6 +39,8 @@ import androidx.core.app.NotificationCompat;
 
 import androidx.media3.common.C;
 
+import org.telegram.easygram.widget.MusicWidgetUpdater;
+
 import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;

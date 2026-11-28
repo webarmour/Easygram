@@ -13,6 +13,8 @@ import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.os.Bundle;
 
+import org.telegram.easygram.widget.MusicWidgetUpdater;
+
 /** Home-screen music player widget (Easygram). Rendering and live updates: {@link MusicWidgetUpdater}. */
 public class MusicPlayerWidgetProvider extends AppWidgetProvider {
 
