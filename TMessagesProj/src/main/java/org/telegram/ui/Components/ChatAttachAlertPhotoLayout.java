@@ -41,7 +41,6 @@ import android.hardware.Camera;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
-import android.os.ext.SdkExtensions;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.Spannable;
@@ -70,7 +69,6 @@ import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
-import androidx.photopicker.EmbeddedPhotoPickerView;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
@@ -114,6 +112,7 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
 import org.telegram.ui.Components.blur3.capture.IBlur3Hash;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.easygram.picker.EmbeddedPhotoPickerController;
 import org.telegram.easygram.settings.EasygramPreferences;
 import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.Stars.StarsIntroActivity;
@@ -127,10 +126,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @SuppressLint("ViewConstructor")
 public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayout implements NotificationCenter.NotificationCenterDelegate {
@@ -202,9 +199,56 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean cancelTakingPhotos;
     private boolean checkCameraWhenShown;
 
-    private FrameLayout embeddedPickerContainer;
-    private EmbeddedPhotoPickerView embeddedPhotoPickerView;
-    private final Set<Uri> embeddedPickerSelection = new LinkedHashSet<>();
+    private final EmbeddedPhotoPickerController embeddedPhotoPickerController = new EmbeddedPhotoPickerController();
+    private final EmbeddedPhotoPickerController.OffscreenCameraHost offscreenCameraHost = new EmbeddedPhotoPickerController.OffscreenCameraHost() {
+        @Override
+        public boolean isCameraOpened() {
+            return cameraOpened;
+        }
+
+        @Override
+        public boolean isCameraAnimationInProgress() {
+            return cameraAnimationInProgress;
+        }
+
+        @Override
+        public boolean isOpenCameraAfterInit() {
+            return openCameraAfterInit;
+        }
+
+        @Override
+        public boolean isStandaloneCamera() {
+            return isStandaloneCamera;
+        }
+
+        @Override
+        public Object getCurrentCameraView() {
+            return cameraView;
+        }
+
+        @Override
+        public void clearStaleCameraView() {
+            cameraView = null;
+        }
+
+        @Override
+        public void hideCamera() {
+            ChatAttachAlertPhotoLayout.this.hideCamera(true);
+        }
+
+        @Override
+        public boolean canReopenCamera() {
+            if (parentAlert.destroyed || parentAlert.isDismissed() || !parentAlert.isShowing() || !deviceHasGoodCamera) {
+                return false;
+            }
+            return !(PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible());
+        }
+
+        @Override
+        public void showCamera() {
+            ChatAttachAlertPhotoLayout.this.showCamera();
+        }
+    };
 
     private boolean mediaEnabled;
     private boolean videoEnabled;
@@ -230,16 +274,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private int itemsPerRow = 3;
 
     private boolean deviceHasGoodCamera;
-    // The camera is closed while its grid cell is scrolled out of view: an open camera (even with the preview
-    // stopped) makes some vendors (OnePlus/ColorOS) cap the display at 60 Hz, so gallery scrolling lost 120 Hz.
-    private boolean cameraCellVisible = true;
-    private boolean cameraClosedOffscreen;
-    private CameraViewInternal cameraViewClosedOffscreen;
-    private boolean closeCameraOffscreenScheduled;
-    private final Runnable closeCameraOffscreenRunnable = () -> {
-        closeCameraOffscreenScheduled = false;
-        closeCameraOffscreen();
-    };
     private boolean noCameraPermissions;
     private boolean noGalleryPermissions;
     private boolean requestingPermissions;
@@ -1534,82 +1568,21 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     public boolean showEmbeddedPhotoPicker() {
-        if (!(parentAlert.baseFragment instanceof ChatActivity) || Build.VERSION.SDK_INT < 34) {
-            return false;
-        }
-        try {
-            if (SdkExtensions.getExtensionVersion(34) < 15) {
-                return false;
-            }
-            if (embeddedPickerContainer != null) {
-                embeddedPickerContainer.setVisibility(View.VISIBLE);
-                embeddedPickerContainer.bringToFront();
-                return true;
-            }
-
-            embeddedPickerSelection.clear();
-            embeddedPhotoPickerView = new EmbeddedPhotoPickerView(getContext());
-            embeddedPhotoPickerView.addEmbeddedPhotoPickerStateChangeListener(new EmbeddedPhotoPickerView.EmbeddedPhotoPickerStateChangeListener() {
-                @Override
-                public void onSessionOpened(android.widget.photopicker.EmbeddedPhotoPickerSession session) {
-                }
-
-                @Override
-                public void onSessionError(Throwable throwable) {
-                    FileLog.e(throwable);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        closeEmbeddedPhotoPicker();
+        return embeddedPhotoPickerController.show(
+                this,
+                parentAlert.baseFragment instanceof ChatActivity,
+                getThemedColor(Theme.key_dialogBackground),
+                new EmbeddedPhotoPickerController.PickerCallbacks() {
+                    @Override
+                    public void onSessionErrorFallback() {
                         parentAlert.openSystemMediaPicker(parentAlert.baseFragment);
-                    });
-                }
-
-                @Override
-                public void onUriPermissionGranted(List<? extends Uri> uris) {
-                    embeddedPickerSelection.addAll(uris);
-                }
-
-                @Override
-                public void onUriPermissionRevoked(List<? extends Uri> uris) {
-                    embeddedPickerSelection.removeAll(uris);
-                }
-
-                @Override
-                public void onSelectionComplete() {
-                    ArrayList<Uri> selected = new ArrayList<>(embeddedPickerSelection);
-                    if (selected.isEmpty()) {
-                        closeEmbeddedPhotoPicker();
-                    } else {
-                        parentAlert.sendEmbeddedMedia(selected);
                     }
-                }
-            });
-            embeddedPhotoPickerView.setEmbeddedPhotoPickerFeatureInfo(
-                    new android.widget.photopicker.EmbeddedPhotoPickerFeatureInfo.Builder()
-                            .setMimeTypes(java.util.Arrays.asList("image/*", "video/*"))
-                            .setOrderedSelection(true)
-                            .build()
-            );
 
-            embeddedPickerContainer = new FrameLayout(getContext());
-            embeddedPickerContainer.setBackgroundColor(getThemedColor(Theme.key_dialogBackground));
-            embeddedPickerContainer.addView(embeddedPhotoPickerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            addView(embeddedPickerContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            embeddedPickerContainer.bringToFront();
-            return true;
-        } catch (Throwable error) {
-            FileLog.e(error);
-            closeEmbeddedPhotoPicker();
-            return false;
-        }
-    }
-
-    private void closeEmbeddedPhotoPicker() {
-        if (embeddedPickerContainer != null) {
-            removeView(embeddedPickerContainer);
-            embeddedPickerContainer = null;
-            embeddedPhotoPickerView = null;
-            embeddedPickerSelection.clear();
-        }
+                    @Override
+                    public void onMediaSelected(ArrayList<Uri> uris) {
+                        parentAlert.sendEmbeddedMedia(uris);
+                    }
+                });
     }
 
     @Override
@@ -1618,8 +1591,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             closeCamera(true);
             return true;
         }
-        if (embeddedPickerContainer != null) {
-            closeEmbeddedPhotoPicker();
+        if (embeddedPhotoPickerController.handleBackPressed(this)) {
             return true;
         }
         return super.onBackPressed();
@@ -2762,8 +2734,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             final boolean lazy = !LiteMode.isEnabled(LiteMode.FLAGS_CHAT);
             cameraView = new CameraViewInternal(getContext(), isCameraFrontfaceBeforeEnteringEditMode != null ? isCameraFrontfaceBeforeEnteringEditMode : parentAlert.openWithFrontFaceCamera, lazy);
             // a camera opened by another path (onResume, onShow) is closed again in onCameraInit if its cell is out of view
-            cameraClosedOffscreen = false;
-            cameraViewClosedOffscreen = null;
+            embeddedPhotoPickerController.onCameraCreated();
             //if (lazy) {
             //    cameraView.setThumbDrawable(cameraViewItemDecoration.placeholderDrawable);
             //}
@@ -4197,58 +4168,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void setCameraCellVisible(boolean visible) {
-        cameraCellVisible = visible;
-        updateCameraForCellVisibility();
+        embeddedPhotoPickerController.setCameraCellVisible(visible, offscreenCameraHost);
     }
 
     private void updateCameraForCellVisibility() {
-        boolean close = !cameraCellVisible && !cameraOpened && !cameraAnimationInProgress;
-        if (!close) {
-            if (closeCameraOffscreenScheduled) {
-                closeCameraOffscreenScheduled = false;
-                AndroidUtilities.cancelRunOnUIThread(closeCameraOffscreenRunnable);
-            }
-            if (cameraClosedOffscreen) {
-                reopenCameraAfterOffscreen();
-            }
-        } else if (!cameraClosedOffscreen && cameraView != null && !closeCameraOffscreenScheduled) {
-            // posted (not run inline): this is called from onScrolled/onCameraInit; scheduled once, since it runs
-            // on every scroll frame. No extra delay: the two-row camera cell crosses the edge once per swipe
-            closeCameraOffscreenScheduled = true;
-            AndroidUtilities.runOnUIThread(closeCameraOffscreenRunnable);
-        }
-    }
-
-    private void closeCameraOffscreen() {
-        if (cameraCellVisible || cameraOpened || cameraAnimationInProgress || cameraClosedOffscreen || cameraView == null
-                || openCameraAfterInit || isStandaloneCamera) {
-            return;
-        }
-        // also while the camera is still starting: out of view its texture may never get drawn, so the first frame
-        // (and onCameraInit) would not come and the camera would stay open; hideCamera handles a starting session
-        cameraClosedOffscreen = true;
-        cameraViewClosedOffscreen = cameraView;
-        hideCamera(true);
-    }
-
-    private void reopenCameraAfterOffscreen() {
-        cameraClosedOffscreen = false;
-        if (cameraView != null && cameraView == cameraViewClosedOffscreen) {
-            // still waiting for the delayed removal in hideCamera: let showCamera create a fresh view now
-            cameraView = null;
-        }
-        cameraViewClosedOffscreen = null;
-        if (parentAlert.destroyed || parentAlert.isDismissed() || !parentAlert.isShowing() || !deviceHasGoodCamera) {
-            return;
-        }
-        if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
-            return;
-        }
-        showCamera();
+        embeddedPhotoPickerController.updateCameraForCellVisibility(offscreenCameraHost);
     }
 
     private void resumeCameraPreview() {
-        if (cameraClosedOffscreen) {
+        if (embeddedPhotoPickerController.isCameraClosedOffscreen()) {
             // the camera cell is still out of view: the camera reopens when it is scrolled back
             return;
         }
