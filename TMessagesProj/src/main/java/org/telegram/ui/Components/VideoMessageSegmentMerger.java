@@ -19,10 +19,10 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 
 /** Joins consecutive MP4 recordings made by the AAR after a pause. Runs off the UI thread. */
-final class VideoMessageSegmentMerger {
+public final class VideoMessageSegmentMerger {
     private VideoMessageSegmentMerger() {}
 
-    static void merge(File first, File second, File output) throws IOException {
+    public static void merge(File first, File second, File output) throws IOException {
         MediaExtractor firstExtractor = new MediaExtractor();
         MediaExtractor secondExtractor = new MediaExtractor();
         MediaMuxer muxer = null;

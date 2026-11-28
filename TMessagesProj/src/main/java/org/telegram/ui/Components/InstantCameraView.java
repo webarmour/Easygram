@@ -71,6 +71,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.media3.exoplayer.ExoPlayer;
 
 import org.telegram.easygram.roundvideo.RoundVideoPreferences;
+import org.telegram.easygram.roundvideo.RoundVideoSessionController;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AutoDeleteMediaTask;
@@ -336,14 +337,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         switchCameraButton.setContentDescription(LocaleController.getString(R.string.AccDescrSwitchCamera));
         buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(44, 44));
         switchCameraButton.setOnClickListener(v -> {
-            if (aarRecorder != null) {
-                if (finishZoomTransition != null) {
-                    finishZoomTransition.cancel();
-                    finishZoomTransition = null;
-                }
-                isInPinchToZoomTouchMode = false;
-                maybePinchToZoomTouchMode = false;
-                aarRecorder.switchCamera();
+            if (roundVideoSession.onSwitchCameraClicked()) {
                 return;
             }
             if (!cameraReady || !isCameraSessionInitiated() || cameraThread == null) {
@@ -403,7 +397,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         flashButton.setScaleType(ImageView.ScaleType.CENTER);
         buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
         flashButton.setOnClickListener(v -> {
-            if (aarRecorder != null) return;
+            if (roundVideoSession.isRecorderActive()) return;
             flashing = !flashing;
             updateFlash();
         });
@@ -567,16 +561,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-        // TextureView can become the touch target and prevent the parent from
-        // receiving POINTER_DOWN/MOVE. Own the full gesture from ACTION_DOWN when
-        // recording with the custom camera, but only inside the circular preview.
-        if (aarRecorder != null && recording && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            float x = ev.getX() - cameraContainer.getX();
-            float y = ev.getY() - cameraContainer.getY();
-            if (x >= 0 && y >= 0 && x < cameraContainer.getWidth()
-                    && y < cameraContainer.getHeight()) {
-                return true;
-            }
+        if (roundVideoSession.shouldInterceptTouch(ev, recording, cameraContainer)) {
+            return true;
         }
         return super.onInterceptTouchEvent(ev);
     }
@@ -598,12 +584,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     @Override
     protected void onDetachedFromWindow() {
-        AndroidUtilities.cancelRunOnUIThread(aarMaxDurationStop);
-        if (aarRecorder != null && !aarFinishing) {
-            aarRecorder.cancel();
-            aarRecorder.close();
-            aarRecorder = null;
-        }
+        roundVideoSession.onDetachedFromWindow();
         super.onDetachedFromWindow();
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileUploaded);
         if (flashViews != null) {
@@ -628,11 +609,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     public void destroy(boolean async) {
-        AndroidUtilities.cancelRunOnUIThread(aarMaxDurationStop);
-        if (aarRecorder != null && !aarFinishing) {
-            aarRecorder.close();
-            aarRecorder = null;
-        }
+        roundVideoSession.onDestroy();
         if (useCamera2) {
             for (int a = 0; a < camera2Sessions.length; ++a) {
                 if (camera2Sessions[a] != null) {
@@ -655,8 +632,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         rect.set(x - dp(8), y - dp(8), x + cameraContainer.getMeasuredWidth() + dp(8), y + cameraContainer.getMeasuredHeight() + dp(8));
         if (recording) {
             recordedTime = System.currentTimeMillis() - recordStartTime + recordPlusTime;
-            progress = Math.min(1f, recordedTime /
-                    (aarRecorder != null ? (float) aarMaxDurationMs : 60000.0f));
+            progress = Math.min(1f, recordedTime / roundVideoSession.progressDenominatorMs());
             invalidate();
         }
 
@@ -703,19 +679,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     public void togglePause() {
-        if (aarRecorder != null) {
-            if (aarFinishing) return;
-            if (recording) {
-                sendAarCamera(3, true, 0, 0, 0, 0L, 0L);
-            } else if (aarRecordedFile != null) {
-                aarResuming = true;
-                if (videoPlayer != null) {
-                    videoPlayer.releasePlayer(true);
-                    videoPlayer = null;
-                }
-                MediaController.getInstance().requestRecordAudioFocus(true);
-                aarRecorder.resumeRecording();
-            }
+        if (roundVideoSession.onTogglePause()) {
             return;
         }
         if (recording) {
@@ -758,7 +722,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     public void showCamera(boolean fromPaused) {
         if (RoundVideoPreferences.useCustomRecorder(getContext())) {
-            showAarCamera(fromPaused);
+            roundVideoSession.showCamera(fromPaused);
             return;
         }
         if (textureView != null) {
@@ -1027,8 +991,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     public void send(int state, boolean notify, int scheduleDate, int scheduleRepeatPeriod, int ttl, long effectId, long stars) {
-        if (aarRecorder != null || aarRecordedFile != null || aarFinishing) {
-            sendAarCamera(state, notify, scheduleDate, scheduleRepeatPeriod, ttl, effectId, stars);
+        if (roundVideoSession.getHasActiveSession()) {
+            roundVideoSession.send(state, notify, scheduleDate, scheduleRepeatPeriod, ttl, effectId, stars);
             return;
         }
         if (textureView == null) {
@@ -1137,8 +1101,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     public void cancel(boolean byGesture) {
-        if (aarRecorder != null || aarRecordedFile != null || aarFinishing) {
-            cancelAarCamera(byGesture);
+        if (roundVideoSession.getHasActiveSession()) {
+            roundVideoSession.cancel(byGesture);
             return;
         }
         stopProgressTimer();
@@ -1187,16 +1151,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     public void hideCamera(boolean async) {
-        if (finishZoomTransition != null) {
-            finishZoomTransition.cancel();
-            finishZoomTransition = null;
-        }
-        isInPinchToZoomTouchMode = false;
-        maybePinchToZoomTouchMode = false;
-        if (aarRecorder != null && !aarFinishing) {
-            aarRecorder.close();
-            aarRecorder = null;
-        }
+        roundVideoSession.onHideCamera();
         destroy(async);
         cameraContainer.setTranslationX(0);
         textureOverlayView.setTranslationX(0);
@@ -1214,351 +1169,121 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         cameraContainer.setImageReceiver(null);
     }
 
-    // START video-message-recorder-0.0.2 bridge (Android 9+).
-    // This is a source integration for the upstream Telegram InstantCameraView.
-    private VideoMessageRecorderAdapter aarRecorder;
-    private float aarPinchStartZoomRatio = 1f;
-    private File aarRecordedFile;
-    private boolean aarFinishing;
-    private boolean aarResuming;
-    private int aarStopState;
-    private boolean aarNotify;
-    private int aarScheduleDate;
-    private int aarScheduleRepeatPeriod;
-    private int aarTtl;
-    private long aarEffectId;
-    private long aarStars;
-    private long aarMaxDurationMs = 60_000L;
-    private final Runnable aarMaxDurationStop = () -> {
-        if (aarRecorder != null && recording && !aarFinishing) {
-            sendAarCamera(2, true, 0, 0, 0, 0L, 0L);
-        }
-    };
+    private final RoundVideoSessionController roundVideoSession = new RoundVideoSessionController(new RoundVideoSessionController.Host() {
+        @Override public Context getContext() { return InstantCameraView.this.getContext(); }
+        @Override public int getCurrentAccount() { return currentAccount; }
+        @Override public int getRecordingGuid() { return recordingGuid; }
+        @Override public android.app.Activity getParentActivity() { return delegate.getParentActivity(); }
+        @Override public boolean getHasTextureView() { return textureView != null; }
+        @Override public File getCameraFile() { return cameraFile; }
+        @Override public void setCameraFile(File value) { cameraFile = value; }
+        @Override public VideoEditedInfo getVideoEditedInfo() { return videoEditedInfo; }
+        @Override public void setVideoEditedInfo(VideoEditedInfo value) { videoEditedInfo = value; }
+        @Override public long getFileSize() { return size; }
+        @Override public void setFileSize(long value) { size = value; }
+        @Override public boolean isCancelled() { return cancelled; }
+        @Override public void setCancelled(boolean value) { cancelled = value; }
+        @Override public boolean isRecording() { return recording; }
+        @Override public void setRecording(boolean value) { recording = value; }
+        @Override public long getRecordStartTime() { return recordStartTime; }
+        @Override public void setRecordStartTime(long value) { recordStartTime = value; }
+        @Override public long getRecordedTime() { return recordedTime; }
+        @Override public void setRecordedTime(long value) { recordedTime = value; }
+        @Override public long getRecordPlusTime() { return recordPlusTime; }
+        @Override public void setRecordPlusTime(long value) { recordPlusTime = value; }
 
-    private void showAarCamera(boolean fromPaused) {
-        android.util.Log.i("RoundVideoDiag", "InstantCameraView.showAarCamera(fromPaused=" + fromPaused
-                + ") aarRecorder=" + (aarRecorder != null) + " aarFinishing=" + aarFinishing + " textureView=" + (textureView != null));
-        if (aarRecorder != null || aarFinishing || textureView != null) return;
-        if (finishZoomTransition != null) {
-            finishZoomTransition.cancel();
-            finishZoomTransition = null;
+        @Override
+        public TextureView prepareUiForCustomCamera(boolean fromPaused, File outputFile) {
+            cancelled = false;
+            recording = false;
+            cameraReady = false;
+            recordedTime = 0;
+            recordPlusTime = 0;
+            progress = 0;
+            videoEditedInfo = null;
+            file = null;
+            encryptedFile = null;
+            key = null;
+            iv = null;
+            textureOverlayView.setImageDrawable(null);
+            textureOverlayView.setVisibility(View.INVISIBLE);
+            needDrawFlickerStub = false;
+            if (switchCameraDrawable == null) {
+                switchCameraDrawable = new RLottieDrawable(R.raw.roundcamera_flip, buttonsSizePx, buttonsSizePx);
+                switchCameraDrawable.setCurrentFrame(0);
+                switchCameraDrawable.setCallback(switchCameraButton);
+            }
+            switchCameraButton.setImageDrawable(switchCameraDrawable);
+            flashButton.setVisibility(View.GONE);
+            cameraFile = outputFile;
+            textureView = new TextureView(InstantCameraView.this.getContext());
+            cameraContainer.addView(textureView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            updateTextureViewSize = true;
+            setVisibilityFromPause = fromPaused;
+            setVisibility(VISIBLE);
+            startAnimation(true, fromPaused);
+            return textureView;
         }
-        isInPinchToZoomTouchMode = false;
-        maybePinchToZoomTouchMode = false;
-        aarPinchStartZoomRatio = 1f;
-        aarRecordedFile = null;
-        aarResuming = false;
-        cancelled = false;
-        recording = false;
-        cameraReady = false;
-        recordedTime = 0;
-        recordPlusTime = 0;
-        progress = 0;
-        videoEditedInfo = null;
-        file = null;
-        encryptedFile = null;
-        key = null;
-        iv = null;
-        aarStopState = 0;
-        // The AAR draws its own circular preview; do not show Telegram's placeholder over it.
-        textureOverlayView.setImageDrawable(null);
-        textureOverlayView.setVisibility(View.INVISIBLE);
-        needDrawFlickerStub = false;
-        if (switchCameraDrawable == null) {
-            switchCameraDrawable = new RLottieDrawable(R.raw.roundcamera_flip, buttonsSizePx, buttonsSizePx);
-            switchCameraDrawable.setCurrentFrame(0);
-            switchCameraDrawable.setCallback(switchCameraButton);
-        }
-        switchCameraButton.setImageDrawable(switchCameraDrawable);
-        flashButton.setVisibility(View.GONE); // Flash isn't exposed by the library's public API.
-        cameraFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_DOCUMENT),
-                System.currentTimeMillis() + "_" + SharedConfig.getLastLocalId() + ".mp4");
-        SharedConfig.saveConfig();
-        AutoDeleteMediaTask.lockFile(cameraFile);
-        textureView = new TextureView(getContext());
-        cameraContainer.addView(textureView,
-                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        updateTextureViewSize = true;
-        setVisibilityFromPause = fromPaused;
-        setVisibility(VISIBLE);
-        startAnimation(true, fromPaused);
-        MediaController.getInstance().requestRecordAudioFocus(true);
 
-        aarRecorder = new VideoMessageRecorderAdapter(getContext(), textureView,
-                new VideoMessageRecorderAdapter.Listener() {
-                    @Override public void onCameraReady() {
-                        android.util.Log.i("RoundVideoDiag", "InstantCameraView.onCameraReady() textureView=" + (textureView != null));
-                        if (textureView != null) {
-                            cameraReady = true;
-                            // A running open-animation can reset alpha, so hide the overlay itself.
-                            textureOverlayView.setVisibility(View.INVISIBLE);
-                        }
-                    }
-                    @Override public void onRecordingStarted() {
-                        android.util.Log.i("RoundVideoDiag", "InstantCameraView.onRecordingStarted() aarFinishing=" + aarFinishing + " cancelled=" + cancelled);
-                        if (aarFinishing || cancelled) return;
-                        recordStartTime = System.currentTimeMillis();
-                        recording = true;
-                        aarMaxDurationMs = 1_000L * RoundVideoPreferences.maxRecordingDurationSeconds(getContext());
-                        // Finalization takes time; leave a 500ms safety margin, as before.
-                        AndroidUtilities.runOnUIThread(aarMaxDurationStop,
-                                Math.max(0L, aarMaxDurationMs - recordPlusTime - 500L));
-                        invalidate();
-                        AndroidUtilities.lockOrientation(delegate.getParentActivity());
-                        if (aarResuming) {
-                            aarResuming = false;
-                            NotificationCenter.getInstance(currentAccount).postNotificationName(
-                                    NotificationCenter.recordResumed);
-                        } else {
-                            NotificationCenter.getInstance(currentAccount).postNotificationName(
-                                    NotificationCenter.recordStarted, recordingGuid, false);
-                        }
-                    }
-                    @Override public void onRecordingPaused(File recordedFile, long durationMs) {
-                        android.util.Log.i("RoundVideoDiag", "InstantCameraView.onRecordingPaused() durationMs=" + durationMs);
-                        finishAarRecording(recordedFile, recordPlusTime);
-                    }
-                    @Override public void onVideoNoteReady(File recordedFile, long durationMs) {
-                        android.util.Log.i("RoundVideoDiag", "InstantCameraView.onVideoNoteReady() durationMs=" + durationMs);
-                        aarRecorder = null; // Underlying library has already been closed by adapter.
-                        finishAarRecording(recordedFile, recordPlusTime + durationMs);
-                    }
-                    @Override public void onCancelled() {
-                        android.util.Log.i("RoundVideoDiag", "InstantCameraView.onCancelled()");
-                        aarRecorder = null;
-                        aarFinishing = false;
-                    }
-                    @Override public void onError(Exception exception) {
-                        android.util.Log.e("RoundVideoDiag", "InstantCameraView.onError()", exception);
-                        FileLog.e(exception);
-                        aarFinishing = false;
-                        if (aarRecorder != null) {
-                            aarRecorder.close();
-                            aarRecorder = null;
-                        }
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(
-                                NotificationCenter.recordStopped, recordingGuid, 6);
-                        MediaController.getInstance().requestRecordAudioFocus(false);
-                        startAnimation(false, false);
-                    }
-                });
-        // First segment only: write straight to the final destination and skip the host-side
-        // copy in finishAarRecording(). A later resume after a pause leaves this unset, so that
-        // segment still lands in a plain temp file for VideoMessageSegmentMerger to merge against.
-        aarRecorder.setNextOutputFile(cameraFile);
-        aarRecorder.startSession();
-    }
-
-    private void sendAarCamera(int state, boolean notify, int scheduleDate,
-                               int scheduleRepeatPeriod, int ttl, long effectId, long stars) {
-        if (aarFinishing) return;
-        AndroidUtilities.cancelRunOnUIThread(aarMaxDurationStop);
-        aarStopState = state;
-        aarNotify = notify;
-        aarScheduleDate = scheduleDate;
-        aarScheduleRepeatPeriod = scheduleRepeatPeriod;
-        aarTtl = ttl;
-        aarEffectId = effectId;
-        aarStars = stars;
-
-        // A paused clip is already finalized and can be sent directly.
-        if (aarRecordedFile != null && !recording && (state == 1 || state == 4)) {
-            sendCompletedAarVideo();
-            return;
+        @Override
+        public void onCustomCameraReady() {
+            cameraReady = true;
+            textureOverlayView.setVisibility(View.INVISIBLE);
         }
-        if (aarRecorder == null) return;
-        if (!recording || recordStartTime == 0L) {
-            cancelAarCamera(false);
-            return;
-        }
-        recording = false;
-        recordedTime = System.currentTimeMillis() - recordStartTime + recordPlusTime;
-        aarFinishing = true;
-        if (state == 3) recordPlusTime = recordedTime;
-        NotificationCenter.getInstance(currentAccount).postNotificationName(
-                NotificationCenter.recordStopped, recordingGuid,
-                recordedTime < 800 ? 4 : state == 3 ? 2 : 5);
-        if (recordedTime < 800) {
-            aarRecorder.cancel();
-            aarFinishing = false;
-            NotificationCenter.getInstance(currentAccount).postNotificationName(
-                    NotificationCenter.audioRecordTooShort, recordingGuid, true, (int) recordedTime);
-            startAnimation(false, false);
-            MediaController.getInstance().requestRecordAudioFocus(false);
-        } else {
-            if (state == 3) {
-                aarRecorder.pauseRecording();
-            } else {
-                aarRecorder.finishAndSend(); // Finished file arrives asynchronously.
+
+        @Override
+        public void releasePreviewPlayer() {
+            if (videoPlayer != null) {
+                videoPlayer.releasePlayer(true);
+                videoPlayer = null;
             }
         }
-    }
 
-    private void finishAarRecording(File original, long durationMs) {
-        if (cancelled || aarStopState == 0 || original == null || !original.isFile() || original.length() == 0) {
-            if (original != null) original.delete();
-            aarFinishing = false;
-            cancelAarCamera(false);
-            return;
-        }
-        final File output = cameraFile;
-        final boolean append = aarRecordedFile != null && aarRecordedFile.isFile();
-        // Join recorded segments off the UI thread, then update Telegram's preview.
-        new Thread(() -> {
-            Exception failure = null;
-            File merged = null;
-            try {
-                if (append) {
-                    merged = File.createTempFile("round_video_merge_", ".mp4", output.getParentFile());
-                    VideoMessageSegmentMerger.merge(output, original, merged);
-                    if (!AndroidUtilities.copyFile(merged, output)) {
-                        throw new java.io.IOException("Could not save merged video message");
-                    }
-                    original.delete();
-                } else if (!original.equals(output)) {
-                    if (!AndroidUtilities.copyFile(original, output)) {
-                        throw new java.io.IOException("Could not save video message");
-                    }
-                    original.delete();
-                }
-            } catch (Exception e) {
-                failure = e;
-            } finally {
-                if (merged != null) merged.delete();
-            }
-            final Exception copyFailure = failure;
-            AndroidUtilities.runOnUIThread(() -> {
-                aarFinishing = false;
-                if (cancelled || aarStopState == 0) {
-                    original.delete();
-                    if (output != null) output.delete();
-                    return;
-                }
-                if (copyFailure != null || output == null || !output.isFile() || output.length() == 0) {
-                    if (copyFailure != null) FileLog.e(copyFailure);
-                    original.delete();
-                    cancelAarCamera(false);
-                    return;
-                }
-                aarRecordedFile = output;
-                recordedTime = durationMs;
-                size = output.length();
-                videoEditedInfo = createAarVideoInfo(output, durationMs);
-                android.util.Log.i("RoundVideoAAR", "finalized mp4=" + output.getName()
-                        + " bytes=" + output.length() + " size="
-                        + videoEditedInfo.resultWidth + "x" + videoEditedInfo.resultHeight
-                        + " round=" + videoEditedInfo.roundVideo);
-                if (videoEditedInfo.resultWidth > 1280 || videoEditedInfo.resultHeight > 1280) {
-                    android.util.Log.e("RoundVideoAAR", "Video note exceeds Telegram's 1280px round-video limit");
-                    aarRecordedFile = null;
-                    videoEditedInfo = null;
-                    output.delete();
-                    AutoDeleteMediaTask.unlockFile(output);
-                    android.widget.Toast.makeText(getContext(),
-                            "Кружок больше 1280 пикселей. Уменьшите разрешение в настройках CustomRecorder.",
-                            android.widget.Toast.LENGTH_LONG).show();
-                    MediaController.getInstance().requestRecordAudioFocus(false);
-                    startAnimation(false, false);
-                    return;
-                }
-                if (aarStopState == 3) {
-                    // Telegram UI switches from recording to the ready-to-send preview state.
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(
-                            NotificationCenter.audioDidSent, recordingGuid,
-                            videoEditedInfo, output.getAbsolutePath(), new ArrayList<>());
-                } else {
-                    sendCompletedAarVideo();
-                }
-                MediaController.getInstance().requestRecordAudioFocus(false);
-            });
-        }, "TelegramAarVideoCopy").start();
-    }
-
-    private VideoEditedInfo createAarVideoInfo(File mp4, long durationMs) {
-        int width = 360, height = 360, frameRate = 30;
-        long actualDuration = durationMs;
-        android.media.MediaMetadataRetriever metadata = new android.media.MediaMetadataRetriever();
-        try {
-            metadata.setDataSource(mp4.getAbsolutePath());
-            String w = metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
-            String h = metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
-            String d = metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
-            if (w != null) width = Integer.parseInt(w);
-            if (h != null) height = Integer.parseInt(h);
-            if (d != null) actualDuration = Long.parseLong(d);
-        } catch (Exception e) {
-            FileLog.e(e);
-        } finally {
-            try {
-                metadata.release();
-            } catch (java.io.IOException e) {
-                FileLog.e(e);
+        @Override
+        public void cancelZoomTransition() {
+            if (finishZoomTransition != null) {
+                finishZoomTransition.cancel();
+                finishZoomTransition = null;
             }
         }
-        VideoEditedInfo info = new VideoEditedInfo();
-        info.roundVideo = true;
-        info.startTime = -1;
-        info.endTime = -1;
-        info.originalPath = mp4.getAbsolutePath();
-        info.estimatedDuration = Math.max(1, actualDuration);
-        info.estimatedSize = Math.max(1, mp4.length());
-        info.framerate = frameRate;
-        info.resultWidth = info.originalWidth = width;
-        info.resultHeight = info.originalHeight = height;
-        return info;
-    }
 
-    private void sendCompletedAarVideo() {
-        File ready = aarRecordedFile;
-        if (ready == null || !ready.exists() || videoEditedInfo == null) return;
-        if (aarRecorder != null) {
-            aarRecorder.close();
-            aarRecorder = null;
+        @Override
+        public void cancelZoomAndResetPinchState() {
+            cancelZoomTransition();
+            isInPinchToZoomTouchMode = false;
+            maybePinchToZoomTouchMode = false;
         }
-        aarRecordedFile = null;
-        MediaController.PhotoEntry entry = new MediaController.PhotoEntry(
-                0, 0, 0, ready.getAbsolutePath(), 0, true, 0, 0, 0);
-        entry.ttl = aarTtl;
-        entry.effectId = aarEffectId;
-        // Telegram's send pipeline uses VideoEditedInfo.roundVideo to set
-        // TL_documentAttributeVideo.round_message. A square MP4 alone isn't enough.
-        videoEditedInfo.roundVideo = true;
-        android.util.Log.i("RoundVideoAAR", "delegate.sendMedia: round="
-                + videoEditedInfo.roundVideo + " w=" + videoEditedInfo.resultWidth
-                + " h=" + videoEditedInfo.resultHeight + " file=" + ready.getName());
-        delegate.sendMedia(entry, videoEditedInfo, aarNotify,
-                aarScheduleDate, aarScheduleRepeatPeriod, false, aarStars);
-        videoEditedInfo = null;
-        if (aarScheduleDate != 0) startAnimation(false, false);
-    }
 
-    private void cancelAarCamera(boolean byGesture) {
-        AndroidUtilities.cancelRunOnUIThread(aarMaxDurationStop);
-        cancelled = true;
-        recording = false;
-        aarResuming = false;
-        aarStopState = 0;
-        if (aarRecorder != null) {
-            aarRecorder.cancel();
+        @Override
+        public void setFinishZoomTransition(ValueAnimator animator) {
+            finishZoomTransition = animator;
         }
-        if (aarRecordedFile != null) {
-            aarRecordedFile.delete();
-            aarRecordedFile = null;
+
+        @Override
+        public void clearFinishZoomTransitionIfMatches(Animator animator) {
+            if (finishZoomTransition == animator) {
+                finishZoomTransition = null;
+            }
         }
-        if (cameraFile != null) {
-            cameraFile.delete();
-            AutoDeleteMediaTask.unlockFile(cameraFile);
+
+        @Override
+        public void invalidateView() {
+            invalidate();
         }
-        NotificationCenter.getInstance(currentAccount).postNotificationName(
-                NotificationCenter.recordStopped, recordingGuid, byGesture ? 0 : 6);
-        MediaController.getInstance().requestRecordAudioFocus(false);
-        startAnimation(false, false);
-    }
-    // END video-message-recorder-0.0.2 bridge.
+
+        @Override
+        public void startCameraAnimation(boolean open, boolean fromPaused) {
+            startAnimation(open, fromPaused);
+        }
+
+        @Override
+        public void sendMedia(MediaController.PhotoEntry entry, VideoEditedInfo info, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long stars) {
+            delegate.sendMedia(entry, info, notify, scheduleDate, scheduleRepeatPeriod, false, stars);
+        }
+    });
 
     private void switchCamera() {
-        if (aarRecorder != null) {
-            aarRecorder.switchCamera();
+        if (roundVideoSession.switchCameraIfActive()) {
             return;
         }
         legacyCameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
@@ -4242,19 +3967,12 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         }
 
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
-            if (aarRecorder != null && finishZoomTransition != null) {
-                // Any touch down interrupts an in-progress release animation.
-                finishZoomTransition.cancel();
-                finishZoomTransition = null;
-            }
+            roundVideoSession.onTouchDown();
             if (maybePinchToZoomTouchMode && !isInPinchToZoomTouchMode && ev.getPointerCount() == 2 && finishZoomTransition == null && recording) {
                 pinchStartDistance = (float) Math.hypot(ev.getX(1) - ev.getX(0), ev.getY(1) - ev.getY(0));
-                if (aarRecorder != null && pinchStartDistance < dp(24)) return true;
+                if (roundVideoSession.onPinchStart(pinchStartDistance, dp(24))) return true;
 
                 pinchScale = 1f;
-                if (aarRecorder != null) {
-                    aarPinchStartZoomRatio = aarRecorder.getZoomRatio();
-                }
 
                 pointerId1 = ev.getPointerId(0);
                 pointerId2 = ev.getPointerId(1);
@@ -4284,8 +4002,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             }
             if (pinchStartDistance <= 0f) return true;
             pinchScale = (float) Math.hypot(ev.getX(index2) - ev.getX(index1), ev.getY(index2) - ev.getY(index1)) / pinchStartDistance;
-            if (aarRecorder != null) {
-                aarRecorder.zoom(aarPinchStartZoomRatio * pinchScale);
+            if (roundVideoSession.applyPinchZoom(pinchScale)) {
+                // handled by custom round-video recorder
             } else if (useCamera2) {
                 if (camera2SessionCurrent != null) {
                     float zoom = Utilities.clamp(pinchScale, camera2SessionCurrent.getMaxZoom(), camera2SessionCurrent.getMinZoom());
@@ -4309,32 +4027,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             return;
         }
 
-        if (aarRecorder != null) {
-            final VideoMessageRecorderAdapter activeRecorder = aarRecorder;
-            float currentZoom = activeRecorder.getZoomRatio();
-            float targetZoom = aarPinchStartZoomRatio;
-            if (Math.abs(currentZoom - targetZoom) < 0.001f) return;
-
-            // Smooth decelerating return animation so release looks natural and slow
-            float zoomDelta = Math.abs(currentZoom - targetZoom);
-            long duration = Math.min(800L, Math.max(500L, (long) (zoomDelta * 280L)));
-
-            final ValueAnimator transition = ValueAnimator.ofFloat(currentZoom, targetZoom);
-            finishZoomTransition = transition;
-            transition.addUpdateListener(animation -> {
-                if (aarRecorder == activeRecorder) {
-                    activeRecorder.zoom((float) animation.getAnimatedValue());
-                }
-            });
-            transition.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (finishZoomTransition == animation) finishZoomTransition = null;
-                }
-            });
-            transition.setDuration(duration);
-            transition.setInterpolator(CubicBezierInterpolator.EASE_OUT);
-            transition.start();
+        if (roundVideoSession.startZoomReleaseAnimation()) {
             return;
         }
 

@@ -1,0 +1,96 @@
+/*
+ * This file is part of easygram, a fork of Telegram for Android.
+ * It is licensed under GNU GPL v. 2 or later.
+ * You should have received a copy of the license in this archive (see LICENSE).
+ *
+ * Copyright webarmour, 2026.
+ */
+
+package org.telegram.easygram.roundvideo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RoundVideoSessionControllerTest {
+
+    @Test
+    fun maxDurationDelay_leaves500msSafetyMarginAndNeverNegative() {
+        assertEquals(59_500L, RoundVideoSessionController.computeMaxDurationDelayMs(60_000L, 0L))
+        assertEquals(29_500L, RoundVideoSessionController.computeMaxDurationDelayMs(30_000L, 0L))
+        assertEquals(19_500L, RoundVideoSessionController.computeMaxDurationDelayMs(60_000L, 40_000L))
+        assertEquals(0L, RoundVideoSessionController.computeMaxDurationDelayMs(30_000L, 29_700L))
+        assertEquals(0L, RoundVideoSessionController.computeMaxDurationDelayMs(30_000L, 35_000L))
+    }
+
+    @Test
+    fun recordStoppedReason_matchesTelegramStopStates() {
+        assertEquals(4, RoundVideoSessionController.computeRecordStoppedReason(0L, 3))
+        assertEquals(4, RoundVideoSessionController.computeRecordStoppedReason(799L, 1))
+        assertEquals(2, RoundVideoSessionController.computeRecordStoppedReason(800L, 3))
+        assertEquals(5, RoundVideoSessionController.computeRecordStoppedReason(800L, 1))
+        assertEquals(5, RoundVideoSessionController.computeRecordStoppedReason(5_000L, 2))
+    }
+
+    @Test
+    fun zoomReleaseDuration_skipsTinyDeltaAndClampsBetween500And800Ms() {
+        assertNull(RoundVideoSessionController.computeZoomReleaseDurationMs(1.0f, 1.0f))
+        assertNull(RoundVideoSessionController.computeZoomReleaseDurationMs(2.0f, 2.0005f))
+        assertEquals(500L, RoundVideoSessionController.computeZoomReleaseDurationMs(1.5f, 1.0f))
+        assertEquals(700L, RoundVideoSessionController.computeZoomReleaseDurationMs(3.5f, 1.0f))
+        assertEquals(800L, RoundVideoSessionController.computeZoomReleaseDurationMs(6.0f, 1.0f))
+    }
+
+    @Test
+    fun telegramRoundVideoDimensionLimit_allows1280AndRejectsLarger() {
+        assertFalse(RoundVideoSessionController.exceedsTelegramRoundVideoLimit(720, 720))
+        assertFalse(RoundVideoSessionController.exceedsTelegramRoundVideoLimit(1280, 1280))
+        assertTrue(RoundVideoSessionController.exceedsTelegramRoundVideoLimit(1281, 1280))
+        assertTrue(RoundVideoSessionController.exceedsTelegramRoundVideoLimit(1280, 1440))
+    }
+
+    @Test
+    fun touchInterceptBounds_onlyInsidePreviewContainer() {
+        assertTrue(RoundVideoSessionController.shouldInterceptTouchCoords(100f, 200f, 100f, 200f, 300, 300))
+        assertTrue(RoundVideoSessionController.shouldInterceptTouchCoords(399.9f, 499.9f, 100f, 200f, 300, 300))
+        assertFalse(RoundVideoSessionController.shouldInterceptTouchCoords(99.9f, 250f, 100f, 200f, 300, 300))
+        assertFalse(RoundVideoSessionController.shouldInterceptTouchCoords(400f, 250f, 100f, 200f, 300, 300))
+        assertFalse(RoundVideoSessionController.shouldInterceptTouchCoords(250f, 500f, 100f, 200f, 300, 300))
+    }
+
+    @Test
+    fun buildVideoEditedInfo_populatesRoundVideoFlagsAndPositiveMinimums() {
+        val info = RoundVideoSessionController.buildVideoEditedInfo(
+            path = "/tmp/round.mp4",
+            fileLength = 123_456L,
+            width = 720,
+            height = 720,
+            durationMs = 4_250L,
+            frameRate = 30,
+        )
+        assertTrue(info.roundVideo)
+        assertEquals(-1L, info.startTime)
+        assertEquals(-1L, info.endTime)
+        assertEquals("/tmp/round.mp4", info.originalPath)
+        assertEquals(4_250L, info.estimatedDuration)
+        assertEquals(123_456L, info.estimatedSize)
+        assertEquals(30, info.framerate)
+        assertEquals(720, info.resultWidth)
+        assertEquals(720, info.originalWidth)
+        assertEquals(720, info.resultHeight)
+        assertEquals(720, info.originalHeight)
+
+        val zeroFallbacks = RoundVideoSessionController.buildVideoEditedInfo(
+            path = "/tmp/zero.mp4",
+            fileLength = 0L,
+            width = 360,
+            height = 360,
+            durationMs = 0L,
+            frameRate = 30,
+        )
+        assertEquals(1L, zeroFallbacks.estimatedDuration)
+        assertEquals(1L, zeroFallbacks.estimatedSize)
+    }
+}
