@@ -15,7 +15,7 @@ import android.util.Log;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
 
-import org.telegram.easygram.core.EasygramLocalFeatures;
+import org.telegram.easygram.core.ClientDefaults;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLObject;
@@ -339,7 +339,7 @@ public class FileUploadOperation {
                 }
                 maxRequestsCount = Math.max(1, (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes) / uploadChunkSize);
                 // TDLib uploads premium files over 8 sessions.
-                uploadConnectionsCount = (EasygramLocalFeatures.UNLIMITED_DOWNLOAD_SPEED || AccountInstance.getInstance(currentAccount).getUserConfig().isPremium()) ? ConnectionsManager.UploadConnectionsCountPremium : 4;
+                uploadConnectionsCount = (ClientDefaults.IO_BURST_MODE || AccountInstance.getInstance(currentAccount).getUserConfig().isPremium()) ? ConnectionsManager.UploadConnectionsCountPremium : 4;
 
                 if (isEncrypted) {
                     freeRequestIvs = new ArrayList<>(maxRequestsCount);

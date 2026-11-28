@@ -10,7 +10,7 @@ package org.telegram.messenger;
 
 import android.os.SystemClock;
 
-import org.telegram.easygram.core.EasygramLocalFeatures;
+import org.telegram.easygram.core.ClientDefaults;
 import org.telegram.messenger.utils.ImmutableByteArrayOutputStream;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
@@ -860,7 +860,7 @@ public class FileLoadOperation {
         useDownloadByteBudget = !MessagesController.getInstance(currentAccount).downloadImprovementKillswitch &&
                 totalBytesCount > 0 && key == null && !encryptFile && !isPreloadVideoOperation && preloadPrefixSize == 0;
         if (useDownloadByteBudget) {
-            boolean premium = EasygramLocalFeatures.UNLIMITED_DOWNLOAD_SPEED || UserConfig.getInstance(currentAccount).isPremium();
+            boolean premium = ClientDefaults.IO_BURST_MODE || UserConfig.getInstance(currentAccount).isPremium();
             downloadConnectionsCount = premium ? ConnectionsManager.DownloadConnectionsCount : 2;
             int byteBudget = (premium ? 16 : 2) * 1024 * 1024;
             currentMaxDownloadRequests = byteBudget / currentDownloadChunkSize;

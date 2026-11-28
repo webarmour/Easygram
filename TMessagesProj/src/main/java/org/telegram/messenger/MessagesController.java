@@ -56,8 +56,8 @@ import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLiteException;
 import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.easygram.archive.MessageArchiveStorage;
-import org.telegram.easygram.chat.EasygramContentFilter;
-import org.telegram.easygram.core.EasygramLocalFeatures;
+import org.telegram.easygram.chat.ViewportHintStore;
+import org.telegram.easygram.core.ClientDefaults;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.messenger.support.LongSparseLongArray;
@@ -856,8 +856,8 @@ public class MessagesController extends BaseController implements NotificationCe
         if (dialogFilters.isEmpty()) {
             return;
         }
-        final boolean effectiveFoldersPremium = premium || EasygramLocalFeatures.EXTENDED_FOLDERS_AND_PINS;
-        if (!effectiveFoldersPremium) {
+        final boolean usePartitionV2 = premium || ClientDefaults.LIST_PARTITION_V2;
+        if (!usePartitionV2) {
             if (!dialogFilters.get(0).isDefault()) {
                 for (int i = 1; i < dialogFilters.size(); i++) {
                     if (dialogFilters.get(i).isDefault()) {
@@ -881,7 +881,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void lockFiltersInternal() {
         boolean changed = false;
-        if (!EasygramLocalFeatures.EXTENDED_FOLDERS_AND_PINS && !getUserConfig().isPremium() && dialogFilters.size() - 1 > dialogFiltersLimitDefault) {
+        if (!ClientDefaults.LIST_PARTITION_V2 && !getUserConfig().isPremium() && dialogFilters.size() - 1 > dialogFiltersLimitDefault) {
             int n = dialogFilters.size() - 1 - dialogFiltersLimitDefault;
             ArrayList<DialogFilter> filtersSortedById = new ArrayList<>(dialogFilters);
             Collections.reverse(filtersSortedById);
@@ -21790,7 +21790,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
-        if (EasygramContentFilter.isDialogFiltered(currentAccount, dialogId)) {
+        if (ViewportHintStore.hasScopeTag(currentAccount, dialogId)) {
             sponsoredMessages.remove(dialogId);
             return null;
         }
@@ -21878,7 +21878,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 posts_between = null;
             }
             AndroidUtilities.runOnUIThread(() -> {
-                if (result == null || EasygramContentFilter.isDialogFiltered(currentAccount, dialogId)) {
+                if (result == null || ViewportHintStore.hasScopeTag(currentAccount, dialogId)) {
                     sponsoredMessages.remove(dialogId);
                 } else {
                     infoFinal.loadTime = SystemClock.elapsedRealtime();
@@ -24399,7 +24399,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isStoryQualityFullOnAccount() {
-        return (EasygramLocalFeatures.STORY_HD_AND_SAVE || getUserConfig().isPremium()) && storyQualityFull;
+        return (ClientDefaults.MEDIA_TIER_DEFAULT || getUserConfig().isPremium()) && storyQualityFull;
     }
 
     public static boolean isStoryQualityFull() {

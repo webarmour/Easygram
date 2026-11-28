@@ -14,7 +14,7 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.util.LongSparseArray;
 
-import org.telegram.easygram.core.EasygramLocalFeatures;
+import org.telegram.easygram.core.ClientDefaults;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
@@ -26,8 +26,8 @@ import java.util.Arrays;
 public class UserConfig extends BaseController {
 
     public static int selectedAccount;
-    public final static int MAX_ACCOUNT_DEFAULT_COUNT = EasygramLocalFeatures.MAX_ACCOUNT_COUNT;
-    public final static int MAX_ACCOUNT_COUNT = EasygramLocalFeatures.MAX_ACCOUNT_COUNT;
+    public final static int MAX_ACCOUNT_DEFAULT_COUNT = ClientDefaults.SLOT_CAPACITY;
+    public final static int MAX_ACCOUNT_COUNT = ClientDefaults.SLOT_CAPACITY;
 
     private final Object sync = new Object();
     private volatile boolean configLoaded;

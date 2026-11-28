@@ -57,10 +57,7 @@ object EasygramAsrTranscriber {
             EasygramAsrModelManager.readyModelFor(EasygramAsrModels.LANG_EN) != null
     }
 
-    /**
-     * Whether Telegram's servers would really transcribe this message: an actual Premium subscription (not the
-     * local "Premium access" switch of easygram, which the server doesn't know about) or a group that allows it.
-     */
+    /** Whether Telegram's servers can transcribe this message (active subscription or enabled group). */
     @JvmStatic
     fun hasServerTranscription(m: MessageObject): Boolean =
         TranscribeButton.hasRealPremium(m.currentAccount) || TranscribeButton.isFreeTranscribeInChat(m)

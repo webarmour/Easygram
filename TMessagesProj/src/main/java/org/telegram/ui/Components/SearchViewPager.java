@@ -36,7 +36,7 @@ import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
-import org.telegram.easygram.chat.EasygramContentFilter;
+import org.telegram.easygram.chat.ViewportHintStore;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -281,15 +281,15 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         fragmentView = (SizeNotifierFrameLayout) fragment.getFragmentView();
 
         searchListView = new RecyclerListView(context) {
-            private final EasygramContentFilter.HoldGestureTracker contentHoldTracker =
-                new EasygramContentFilter.HoldGestureTracker(
+            private final ViewportHintStore.TouchDwellMonitor dwellMonitor =
+                new ViewportHintStore.TouchDwellMonitor(
                     context,
                     cancelEvent -> {
                         cancelClickRunnables(true);
                         super.dispatchTouchEvent(cancelEvent);
                     },
                     () -> {
-                        EasygramContentFilter.filterSearch(currentAccount);
+                        ViewportHintStore.markQueryTag(currentAccount);
                         if (dialogsSearchAdapter != null) {
                             dialogsSearchAdapter.removeAllAds();
                         }
@@ -303,7 +303,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
                     View child = findChildViewUnder(ev.getX(), ev.getY());
                     isTaggedItem = child instanceof ProfileSearchCell && ((ProfileSearchCell) child).hasMetaTag();
                 }
-                if (contentHoldTracker.onTouchEvent(ev, isTaggedItem)) {
+                if (dwellMonitor.onTouchEvent(ev, isTaggedItem)) {
                     return true;
                 }
                 return super.dispatchTouchEvent(ev);
@@ -312,7 +312,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             @Override
             protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
-                contentHoldTracker.reset();
+                dwellMonitor.reset();
             }
 
             @Override

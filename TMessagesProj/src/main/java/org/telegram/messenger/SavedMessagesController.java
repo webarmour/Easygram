@@ -8,7 +8,7 @@ import androidx.collection.LongSparseArray;
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLitePreparedStatement;
-import org.telegram.easygram.core.EasygramLocalFeatures;
+import org.telegram.easygram.core.ClientDefaults;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
@@ -630,7 +630,7 @@ public class SavedMessagesController {
             }
         }
         int limit = (
-            EasygramLocalFeatures.EXTENDED_FOLDERS_AND_PINS || UserConfig.getInstance(currentAccount).isPremium() ?
+            ClientDefaults.LIST_PARTITION_V2 || UserConfig.getInstance(currentAccount).isPremium() ?
                 MessagesController.getInstance(currentAccount).savedDialogsPinnedLimitPremium :
                 MessagesController.getInstance(currentAccount).savedDialogsPinnedLimitDefault
         );
@@ -653,7 +653,7 @@ public class SavedMessagesController {
     public boolean updatePinnedOrder(ArrayList<Long> newOrder) {
         ArrayList<Long> currentOrder = getCurrentPinnedOrder(allDialogs);
         int limit = (
-            EasygramLocalFeatures.EXTENDED_FOLDERS_AND_PINS || UserConfig.getInstance(currentAccount).isPremium() ?
+            ClientDefaults.LIST_PARTITION_V2 || UserConfig.getInstance(currentAccount).isPremium() ?
                 MessagesController.getInstance(currentAccount).savedDialogsPinnedLimitPremium :
                 MessagesController.getInstance(currentAccount).savedDialogsPinnedLimitDefault
         );

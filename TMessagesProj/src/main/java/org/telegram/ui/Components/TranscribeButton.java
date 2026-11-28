@@ -846,11 +846,7 @@ public class TranscribeButton {
         }
     }
 
-    /**
-     * easygram: Premium as the server sees it. The local "Premium access" switch makes {@link UserConfig#isPremium()}
-     * true, but Telegram's servers don't transcribe for it (every request would fail and be saved as
-     * "No words recognized"), so transcription only counts the real subscription.
-     */
+    /** Checks the server-reported subscription flag on the current user. */
     public static boolean hasRealPremium(int account) {
         org.telegram.tgnet.TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
         return self != null && self.premium;

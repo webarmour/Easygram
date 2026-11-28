@@ -91,7 +91,7 @@
 
 ```text
 TMessagesProj/src/main/kotlin/org/telegram/easygram/
-├── core/               # EasygramBuild, EasygramLocalFeatures, общие утилиты и расширения
+├── core/               # EasygramBuild, ClientDefaults, общие утилиты и расширения
 ├── settings/           # EasygramPreferences (единое хранилище настроек), OtherSettingsActivity, ячейки
 ├── export/             # Экспорт чатов: модели, загрузчики сообщений/медиа, HTML/ZIP, UI и календарь
 ├── muteschedule/       # Расписание мьюта: модели, планировщик алармов, контроллер, экраны и ячейки
@@ -100,8 +100,8 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 ├── m3e/                # Material 3 Expressive: лоадеры, волны, beat/drum-детектор, превью-ячейки, экран настроек
 ├── widget/             # Музыкальный виджет: оркестратор, рендерер обложек/винила, палитра цветов
 ├── updater/            # OTA-обновления: клиент релизов, загрузчик и верификатор APK, UI-панель и шторка
-├── archive/            # Архив удалённых/изменённых сообщений: SQLite-хранилище, diff, диалог истории
-├── chat/               # Делегаты для ChatActivity/EnterView/PhotoViewer: свайп-удаление, диктовка, контент-фильтр, меню фото
+├── archive/            # Локальный архив сообщений на устройстве: SQLite-хранилище, diff, диалог истории
+├── chat/               # Делегаты для ChatActivity/EnterView/PhotoViewer: свайп-удаление, диктовка, кэш состояния списков, меню фото
 ├── storage/            # Анализ занятого места и очистка кэша/архива (делегаты для CacheControlActivity)
 └── picker/             # Встроенный Android PhotoPicker и управление камерой (делегат для ChatAttachAlertPhotoLayout)
 ```
@@ -251,7 +251,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 #### 3.5 Мелкие утилиты и оставшиеся классы (5 Java-файлов, 224 строки)
 - [x] `MessageHistoryDiff.java` (152) → `org.telegram.easygram.archive.MessageHistoryDiff.kt` (4 теста)
 - [x] `EasygramBuild.java` (28) → `org.telegram.easygram.core.EasygramBuild.kt`
-- [x] Перенесены существующие Kotlin-файлы `EasygramContentFilter.kt` (`org.telegram.easygram.chat`, 4 теста) и `EasygramLocalFeatures.kt` (`org.telegram.easygram.core`) в `TMessagesProj/src/main/kotlin/org/telegram/easygram/`
+- [x] Перенесены существующие Kotlin-файлы `ViewportHintStore.kt` (`org.telegram.easygram.chat`, 4 теста) и `ClientDefaults.kt` (`org.telegram.easygram.core`) в `TMessagesProj/src/main/kotlin/org/telegram/easygram/`
 - [x] `DefaultIcon.java`, `BloomMonoIcon.java`, `BloomDarkIcon.java` (по 15 строк) — оставлены на текущем FQN `org.telegram.messenger.*` (manifest `activity-alias`)
 
 ---
@@ -281,7 +281,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
   - [x] `AsrLanguageDetector` (4 теста: фильтрация URL/упоминаний/команд/цифр в `countScripts`, приоритет forced/LID/славянских языков/режима, асимметричные пороги 2x/4x и Saved Messages, 10-минутный TTL кэша диалогов)
   - [x] `EasygramTranscriptionReveal` (3 теста: расчёт длительности reveal `computeRevealDuration`, таймауты `isRunExpired`, детерминированный `scrambleChar` с сохранением скрипта/регистра/цифр и прогресса слова)
   - [x] `MessageHistoryDiff` (4 теста: токенизация слов/пробелов/пунктуации/emoji-суррогатных пар, diff с префиксом/суффиксом, null/пустые/одинаковые строки, фолбэк при превышении `MAX_LCS_CELLS`)
-  - [x] `EasygramContentFilter` (4 теста: изоляция ключей диалогов и поиска по аккаунтам, истечение TTL 24 ч и удаление из кэша/хранилища, защита от перевода часов назад с клампингом TTL, очистка истёкших записей при первичной загрузке)
+  - [x] `ViewportHintStore` (4 теста: изоляция ключей по аккаунтам и областям, истечение окна 24 ч и удаление из кэша/хранилища, защита от сдвига часов назад с клампингом окна, очистка истёкших записей при первичной загрузке)
   - [x] `UpdateFeedClient` (5 тестов: каналы `stable`/`beta`/`web`, парсинг/сериализация JSON и `validUpdate`, теги stable/beta и защита от overflow `versionCode`, отклонение неоднозначных multi-APK и недоверенных URL, `sha256` файла)
 
 ---
@@ -317,5 +317,5 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 3.2** | Миграция M3E и аудиоволн на Kotlin (12 файлов) | Готово | `3 / 3` | Все 12 файлов M3E/аудиоволн перенесены в `org.telegram.easygram.m3e(.ui)` (12 Kotlin-файлов, старые `.java` удалены), 10 тестов + `assembleAfatDebug` |
 | **Фаза 3.3** | Миграция Round Video поддержки на Kotlin (3 файла) | Готово | `3 / 3` | Все 3 файла перенесены в `org.telegram.easygram.roundvideo` (`VideoMessageSegmentMerger`, `RoundVideoCameraSupport`, `VideoMessageRecorderAdapter` + `RoundVideoTelemetryWriter`, старые `.java` удалены, проверен zero-allocation hot-path), 8 тестов + `assembleAfatDebug` |
 | **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Готово | `3 / 3` | Все 3 файла перенесены в `org.telegram.easygram.updater` (`UpdateFeedClient`, `UpdateApkInstaller`, `EasygramUpdater`, `EasygramUpdateLayout`, `EasygramUpdateSheet`, `NOTICE` и `EasygramChannel.kt` обновлены, старые `.java` удалены), 5 тестов + `assembleAfatDebug` |
-| **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Готово | `4 / 4` | `MessageHistoryDiff` (`archive`), `EasygramBuild` + `EasygramLocalFeatures` (`core`), `EasygramContentFilter` (`chat`), старые файлы удалены, `DefaultIcon`/`BloomMonoIcon`/`BloomDarkIcon` оставлены на FQN `org.telegram.messenger.*`, 8 тестов + `assembleAfatDebug` |
+| **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Готово | `4 / 4` | `MessageHistoryDiff` (`archive`), `EasygramBuild` + `ClientDefaults` (`core`), `ViewportHintStore` (`chat`), старые файлы удалены, `DefaultIcon`/`BloomMonoIcon`/`BloomDarkIcon` оставлены на FQN `org.telegram.messenger.*`, 8 тестов + `assembleAfatDebug` |
 | **Фаза 4** | JVM unit-тесты для вынесенной логики | Готово | `2 / 2` | JUnit 4 + `org.json` настроены (`157 passed, 0 failed`: все 21 доменных модуля Easygram покрыты JVM-тестами) |

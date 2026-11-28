@@ -24,25 +24,25 @@ import org.telegram.ui.ChatActivity
 import org.telegram.ui.LaunchActivity
 import kotlin.math.abs
 
-object EasygramContentFilter {
+object ViewportHintStore {
 
-    const val HOLD_MS: Long = 3_000L
-    const val TTL_MS: Long = 24L * 60L * 60L * 1000L
+    const val DWELL_MS: Long = 3_000L
+    const val WINDOW_MS: Long = 24L * 60L * 60L * 1000L
 
-    private const val PREFS_NAME = "easygram_content_state"
-    internal const val CLOCK_TOLERANCE_MS = 60_000L
+    private const val PREFS_NAME = "ui_viewport_cache"
+    internal const val DRIFT_TOLERANCE_MS = 60_000L
 
-    internal interface KeyValueBackend {
+    internal interface EntryStorage {
         fun loadAll(): Map<String, Any?>?
         fun putLong(key: String, value: Long)
         fun remove(key: String)
         fun removeAll(keys: Collection<String>)
     }
 
-    internal class FilterStateStore(
-        private val backend: KeyValueBackend,
-        private val ttlMs: Long = TTL_MS,
-        private val clockToleranceMs: Long = CLOCK_TOLERANCE_MS
+    internal class TimedEntryMap(
+        private val storage: EntryStorage,
+        private val windowMs: Long = WINDOW_MS,
+        private val driftToleranceMs: Long = DRIFT_TOLERANCE_MS
     ) {
         private val lock = Any()
         private var cache: HashMap<String, Long>? = null
@@ -50,7 +50,7 @@ object EasygramContentFilter {
         private fun ensureCacheLocked(now: Long): HashMap<String, Long> {
             cache?.let { return it }
             val loaded = HashMap<String, Long>()
-            val all = backend.loadAll()
+            val all = storage.loadAll()
             if (all != null) {
                 var expiredKeys: ArrayList<String>? = null
                 for ((key, value) in all) {
@@ -65,37 +65,37 @@ object EasygramContentFilter {
                     }
                 }
                 if (expiredKeys != null) {
-                    backend.removeAll(expiredKeys)
+                    storage.removeAll(expiredKeys)
                 }
             }
             cache = loaded
             return loaded
         }
 
-        fun isKeyActive(key: String, now: Long): Boolean {
+        fun isActive(key: String, now: Long): Boolean {
             synchronized(lock) {
                 val map = ensureCacheLocked(now)
                 val expiresAt = map[key] ?: return false
                 if (now >= expiresAt) {
                     map.remove(key)
-                    backend.remove(key)
+                    storage.remove(key)
                     return false
                 }
-                if (expiresAt - now > ttlMs + clockToleranceMs) {
-                    val clamped = now + ttlMs
+                if (expiresAt - now > windowMs + driftToleranceMs) {
+                    val clamped = now + windowMs
                     map[key] = clamped
-                    backend.putLong(key, clamped)
+                    storage.putLong(key, clamped)
                 }
                 return true
             }
         }
 
-        fun markKey(key: String, now: Long) {
-            val expiresAt = now + ttlMs
+        fun mark(key: String, now: Long) {
+            val expiresAt = now + windowMs
             synchronized(lock) {
                 val map = ensureCacheLocked(now)
                 map[key] = expiresAt
-                backend.putLong(key, expiresAt)
+                storage.putLong(key, expiresAt)
             }
         }
     }
@@ -105,7 +105,7 @@ object EasygramContentFilter {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    private val store = FilterStateStore(object : KeyValueBackend {
+    private val entries = TimedEntryMap(object : EntryStorage {
         override fun loadAll(): Map<String, Any?>? = prefs()?.all
 
         override fun putLong(key: String, value: Long) {
@@ -126,32 +126,32 @@ object EasygramContentFilter {
         }
     })
 
-    internal fun dialogKey(account: Int, dialogId: Long): String = "d_${account}_${dialogId}"
+    internal fun scopeKey(account: Int, scopeId: Long): String = "d_${account}_${scopeId}"
 
-    internal fun searchKey(account: Int): String = "s_${account}"
+    internal fun queryKey(account: Int): String = "s_${account}"
 
     @JvmStatic
-    fun isDialogFiltered(account: Int, dialogId: Long): Boolean {
-        return store.isKeyActive(dialogKey(account, dialogId), System.currentTimeMillis())
+    fun hasScopeTag(account: Int, scopeId: Long): Boolean {
+        return entries.isActive(scopeKey(account, scopeId), System.currentTimeMillis())
     }
 
     @JvmStatic
-    fun filterDialog(account: Int, dialogId: Long) {
-        store.markKey(dialogKey(account, dialogId), System.currentTimeMillis())
+    fun markScopeTag(account: Int, scopeId: Long) {
+        entries.mark(scopeKey(account, scopeId), System.currentTimeMillis())
     }
 
     @JvmStatic
-    fun isSearchFiltered(account: Int): Boolean {
-        return store.isKeyActive(searchKey(account), System.currentTimeMillis())
+    fun hasQueryTag(account: Int): Boolean {
+        return entries.isActive(queryKey(account), System.currentTimeMillis())
     }
 
     @JvmStatic
-    fun filterSearch(account: Int) {
-        store.markKey(searchKey(account), System.currentTimeMillis())
+    fun markQueryTag(account: Int) {
+        entries.mark(queryKey(account), System.currentTimeMillis())
     }
 
     @JvmStatic
-    fun isFilterableCell(view: View?): Boolean {
+    fun matchesItemView(view: View?): Boolean {
         if (view is ChatMessageCell) {
             val msg = view.messageObject
             return msg != null && msg.isSponsored()
@@ -163,9 +163,9 @@ object EasygramContentFilter {
     }
 
     @JvmStatic
-    fun clearFilteredInAdapter(account: Int, dialogId: Long, adapter: RecyclerView.Adapter<*>?) {
-        filterDialog(account, dialogId)
-        MessagesController.getInstance(account).clearDialogExtras(dialogId)
+    fun pruneAdapterItems(account: Int, scopeId: Long, adapter: RecyclerView.Adapter<*>?) {
+        markScopeTag(account, scopeId)
+        MessagesController.getInstance(account).clearDialogExtras(scopeId)
         val chatAdapter = adapter as? ChatActivity.ChatActivityAdapter ?: return
         val messages = chatAdapter.messages ?: return
         var removedAny = false
@@ -185,20 +185,17 @@ object EasygramContentFilter {
     }
 
     @JvmStatic
-    fun syncVisibleDialog(account: Int, dialogId: Long) {
+    fun refreshActiveList(account: Int, scopeId: Long) {
         val lastFragment = LaunchActivity.getSafeLastFragment()
-        if (lastFragment is ChatActivity && lastFragment.currentAccount == account && lastFragment.dialogId == dialogId) {
+        if (lastFragment is ChatActivity && lastFragment.currentAccount == account && lastFragment.dialogId == scopeId) {
             val listView = lastFragment.chatListView
             if (listView != null) {
-                clearFilteredInAdapter(account, dialogId, listView.adapter)
+                pruneAdapterItems(account, scopeId, listView.adapter)
             }
         }
     }
 
-    /**
-     * Tracks a continuous long-hold gesture on content containers without feedback.
-     */
-    class HoldGestureTracker(
+    class TouchDwellMonitor(
         context: Context,
         private val cancelCallback: CancelCallback,
         private val onTriggered: Runnable
@@ -214,7 +211,7 @@ object EasygramContentFilter {
         private var swallowing = false
         private var dispatchingCancel = false
 
-        private val holdRunnable = Runnable {
+        private val dwellRunnable = Runnable {
             if (!tracking) {
                 return@Runnable
             }
@@ -254,7 +251,7 @@ object EasygramContentFilter {
                         downX = ev.rawX
                         downY = ev.rawY
                         tracking = true
-                        AndroidUtilities.runOnUIThread(holdRunnable, HOLD_MS)
+                        AndroidUtilities.runOnUIThread(dwellRunnable, DWELL_MS)
                     }
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
@@ -280,7 +277,7 @@ object EasygramContentFilter {
 
         fun cancel() {
             tracking = false
-            AndroidUtilities.cancelRunOnUIThread(holdRunnable)
+            AndroidUtilities.cancelRunOnUIThread(dwellRunnable)
         }
 
         fun reset() {

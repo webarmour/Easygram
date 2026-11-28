@@ -38,7 +38,7 @@ import org.aspectj.lang.annotation.AdviceName;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
-import org.telegram.easygram.chat.EasygramContentFilter;
+import org.telegram.easygram.chat.ViewportHintStore;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
@@ -183,7 +183,7 @@ public static VideoAds make(
         this.bulletinFactory = bulletinFactory;
         this.lastTime = System.currentTimeMillis();
         this.first = true;
-        if (EasygramContentFilter.isDialogFiltered(currentAccount, dialogId)) {
+        if (ViewportHintStore.hasScopeTag(currentAccount, dialogId)) {
             return;
         }
         if (cache.loaded) {
@@ -202,7 +202,7 @@ public static VideoAds make(
     private void load() {
         if (loading || loaded) return;
 
-        if (EasygramContentFilter.isDialogFiltered(currentAccount, dialogId) || UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).isSponsoredDisabled()) {
+        if (ViewportHintStore.hasScopeTag(currentAccount, dialogId) || UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).isSponsoredDisabled()) {
             return;
         }
 
@@ -214,7 +214,7 @@ public static VideoAds make(
         req.msg_id = msg_id;
         requestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (!loading) return;
-            if (EasygramContentFilter.isDialogFiltered(currentAccount, dialogId)) {
+            if (ViewportHintStore.hasScopeTag(currentAccount, dialogId)) {
                 loading = false;
                 return;
             }
@@ -244,7 +244,7 @@ public static VideoAds make(
 
     private void schedule() {
         AndroidUtilities.cancelRunOnUIThread(showRunnable);
-        if (!loaded || ads.isEmpty() || EasygramContentFilter.isDialogFiltered(currentAccount, dialogId)) return;
+        if (!loaded || ads.isEmpty() || ViewportHintStore.hasScopeTag(currentAccount, dialogId)) return;
         final int delay = first ? start_delay : between_delay;
         final long timePassed = System.currentTimeMillis() - lastTime;
         AndroidUtilities.runOnUIThread(showRunnable, Math.max(0, delay * 1000L - timePassed));
@@ -275,7 +275,7 @@ public static VideoAds make(
     private float currentMenuTranslationY;
 
     private void show() {
-        if (ads.isEmpty() || EasygramContentFilter.isDialogFiltered(currentAccount, dialogId)) return;
+        if (ads.isEmpty() || ViewportHintStore.hasScopeTag(currentAccount, dialogId)) return;
         final TLRPC.TL_sponsoredMessage ad = ads.get(0);
         final long showTime = System.currentTimeMillis() - currentBulletinPassedTime;
         bulletinShowTime = showTime;
@@ -573,9 +573,9 @@ public static VideoAds make(
             checkPopupShownCallback();
         });
         layout.setOnContentDismissListener(() -> {
-            EasygramContentFilter.filterDialog(currentAccount, dialogId);
+            ViewportHintStore.markScopeTag(currentAccount, dialogId);
             MessagesController.getInstance(currentAccount).clearDialogExtras(dialogId);
-            EasygramContentFilter.syncVisibleDialog(currentAccount, dialogId);
+            ViewportHintStore.refreshActiveList(currentAccount, dialogId);
             AndroidUtilities.cancelRunOnUIThread(canHideCallback);
             AndroidUtilities.cancelRunOnUIThread(showRunnable);
             ads.clear();
@@ -845,12 +845,12 @@ public static VideoAds make(
         public final ImageView buttonView;
         private final LinearLayout linearLayout;
         private Runnable onContentDismissListener;
-        private final EasygramContentFilter.HoldGestureTracker holdTracker;
+        private final ViewportHintStore.TouchDwellMonitor holdTracker;
 
         public AdLayout(@NonNull Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context, resourcesProvider);
             setBackground(getThemedColor(Theme.key_undo_background));
-            holdTracker = new EasygramContentFilter.HoldGestureTracker(
+            holdTracker = new ViewportHintStore.TouchDwellMonitor(
                 context,
                 cancelEvent -> {
                     ViewParent parent = getParent();

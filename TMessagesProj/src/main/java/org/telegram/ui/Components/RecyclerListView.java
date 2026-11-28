@@ -64,7 +64,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildConfig;
-import org.telegram.easygram.chat.EasygramContentFilter;
+import org.telegram.easygram.chat.ViewportHintStore;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.GenericProvider;
 import org.telegram.messenger.LocaleController;
@@ -1218,7 +1218,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     if (currentChildView == null || currentChildPosition == -1 || onItemLongClickListener == null && onItemLongClickListenerExtended == null) {
                         return;
                     }
-                    if (EasygramContentFilter.isFilterableCell(currentChildView)) {
+                    if (ViewportHintStore.matchesItemView(currentChildView)) {
                         return;
                     }
                     View child = currentChildView;
@@ -2212,9 +2212,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         setOverScrollMode(OVER_SCROLL_NEVER);
     }
 
-    private EasygramContentFilter.HoldGestureTracker contentHoldTracker;
-    private int heldContentAccount;
-    private long heldContentDialogId;
+    private ViewportHintStore.TouchDwellMonitor dwellMonitor;
+    private int dwellAccount;
+    private long dwellScopeId;
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
@@ -2231,29 +2231,29 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             }
         }
 
-        boolean isFilterableItem = false;
+        boolean trackDwell = false;
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
             View child = findChildViewUnder(ev.getX(), ev.getY());
             if (child instanceof ChatMessageCell) {
                 MessageObject msg = ((ChatMessageCell) child).getMessageObject();
                 if (msg != null && msg.isSponsored()) {
-                    isFilterableItem = true;
-                    heldContentAccount = msg.currentAccount;
-                    heldContentDialogId = msg.getDialogId();
+                    trackDwell = true;
+                    dwellAccount = msg.currentAccount;
+                    dwellScopeId = msg.getDialogId();
                 }
             }
         }
-        if (isFilterableItem && contentHoldTracker == null) {
-            contentHoldTracker = new EasygramContentFilter.HoldGestureTracker(
+        if (trackDwell && dwellMonitor == null) {
+            dwellMonitor = new ViewportHintStore.TouchDwellMonitor(
                 getContext(),
                 cancelEvent -> {
                     cancelClickRunnables(true);
                     super.dispatchTouchEvent(cancelEvent);
                 },
-                () -> EasygramContentFilter.clearFilteredInAdapter(heldContentAccount, heldContentDialogId, getAdapter())
+                () -> ViewportHintStore.pruneAdapterItems(dwellAccount, dwellScopeId, getAdapter())
             );
         }
-        if (contentHoldTracker != null && contentHoldTracker.onTouchEvent(ev, isFilterableItem)) {
+        if (dwellMonitor != null && dwellMonitor.onTouchEvent(ev, trackDwell)) {
             return true;
         }
 
@@ -2842,8 +2842,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        if (contentHoldTracker != null) {
-            contentHoldTracker.reset();
+        if (dwellMonitor != null) {
+            dwellMonitor.reset();
         }
         selectorPosition = NO_POSITION;
         selectorView = null;

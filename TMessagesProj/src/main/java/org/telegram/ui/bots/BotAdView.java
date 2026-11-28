@@ -22,7 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.easygram.chat.EasygramContentFilter;
+import org.telegram.easygram.chat.ViewportHintStore;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
@@ -57,19 +57,19 @@ public class BotAdView extends FrameLayout {
     public final LinkSpanDrawable.LinksTextView textView;
     private ChatActivity currentChatActivity;
     private MessageObject currentMessageObject;
-    private final EasygramContentFilter.HoldGestureTracker holdTracker;
+    private final ViewportHintStore.TouchDwellMonitor holdTracker;
 
     public BotAdView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
-        this.holdTracker = new EasygramContentFilter.HoldGestureTracker(
+        this.holdTracker = new ViewportHintStore.TouchDwellMonitor(
             context,
             super::dispatchTouchEvent,
             () -> {
                 if (currentChatActivity != null && currentMessageObject != null) {
                     final int account = currentMessageObject.currentAccount;
                     final long dialogId = currentChatActivity.getDialogId();
-                    EasygramContentFilter.filterDialog(account, dialogId);
+                    ViewportHintStore.markScopeTag(account, dialogId);
                     MessagesController.getInstance(account).clearDialogExtras(dialogId);
                     currentChatActivity.removeFromSponsored(currentMessageObject);
                     currentMessageObject = null;
