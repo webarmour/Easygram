@@ -61,9 +61,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.os.VibrationEffect;
-import android.view.animation.OvershootInterpolator;
 import android.os.Vibrator;
+import org.telegram.easygram.archive.MessageHistoryDialog;
+import org.telegram.easygram.chat.ChatHeaderSwapHelper;
+import org.telegram.easygram.chat.ExternalMediaSender;
+import org.telegram.easygram.chat.SwipeDeleteController;
 import android.provider.ContactsContract;
 import android.provider.MediaStore;
 import android.telephony.TelephonyManager;
@@ -1107,74 +1109,29 @@ public class ChatActivity extends BaseFragment implements
     private boolean postponedScrollIsCanceled;
     private ChatActivityTextSelectionHelper textSelectionHelper;
     private View slidingView;
-    private ArrayList<Integer> pendingSwipeDeleteIds;
-    private Object[] pendingSwipeDeleteNotification;
+    private final SwipeDeleteController swipeDeleteController = new SwipeDeleteController();
 
     private boolean canSwipeDeleteForAll(MessageObject message) {
-        if (chatMode != 0 || message == null || message.messageOwner == null ||
-                !message.isOut() || message.getId() <= 0 || message.isSendError() ||
-                message.isEphemeral() || message.isDice() || message.isGiveaway() ||
-                message.isPaidSuggestedPostProtected() ||
-                !(message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) ||
-                !message.canDeleteMessage(false, currentChat) ||
-                currentUser != null && currentUser.id == getUserConfig().getClientUserId() ||
-                currentUser != null && currentUser.bot && !currentUser.support ||
-                currentUser != null && UserObject.isDeleted(currentUser)) {
-            return false;
-        }
-        if (currentEncryptedChat != null || currentChat != null && ChatObject.isChannel(currentChat) && !currentChat.megagroup) {
-            return true;
-        }
-        int revokeTimeLimit = currentUser != null ? getMessagesController().revokeTimePmLimit : getMessagesController().revokeTimeLimit;
-        return getConnectionsManager().getCurrentTime() - message.messageOwner.date <= revokeTimeLimit;
+        return swipeDeleteController.canSwipeDeleteForAll(
+                chatMode, message, currentChat, currentUser, currentEncryptedChat,
+                getUserConfig().getClientUserId(),
+                getMessagesController().revokeTimePmLimit,
+                getMessagesController().revokeTimeLimit,
+                getConnectionsManager().getCurrentTime());
     }
 
     private ArrayList<MessageObject> getSwipeDeleteMessages(MessageObject message) {
-        if (!canSwipeDeleteForAll(message)) {
-            return null;
-        }
-        ArrayList<MessageObject> result = new ArrayList<>();
-        if (message.getGroupId() != 0) {
-            MessageObject.GroupedMessages group = getGroup(message.getGroupId());
-            if (group != null) {
-                for (MessageObject item : group.messages) {
-                    if (!canSwipeDeleteForAll(item)) {
-                        return null;
-                    }
-                    result.add(item);
-                }
-            }
-        }
-        if (result.isEmpty()) {
-            result.add(message);
-        }
-        return result;
+        return swipeDeleteController.getSwipeDeleteMessages(message, this::getGroup, this::canSwipeDeleteForAll);
     }
 
     private void deleteSwipedMessagesForAll(ArrayList<MessageObject> messages) {
-        if (messages == null || messages.isEmpty()) {
-            return;
-        }
-        ArrayList<Integer> ids = new ArrayList<>(messages.size());
-        ArrayList<Long> randomIds = currentEncryptedChat == null ? null : new ArrayList<>();
-        for (MessageObject message : messages) {
-            if (!canSwipeDeleteForAll(message)) {
-                return;
-            }
-            ids.add(message.getId());
-            if (randomIds != null && message.messageOwner.random_id != 0 && message.type != 10) {
-                randomIds.add(message.messageOwner.random_id);
-            }
-        }
-        pendingSwipeDeleteIds = new ArrayList<>(ids);
-        pendingSwipeDeleteNotification = null;
-        getMessagesController().deleteMessages(ids, randomIds, currentEncryptedChat, dialog_id, (int) getTopicId(), true, chatMode);
+        swipeDeleteController.deleteMessagesForAll(
+                messages, currentEncryptedChat, getMessagesController(),
+                dialog_id, (int) getTopicId(), chatMode, this::canSwipeDeleteForAll);
     }
 
     private void finishSwipeDeleteVisual() {
-        Object[] notification = pendingSwipeDeleteNotification;
-        pendingSwipeDeleteIds = null;
-        pendingSwipeDeleteNotification = null;
+        Object[] notification = swipeDeleteController.consumePendingNotification();
         if (notification != null) {
             didReceivedNotification(NotificationCenter.messagesDeleted, currentAccount, notification);
         }
@@ -4708,13 +4665,6 @@ public class ChatActivity extends BaseFragment implements
 
             private Paint outlineActionBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private Paint outlineActionBackgroundDarkenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private Paint swipeDeleteRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private boolean swipeDeleteArmed;
-            private boolean swipeDeleteReady;
-            private float lastDeleteHapticDistance;
-            private long lastDeleteHapticTime;
-            private Drawable swipeDeleteDrawable;
-            private ValueAnimator swipeDeleteReturnAnimator;
 
             private FloatValueHolder slidingDrawableVisibilityProgress = new FloatValueHolder(0);
             private SpringAnimation slidingDrawableVisibilitySpring = new SpringAnimation(slidingDrawableVisibilityProgress)
@@ -4738,20 +4688,6 @@ public class ChatActivity extends BaseFragment implements
                             .setStiffness(200f)
                             .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
                     .addUpdateListener((animation, value, velocity) -> invalidate());
-            private FloatValueHolder swipeDeleteRingProgress = new FloatValueHolder(0);
-            private SpringAnimation swipeDeleteRingSpring = new SpringAnimation(swipeDeleteRingProgress)
-                    .setMinValue(0f)
-                    .setMaxValue(springMultiplier)
-                    .setSpring(new SpringForce(0)
-                            .setStiffness(200f)
-                            .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
-                    .addUpdateListener((animation, value, velocity) -> invalidate());
-            private FloatValueHolder swipeDeleteIconBounce = new FloatValueHolder(0);
-            private SpringAnimation swipeDeleteIconBounceSpring = new SpringAnimation(swipeDeleteIconBounce)
-                    .setSpring(new SpringForce(0)
-                            .setStiffness(400f)
-                            .setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY))
-                    .addUpdateListener((animation, value, velocity) -> invalidate());
             private boolean slidingBeyondMax;
             private Path path = new Path();
 
@@ -4767,9 +4703,7 @@ public class ChatActivity extends BaseFragment implements
                 outlineActionBackgroundDarkenPaint.setStyle(Paint.Style.STROKE);
                 outlineActionBackgroundDarkenPaint.setStrokeCap(Paint.Cap.ROUND);
                 outlineActionBackgroundDarkenPaint.setStrokeWidth(AndroidUtilities.dp(2));
-                swipeDeleteRingPaint.setStyle(Paint.Style.STROKE);
-                swipeDeleteRingPaint.setStrokeCap(Paint.Cap.ROUND);
-                swipeDeleteRingPaint.setStrokeWidth(AndroidUtilities.dpf2(1));
+                swipeDeleteController.attachView(this, springMultiplier);
             }
 
             @Override
@@ -5059,36 +4993,11 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 int alpha = (int) (iconProgress * 0xFF);
-                if (swipeDeleteReady) {
-                    float radius = AndroidUtilities.dp(16) * scale;
-                    AndroidUtilities.rectTmp.set(x - radius, y - radius, x + radius, y + radius);
-                    swipeDeleteRingPaint.setColor(Color.GRAY);
-                    swipeDeleteRingPaint.setAlpha(alpha);
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, radius, radius, swipeDeleteRingPaint);
-                    float ringProgress = swipeDeleteRingProgress.getValue() / springMultiplier;
-                    if (ringProgress > 0f && ringProgress < 1f) {
-                        float outerRadius = radius * (1f + ringProgress);
-                        AndroidUtilities.rectTmp.set(x - outerRadius, y - outerRadius, x + outerRadius, y + outerRadius);
-                        swipeDeleteRingPaint.setStrokeWidth(AndroidUtilities.dpf2(1) * (1f - ringProgress));
-                        swipeDeleteRingPaint.setAlpha((int) (alpha * (1f - ringProgress)));
-                        canvas.drawRoundRect(AndroidUtilities.rectTmp, outerRadius, outerRadius, swipeDeleteRingPaint);
-                        swipeDeleteRingPaint.setStrokeWidth(AndroidUtilities.dpf2(1));
-                    }
-                }
-                Drawable replyIconDrawable;
-                if (swipeDeleteArmed) {
-                    if (swipeDeleteDrawable == null) {
-                        swipeDeleteDrawable = getContext().getDrawable(R.drawable.msg_delete).mutate();
-                    }
-                    replyIconDrawable = swipeDeleteDrawable;
-                    float deleteProgress = Math.max(0f, Math.min(1f,
-                            (-translationX - AndroidUtilities.dp(115)) / AndroidUtilities.dp(60)));
-                    scale *= 1f + swipeDeleteIconBounce.getValue();
-                    int deleteColor = ColorUtils.blendARGB(Color.GRAY, getThemedColor(Theme.key_text_RedRegular), deleteProgress);
-                    replyIconDrawable.setColorFilter(new PorterDuffColorFilter(deleteColor, PorterDuff.Mode.SRC_IN));
-                } else {
-                    replyIconDrawable = getThemedDrawable(Theme.key_drawable_replyIcon);
-                }
+                Drawable replyIconDrawable = swipeDeleteController.drawOverlayAndResolveIcon(
+                        canvas, x, y, scale, alpha, translationX, getContext(),
+                        getThemedColor(Theme.key_text_RedRegular),
+                        getThemedDrawable(Theme.key_drawable_replyIcon));
+                scale = swipeDeleteController.adjustIconScale(scale);
                 replyIconDrawable.setAlpha(alpha);
                 replyIconDrawable.setBounds((int) (x - replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y - replyIconDrawable.getIntrinsicHeight() / 2 * scale), (int) (x + replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y + replyIconDrawable.getIntrinsicHeight() / 2 * scale));
                 replyIconDrawable.draw(canvas);
@@ -5168,7 +5077,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private void processTouchEvent(MotionEvent e) {
-                if (swipeDeleteReturnAnimator != null) return;
+                if (swipeDeleteController.isReturnAnimating()) return;
                 if (e != null) {
                     wasManualScroll = true;
                 }
@@ -5206,7 +5115,7 @@ public class ChatActivity extends BaseFragment implements
                 } else if (slidingView != null && e != null && e.getAction() == MotionEvent.ACTION_MOVE && e.getPointerId(0) == startedTrackingPointerId) {
                     int rawDx = Math.min(0, (int) (e.getX() - startedTrackingX));
                     boolean canDeleteForAll = slidingView instanceof ChatMessageCell && getSwipeDeleteMessages(getSlidingMessageObject()) != null;
-                    int dx = Math.max(AndroidUtilities.dp(canDeleteForAll ? -180 : -80), rawDx);
+                    int dx = Math.max(AndroidUtilities.dp(canDeleteForAll ? -SwipeDeleteController.MAX_SWIPE_DP : -80), rawDx);
                     int dy = Math.abs((int) e.getY() - startedTrackingY);
                     if (getScrollState() == SCROLL_STATE_IDLE && maybeStartTrackingSlidingView && !startedTrackingSlidingView && dx <= -AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
                         MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
@@ -5231,57 +5140,7 @@ public class ChatActivity extends BaseFragment implements
                         } else {
                             wasTrackingVibrate = false;
                         }
-                        boolean deleteArmed = canDeleteForAll && dx <= -AndroidUtilities.dp(115);
-                        if (deleteArmed != swipeDeleteArmed) {
-                            swipeDeleteArmed = deleteArmed;
-                            lastDeleteHapticDistance = AndroidUtilities.dp(115);
-                            lastDeleteHapticTime = 0;
-                            if (deleteArmed) {
-                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                            }
-                        }
-                        boolean deleteReady = deleteArmed && dx <= -AndroidUtilities.dp(175);
-                        if (deleteReady && !swipeDeleteReady) {
-                            swipeDeleteRingSpring.cancel();
-                            swipeDeleteRingProgress.setValue(0f);
-                            swipeDeleteRingSpring.getSpring().setFinalPosition(springMultiplier);
-                            swipeDeleteRingSpring.start();
-                            swipeDeleteIconBounceSpring.cancel();
-                            swipeDeleteIconBounce.setValue(0f);
-                            swipeDeleteIconBounceSpring.setStartVelocity(3.5f);
-                            swipeDeleteIconBounceSpring.start();
-                            try {
-                                Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
-                                if (vibrator != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    vibrator.vibrate(VibrationEffect.createOneShot(25, 255));
-                                } else {
-                                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                                }
-                            } catch (Exception ignore) {}
-                        } else if (!deleteReady && swipeDeleteReady) {
-                            swipeDeleteRingSpring.cancel();
-                            swipeDeleteRingProgress.setValue(0f);
-                            swipeDeleteIconBounceSpring.cancel();
-                            swipeDeleteIconBounce.setValue(0f);
-                        }
-                        swipeDeleteReady = deleteReady;
-                        if (swipeDeleteArmed && !swipeDeleteReady) {
-                            float distance = -dx;
-                            long now = SystemClock.uptimeMillis();
-                            if (distance - lastDeleteHapticDistance >= AndroidUtilities.dp(8) && now - lastDeleteHapticTime >= 55) {
-                                float progress = Math.min(1f, (distance - AndroidUtilities.dp(115)) / AndroidUtilities.dp(60));
-                                try {
-                                    Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
-                                    if (vibrator != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()) {
-                                        vibrator.vibrate(VibrationEffect.createOneShot(14, (int) (60 + 180 * progress)));
-                                    } else {
-                                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                                    }
-                                } catch (Exception ignore) {}
-                                lastDeleteHapticDistance = distance;
-                                lastDeleteHapticTime = now;
-                            }
-                        }
+                      swipeDeleteController.updateSwipeProgress(dx, canDeleteForAll, this);
                         slidingViewSetOffset(dx);
                         MessageObject messageObject = getSlidingMessageObject();
                         if (messageObject != null && (messageObject.isRoundVideo() || messageObject.isVideo())) {
@@ -5293,9 +5152,10 @@ public class ChatActivity extends BaseFragment implements
                         invalidate();
                     }
                 } else if (slidingView != null && (e == null || e.getPointerId(0) == startedTrackingPointerId && (e.getAction() == MotionEvent.ACTION_CANCEL || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_POINTER_UP))) {
-                    ArrayList<MessageObject> messagesToDelete = e != null && e.getAction() != MotionEvent.ACTION_CANCEL && swipeDeleteReady && getSlidingNonAnimationTranslationX(false) <= -AndroidUtilities.dp(175)
-                            ? getSwipeDeleteMessages(getSlidingMessageObject()) : null;
-                    if (!swipeDeleteArmed && messagesToDelete == null && e != null && e.getAction() != MotionEvent.ACTION_CANCEL && Math.abs(getSlidingNonAnimationTranslationX(false)) >= AndroidUtilities.dp(50)) {
+                  ArrayList<MessageObject> messagesToDelete = e != null && e.getAction() != MotionEvent.ACTION_CANCEL
+                          && swipeDeleteController.shouldTriggerDelete(getSlidingNonAnimationTranslationX(false))
+                          ? getSwipeDeleteMessages(getSlidingMessageObject()) : null;
+                  if (!swipeDeleteController.isArmed() && messagesToDelete == null && e != null && e.getAction() != MotionEvent.ACTION_CANCEL && Math.abs(getSlidingNonAnimationTranslationX(false)) >= AndroidUtilities.dp(50)) {
                         MessageObject message = getSlidingMessageObject();
                         final boolean allowReplyOnOpenTopic = canSendMessageToTopic(message);
                         if (
@@ -5331,18 +5191,14 @@ public class ChatActivity extends BaseFragment implements
                     endTrackingX = messagesToDelete == null ? slidingViewGetOffsetX() : 0;
                     if (endTrackingX == 0 && messagesToDelete == null) {
                         slidingView = null;
-                        swipeDeleteArmed = false;
+                        swipeDeleteController.clearArmed();
                     }
                     lastTrackingAnimationTime = System.currentTimeMillis();
                     trackAnimationProgress = 0.0f;
                     invalidate();
                     maybeStartTrackingSlidingView = false;
                     startedTrackingSlidingView = false;
-                    swipeDeleteReady = false;
-                    swipeDeleteRingSpring.cancel();
-                    swipeDeleteRingProgress.setValue(0f);
-                    swipeDeleteIconBounceSpring.cancel();
-                    swipeDeleteIconBounce.setValue(0f);
+                  swipeDeleteController.resetSpringsOnRelease();
                     wasTrackingVibrate = false;
                     chatLayoutManager.setCanScrollVertically(true);
                     if (messagesToDelete != null) {
@@ -5352,51 +5208,42 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            private void animateSwipeDeleteReturn(ArrayList<MessageObject> messagesToDelete) {
-                final View swipedView = slidingView;
-                final MessageObject swipedMessage = getSlidingMessageObject();
-                ValueAnimator animator = ValueAnimator.ofFloat(slidingViewGetOffsetX(), 0f);
-                swipeDeleteReturnAnimator = animator;
-                animator.setDuration(320);
-                animator.setInterpolator(new OvershootInterpolator(1.1f));
-                animator.addUpdateListener(animation -> {
-                    if (slidingView != swipedView || getSlidingMessageObject() != swipedMessage) {
-                        animator.cancel();
-                        return;
-                    }
-                    float offset = (float) animation.getAnimatedValue();
-                    slidingViewSetOffset(offset);
-                    if (swipedView instanceof ChatMessageCell) {
-                        setGroupTranslationX((ChatMessageCell) swipedView, offset);
-                    }
-                    if (swipedMessage != null && (swipedMessage.isRoundVideo() || swipedMessage.isVideo())) {
-                        updateTextureViewPosition(false, false);
-                    }
-                    invalidate();
-                });
-                animator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (swipeDeleteReturnAnimator != animator) {
-                            return;
-                        }
-                        swipeDeleteReturnAnimator = null;
-                        if (slidingView == swipedView) {
-                            if (getSlidingMessageObject() == swipedMessage) {
-                                if (swipedView instanceof ChatMessageCell) {
-                                    setGroupTranslationX((ChatMessageCell) swipedView, 0);
-                                }
-                                slidingViewSetOffset(0);
-                            }
-                            slidingView = null;
-                        }
-                        swipeDeleteArmed = false;
-                        invalidate();
-                        finishSwipeDeleteVisual();
-                    }
-                });
-                animator.start();
-            }
+          private void animateSwipeDeleteReturn(ArrayList<MessageObject> messagesToDelete) {
+              final View swipedView = slidingView;
+              final MessageObject swipedMessage = getSlidingMessageObject();
+              swipeDeleteController.animateReturn(slidingViewGetOffsetX(), new SwipeDeleteController.ReturnListener() {
+                  @Override
+                  public void onUpdate(float offset, ValueAnimator animator) {
+                      if (slidingView != swipedView || getSlidingMessageObject() != swipedMessage) {
+                          animator.cancel();
+                          return;
+                      }
+                      slidingViewSetOffset(offset);
+                      if (swipedView instanceof ChatMessageCell) {
+                          setGroupTranslationX((ChatMessageCell) swipedView, offset);
+                      }
+                      if (swipedMessage != null && (swipedMessage.isRoundVideo() || swipedMessage.isVideo())) {
+                          updateTextureViewPosition(false, false);
+                      }
+                      invalidate();
+                  }
+
+                  @Override
+                  public void onFinish() {
+                      if (slidingView == swipedView) {
+                          if (getSlidingMessageObject() == swipedMessage) {
+                              if (swipedView instanceof ChatMessageCell) {
+                                  setGroupTranslationX((ChatMessageCell) swipedView, 0);
+                              }
+                              slidingViewSetOffset(0);
+                          }
+                          slidingView = null;
+                      }
+                      invalidate();
+                      finishSwipeDeleteVisual();
+                  }
+              });
+          }
 
             @Override
             public boolean onTouchEvent(MotionEvent e) {
@@ -5540,8 +5387,7 @@ public class ChatActivity extends BaseFragment implements
                         if (trackAnimationProgress == 1f || trackAnimationProgress == 0f) {
                             slidingViewSetOffset(0);
                             slidingView = null;
-                            swipeDeleteArmed = false;
-                        }
+                            swipeDeleteController.clearArmed();                        }
                         invalidate();
                     }
                     drawReplyButton(c);
@@ -14866,20 +14712,8 @@ public class ChatActivity extends BaseFragment implements
         if (uris == null || uris.isEmpty() || !checkSlowModeAlert()) {
             return;
         }
-        ArrayList<SendMessagesHelper.SendingMediaInfo> media = new ArrayList<>(uris.size());
-        for (Uri uri : uris) {
-            SendMessagesHelper.SendingMediaInfo info = new SendMessagesHelper.SendingMediaInfo();
-            info.uri = uri;
-            String mimeType = null;
-            try {
-                mimeType = getParentActivity().getContentResolver().getType(uri);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            info.isVideo = mimeType != null && mimeType.startsWith("video/");
-            info.highQuality = SharedConfig.photoHighQualityDefault;
-            media.add(info);
-        }
+      ArrayList<SendMessagesHelper.SendingMediaInfo> media = ExternalMediaSender.buildSendingMediaList(getParentActivity(), uris, true);
+
         if (!openPhotosEditor(media, chatActivityEnterView != null ? chatActivityEnterView.getFieldText() : null)) {
             sendExternalMediaNow(uris, true, 0, 0);
         }
@@ -14887,19 +14721,8 @@ public class ChatActivity extends BaseFragment implements
 
     private void sendExternalMediaNow(ArrayList<Uri> uris, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
         fillEditingMediaWithFieldText();
-        ArrayList<SendMessagesHelper.SendingMediaInfo> media = new ArrayList<>(uris.size());
-        for (Uri uri : uris) {
-            SendMessagesHelper.SendingMediaInfo info = new SendMessagesHelper.SendingMediaInfo();
-            info.uri = uri;
-            String mimeType = null;
-            try {
-                mimeType = getParentActivity().getContentResolver().getType(uri);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            info.isVideo = mimeType != null && mimeType.startsWith("video/");
-            media.add(info);
-        }
+      ArrayList<SendMessagesHelper.SendingMediaInfo> media = ExternalMediaSender.buildSendingMediaList(getParentActivity(), uris, false);
+
         SendMessagesHelper.prepareSendingMedia(getAccountInstance(), media, dialog_id, replyingMessageObject, getThreadMessage(), null, replyingQuote, false, media.size() > 1, editingMessageObject, notify, scheduleDate, scheduleRepeatPeriod, chatMode, false, null, getMessageChatSendParams(), 0, false, 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
         afterMessageSend();
         if (scheduleDate != 0) {
@@ -21476,18 +21299,7 @@ public class ChatActivity extends BaseFragment implements
                     ((ChatAttachAlertRichLayout) chatAttachAlert.getCurrentAttachLayout()).onExternalMediaPicked(data);
                     return;
                 }
-                ArrayList<Uri> selectedUris = new ArrayList<>();
-                if (data.getClipData() != null) {
-                    ClipData clipData = data.getClipData();
-                    for (int i = 0; i < clipData.getItemCount(); i++) {
-                        Uri selectedUri = clipData.getItemAt(i).getUri();
-                        if (selectedUri != null && !selectedUris.contains(selectedUri)) {
-                            selectedUris.add(selectedUri);
-                        }
-                    }
-                } else if (data.getData() != null) {
-                    selectedUris.add(data.getData());
-                }
+                ArrayList<Uri> selectedUris = ExternalMediaSender.extractSelectedUris(data);
                 if (!selectedUris.isEmpty()) {
                     didSelectExternalMedia(selectedUris);
                     if (chatAttachAlert != null) {
@@ -23444,10 +23256,7 @@ public class ChatActivity extends BaseFragment implements
             ArrayList<Integer> sentMessages = null;
             if (args.length > 6) sentMessages = (ArrayList<Integer>) args[6];
             boolean locallyDeleted = args.length > 7 && Boolean.TRUE.equals(args[7]);
-            if (pendingSwipeDeleteIds != null && !markAsDeletedMessages.isEmpty() && pendingSwipeDeleteIds.containsAll(markAsDeletedMessages)) {
-                if (locallyDeleted && pendingSwipeDeleteNotification == null) {
-                    pendingSwipeDeleteNotification = args.clone();
-                }
+            if (swipeDeleteController.interceptDeletedNotification(markAsDeletedMessages, locallyDeleted, args)) {
                 return;
             }
             boolean movedToScheduled = args.length > 4 && (boolean) args[4] || sentMessages != null && !sentMessages.isEmpty();
@@ -30920,44 +30729,17 @@ public class ChatActivity extends BaseFragment implements
      * showAudioCallAsIcon was computed.
      */
     private void updateCallSearchSwap(boolean applyViews) {
-        final boolean wasSwapped = searchIconInsteadOfCall;
-        searchIconInsteadOfCall = showAudioCallAsIcon && searchIconItem != null && currentUser != null && !currentUser.self;
-        if (searchIconInsteadOfCall) {
-            showAudioCallAsIcon = false;
-        }
-        if (!applyViews || wasSwapped == searchIconInsteadOfCall && !searchIconInsteadOfCall) {
-            if (audioCallIconItem != null && searchIconInsteadOfCall) {
-                audioCallIconItem.setVisibility(View.GONE);
-            }
-            return;
-        }
-        showSearchAsIcon = searchIconInsteadOfCall;
-        if (audioCallIconItem != null && searchIconInsteadOfCall) {
-            audioCallIconItem.setVisibility(View.GONE);
-        }
-        final boolean searchOpened = actionBar != null && actionBar.isSearchFieldVisible();
-        if (searchIconItem != null) {
-            searchIconItem.setVisibility(showSearchAsIcon && !searchOpened && !inPreviewMode ? View.VISIBLE : View.GONE);
-        }
-        if (headerItem != null) {
-            if (showSearchAsIcon) {
-                headerItem.hideSubItem(search);
-            } else {
-                headerItem.showSubItem(search);
-            }
-            TLRPC.UserFull userInfo = getCurrentUserInfo();
-            if (searchIconInsteadOfCall && userInfo != null && userInfo.phone_calls_available) {
-                headerItem.showSubItem(call, true);
-            }
-        }
-        if (avatarContainer != null && avatarContainer.getLayoutParams() != null && !inPreviewMode) {
-            ((ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams()).rightMargin = AndroidUtilities.dp(searchIconInsteadOfCall ? 92 : 52);
-            avatarContainer.requestLayout();
-        }
+        ChatHeaderSwapHelper.SwapResult result = ChatHeaderSwapHelper.updateCallSearchSwap(
+                applyViews, searchIconInsteadOfCall, showAudioCallAsIcon, showSearchAsIcon,
+                inPreviewMode, currentUser, getCurrentUserInfo(), actionBar,
+                audioCallIconItem, searchIconItem, headerItem, avatarContainer, search, call);
+        searchIconInsteadOfCall = result.searchIconInsteadOfCall;
+        showAudioCallAsIcon = result.showAudioCallAsIcon;
+        showSearchAsIcon = result.showSearchAsIcon;
     }
 
-    @Override
-    public void setInPreviewMode(boolean value) {
+        @Override
+        public void setInPreviewMode(boolean value) {
         super.setInPreviewMode(value);
         if (currentUser != null && audioCallIconItem != null) {
             TLRPC.UserFull userFull = getMessagesController().getUserFull(currentUser.id);
@@ -34675,123 +34457,16 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void showMessageHistoryDialog(ArrayList<TLRPC.Message> rawVersions, long archiveDialogId) {
-        // Storage returns newest first; also drop rows that differ only in non-text data (views, reactions...).
-        ArrayList<TLRPC.Message> versions = new ArrayList<>();
-        for (int i = rawVersions.size() - 1; i >= 0; i--) {
-            TLRPC.Message version = rawVersions.get(i);
-            if (!versions.isEmpty()) {
-                TLRPC.Message prev = versions.get(versions.size() - 1);
-                boolean sameText = TextUtils.equals(prev.message == null ? "" : prev.message, version.message == null ? "" : version.message);
-                boolean sameMedia = (prev.media == null) == (version.media == null)
-                        && (prev.media == null || prev.media.getClass() == version.media.getClass());
-                if (sameText && sameMedia && prev.edit_date == version.edit_date) {
-                    versions.set(versions.size() - 1, version);
-                    continue;
+        MessageHistoryDialog.show(this, rawVersions, chatActivityEnterView, themeDelegate, (version, dialog) -> {
+            MessageObject archivedMessage = new MessageObject(currentAccount, version, false, false);
+            PhotoViewer.getInstance().setParentActivity(ChatActivity.this, themeDelegate);
+            if (PhotoViewer.getInstance().openPhoto(archivedMessage, archiveDialogId, 0, 0, photoViewerProvider, false)) {
+                PhotoViewer.getInstance().setParentChatActivity(ChatActivity.this);
+                if (dialog != null) {
+                    dialog.dismiss();
                 }
             }
-            versions.add(version);
-        }
-
-        Context context = getParentActivity();
-        AlertDialog[] dialogRef = new AlertDialog[1];
-        int addedColor = getThemedColor(Theme.key_color_green);
-        int removedColor = getThemedColor(Theme.key_text_RedRegular);
-        int grayColor = getThemedColor(Theme.key_dialogTextGray3);
-        int textColor = getThemedColor(Theme.key_dialogTextBlack);
-        int linkColor = getThemedColor(Theme.key_dialogTextBlue);
-
-        LinearLayout list = new LinearLayout(context);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(24), dp(4), dp(24), dp(8));
-
-        for (int i = 0; i < versions.size(); i++) {
-            TLRPC.Message version = versions.get(i);
-            if (i > 0) {
-                View divider = new View(context);
-                divider.setBackgroundColor(Theme.multAlpha(grayColor, 0.25f));
-                list.addView(divider, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1, 0, 10, 0, 10));
-            }
-
-            StringBuilder header = new StringBuilder();
-            header.append(i == 0 ? getString(R.string.MessageArchiveOriginal) : LocaleController.formatString(R.string.MessageArchiveVersion, i + 1));
-            header.append(" · ").append(LocaleController.formatDateTime(version.edit_date != 0 ? version.edit_date : version.date, false));
-            if (version.localArchiveDeleted && i == versions.size() - 1) {
-                header.append(" · ").append(getString(R.string.MessageArchiveDeleted));
-            }
-            TextView headerView = new TextView(context);
-            headerView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            headerView.setTypeface(AndroidUtilities.bold());
-            headerView.setTextColor(grayColor);
-            headerView.setText(header);
-            list.addView(headerView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
-
-            TextView bodyView = new TextView(context);
-            bodyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            bodyView.setTextColor(textColor);
-            bodyView.setLineSpacing(dp(2), 1f);
-            bodyView.setTextIsSelectable(true);
-            CharSequence body;
-            String text = version.message == null ? "" : version.message;
-            if (i == 0) {
-                body = TextUtils.isEmpty(text) ? "—" : text;
-            } else {
-                String prevText = versions.get(i - 1).message;
-                if (TextUtils.equals(prevText == null ? "" : prevText, text)) {
-                    body = TextUtils.isEmpty(text) ? "—" : text;
-                } else {
-                    body = MessageHistoryDiff.build(prevText, text, addedColor, removedColor);
-                }
-            }
-            body = Emoji.replaceEmoji(body, bodyView.getPaint().getFontMetricsInt(), false);
-            bodyView.setText(body);
-            list.addView(bodyView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-            if (version.media instanceof TLRPC.TL_messageMediaPhoto || version.media instanceof TLRPC.TL_messageMediaDocument) {
-                TextView mediaView = new TextView(context);
-                mediaView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                mediaView.setTypeface(AndroidUtilities.bold());
-                mediaView.setTextColor(linkColor);
-                mediaView.setText(getString(R.string.MessageArchiveOpenMedia));
-                mediaView.setPadding(0, dp(6), 0, dp(2));
-                mediaView.setOnClickListener(v -> {
-                    MessageObject archivedMessage = new MessageObject(currentAccount, version, false, false);
-                    PhotoViewer.getInstance().setParentActivity(ChatActivity.this, themeDelegate);
-                    if (PhotoViewer.getInstance().openPhoto(archivedMessage, archiveDialogId, 0, 0, photoViewerProvider, false)) {
-                        PhotoViewer.getInstance().setParentChatActivity(ChatActivity.this);
-                        if (dialogRef[0] != null) {
-                            dialogRef[0].dismiss();
-                        }
-                    }
-                });
-                list.addView(mediaView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-            }
-        }
-
-        // The dialog is vertically centered, so to keep its bottom (OK button) above the chat input
-        // field the whole dialog must leave room for the input field (plus a gap) at both edges.
-        int inputHeight = chatActivityEnterView != null && chatActivityEnterView.getVisibility() == View.VISIBLE
-                ? chatActivityEnterView.getMeasuredHeight() : 0;
-        int bottomReserve = Math.max(inputHeight, dp(56)) + AndroidUtilities.navigationBarHeight + dp(16);
-        int dialogChrome = dp(140); // title + buttons + paddings
-        android.widget.ScrollView scrollView = new android.widget.ScrollView(context) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                int maxHeight = Math.max(dp(160), AndroidUtilities.displaySize.y - 2 * bottomReserve - dialogChrome);
-                int specSize = MeasureSpec.getSize(heightMeasureSpec);
-                if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || specSize > maxHeight) {
-                    heightMeasureSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
-                }
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            }
-        };
-        scrollView.addView(list, new android.widget.ScrollView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        dialogRef[0] = new AlertDialog.Builder(context, themeDelegate)
-                .setTitle(getString(R.string.MessageArchiveHistory))
-                .setView(scrollView)
-                .setPositiveButton(getString(R.string.OK), null)
-                .create();
-        showDialog(dialogRef[0]);
+        });
     }
 
     private void processSelectedOption(int option) {
@@ -34807,12 +34482,8 @@ public class ChatActivity extends BaseFragment implements
                     if (getParentActivity() == null) {
                         return;
                     }
-                    if (versions.isEmpty()) {
-                        new AlertDialog.Builder(getParentActivity(), themeDelegate)
-                                .setTitle(getString(R.string.MessageArchiveHistory))
-                                .setMessage(getString(R.string.MessageArchiveEmpty))
-                                .setPositiveButton(getString(R.string.OK), null)
-                                .show();
+                     if (versions.isEmpty()) {
+                        MessageHistoryDialog.showEmpty(getParentActivity(), themeDelegate);
                         return;
                     }
                     showMessageHistoryDialog(versions, archiveDialogId);
@@ -34881,47 +34552,13 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_COPY: {
-                if (selectedObject != null && (selectedObject.isPhoto() || (selectedObject.messageOwner != null && selectedObject.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto))) {
-                    String path = selectedObject.messageOwner != null ? selectedObject.messageOwner.attachPath : null;
-                    if (path != null && path.length() > 0) {
-                        File temp = new File(path);
-                        if (!temp.exists()) {
-                            path = null;
-                        }
+                if (ExternalMediaSender.copyPhotoToClipboard(getParentActivity(), selectedObject, getFileLoader())) {
+                    createUndoView();
+                    if (undoView != null) {
+                        undoView.showWithAction(0, UndoView.ACTION_MESSAGE_COPIED, null);
                     }
-                    if (path == null || path.length() == 0) {
-                        if (selectedObject.messageOwner != null) {
-                            path = getFileLoader().getPathToMessage(selectedObject.messageOwner).toString();
-                        }
-                    }
-                    File f = path != null ? new File(path) : null;
-                    if (f != null && f.exists()) {
-                        Uri uri;
-                        if (Build.VERSION.SDK_INT >= 24) {
-                            try {
-                                uri = FileProvider.getUriForFile(getParentActivity() != null ? getParentActivity() : ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", f);
-                            } catch (Exception ignore) {
-                                uri = Uri.fromFile(f);
-                            }
-                        } else {
-                            uri = Uri.fromFile(f);
-                        }
-                        String mimeType = selectedObject.getMimeType();
-                        if (mimeType == null) {
-                            mimeType = "image/jpeg";
-                        }
-                        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
-                        android.content.ClipData clip = new android.content.ClipData(new android.content.ClipDescription("photo", new String[]{mimeType, "image/*"}), new android.content.ClipData.Item(uri));
-                        clipboard.setPrimaryClip(clip);
-
-                        createUndoView();
-                        if (undoView != null) {
-                            undoView.showWithAction(0, UndoView.ACTION_MESSAGE_COPIED, null);
-                        }
-                        break;
-                    }
+                    break;
                 }
-
                 final TL_iv.RichMessage copyRichMessage = selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
                 if (selectedObject.isDice()) {
                     AndroidUtilities.addToClipboard(selectedObject.getDiceEmoji());
@@ -47040,18 +46677,11 @@ public class ChatActivity extends BaseFragment implements
         final int type = getMessageType(message);
         final boolean isEphemeral = message.isEphemeral();
         final boolean isEphemeralFromBot = isEphemeral && !message.isOut();
-        boolean hasMessageHistory = message.messageOwner.localArchiveDeleted
-                || (message.messageOwner.flags & TLRPC.MESSAGE_FLAG_EDITED) != 0
-                || message.messageOwner.edit_date != 0;
-        if (chatMode == MODE_DEFAULT && message.getId() > 0 && !isEphemeral && hasMessageHistory) {
-            items.add(getString(R.string.MessageArchiveHistory));
-            options.add(OPTION_MESSAGE_HISTORY);
-            icons.add(R.drawable.msg_edit);
-        }
-
-
-
-
+        if (MessageHistoryDialog.hasMessageHistory(chatMode, MODE_DEFAULT, message, isEphemeral)) {
+         items.add(getString(R.string.MessageArchiveHistory));
+         options.add(OPTION_MESSAGE_HISTORY);
+         icons.add(R.drawable.msg_edit);
+     }
 
         boolean allowChatActions = true;
         boolean allowPin;
@@ -47234,19 +46864,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
             if (message.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat) && (threadMessageObjects == null || !threadMessageObjects.contains(message)) && !(message != null && message.messageOwner != null && message.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate)) {
-                if (selectedObject != null && (selectedObject.isPhoto() || (selectedObject.messageOwner != null && selectedObject.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto))) {
-                    int copyIdx = options.indexOf(OPTION_COPY);
-                    if (copyIdx >= 0) {
-                        items.remove(copyIdx);
-                        options.remove(copyIdx);
-                        icons.remove(copyIdx);
-                    }
-                    if ((!noforwardsOrPaidMedia || isEphemeral) && !selectedObject.sponsoredCanReport) {
-                        items.add(LocaleController.getString(R.string.Copy));
-                        options.add(OPTION_COPY);
-                        icons.add(R.drawable.msg_copy);
-                    }
-                }
+                ExternalMediaSender.addCopyPhotoMenuOption(selectedObject, noforwardsOrPaidMedia, isEphemeral, items, options, icons, OPTION_COPY);
                 items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
@@ -47593,19 +47211,7 @@ public class ChatActivity extends BaseFragment implements
                         icons.add(R.drawable.msg_report);
                     }
                 }
-                if (selectedObject != null && (selectedObject.isPhoto() || (selectedObject.messageOwner != null && selectedObject.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto))) {
-                    int copyIdx = options.indexOf(OPTION_COPY);
-                    if (copyIdx >= 0) {
-                        items.remove(copyIdx);
-                        options.remove(copyIdx);
-                        icons.remove(copyIdx);
-                    }
-                    if ((!noforwardsOrPaidMedia || isEphemeral) && !selectedObject.sponsoredCanReport) {
-                        items.add(LocaleController.getString(R.string.Copy));
-                        options.add(OPTION_COPY);
-                        icons.add(R.drawable.msg_copy);
-                    }
-                }
+                ExternalMediaSender.addCopyPhotoMenuOption(selectedObject, noforwardsOrPaidMedia, isEphemeral, items, options, icons, OPTION_COPY);
                 if (message.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat) && (threadMessageObjects == null || !threadMessageObjects.contains(message))) {
                     items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
                     options.add(OPTION_DELETE);
@@ -47697,19 +47303,7 @@ public class ChatActivity extends BaseFragment implements
                         icons.add(R.drawable.msg_callback);
                     }
                 }
-                if (selectedObject != null && (selectedObject.isPhoto() || (selectedObject.messageOwner != null && selectedObject.messageOwner.media instanceof TLRPC.TL_messageMediaPhoto))) {
-                    int copyIdx = options.indexOf(OPTION_COPY);
-                    if (copyIdx >= 0) {
-                        items.remove(copyIdx);
-                        options.remove(copyIdx);
-                        icons.remove(copyIdx);
-                    }
-                    if ((!noforwardsOrPaidMedia || isEphemeral) && !selectedObject.sponsoredCanReport) {
-                        items.add(LocaleController.getString(R.string.Copy));
-                        options.add(OPTION_COPY);
-                        icons.add(R.drawable.msg_copy);
-                    }
-                }
+                ExternalMediaSender.addCopyPhotoMenuOption(selectedObject, noforwardsOrPaidMedia, isEphemeral, items, options, icons, OPTION_COPY);
                 items.add(LocaleController.getString(chatMode == MODE_SAVED && threadMessageId != getUserConfig().getClientUserId() ? R.string.Remove : R.string.Delete));
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
