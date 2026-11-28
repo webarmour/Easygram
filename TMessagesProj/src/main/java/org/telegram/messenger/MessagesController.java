@@ -56,6 +56,8 @@ import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLiteException;
 import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.easygram.archive.MessageArchiveStorage;
+import org.telegram.easygram.chat.EasygramContentFilter;
+import org.telegram.easygram.core.EasygramLocalFeatures;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.messenger.support.LongSparseLongArray;

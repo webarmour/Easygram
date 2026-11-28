@@ -78,7 +78,7 @@ import org.telegram.messenger.ChannelBoostsController;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
-import org.telegram.messenger.EasygramLocalFeatures;
+import org.telegram.easygram.core.EasygramLocalFeatures;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.DownloadSpeedEstimator;
 import org.telegram.messenger.FileLoader;

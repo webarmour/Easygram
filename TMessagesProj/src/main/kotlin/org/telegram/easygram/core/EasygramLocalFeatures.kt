@@ -6,7 +6,9 @@
  * Copyright webarmour, 2026.
  */
 
-package org.telegram.messenger
+package org.telegram.easygram.core
+
+import org.telegram.messenger.UserConfig
 
 /**
  * Built-in client-side capabilities enabled by default across all build variants

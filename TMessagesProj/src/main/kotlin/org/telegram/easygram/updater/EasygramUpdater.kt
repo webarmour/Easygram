@@ -16,7 +16,7 @@ import android.text.TextUtils
 import android.util.Log
 import android.view.ViewGroup
 import org.json.JSONObject
-import org.telegram.messenger.EasygramBuild
+import org.telegram.easygram.core.EasygramBuild
 import org.telegram.ui.ActionBar.AlertDialog
 import java.lang.ref.WeakReference
 import java.util.concurrent.CancellationException

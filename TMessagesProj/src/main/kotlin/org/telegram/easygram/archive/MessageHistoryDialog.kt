@@ -28,7 +28,6 @@ import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
-import org.telegram.ui.Components.MessageHistoryDiff
 import kotlin.math.max
 
 /**

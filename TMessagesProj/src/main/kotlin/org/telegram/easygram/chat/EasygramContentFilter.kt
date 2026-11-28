@@ -6,7 +6,7 @@
  * Copyright webarmour, 2026.
  */
 
-package org.telegram.messenger
+package org.telegram.easygram.chat
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -15,6 +15,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.recyclerview.widget.RecyclerView
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.MessagesController
 import org.telegram.ui.Cells.ChatMessageCell
 import org.telegram.ui.Cells.ProfileSearchCell
 import org.telegram.ui.ChatActivity
@@ -27,90 +30,124 @@ object EasygramContentFilter {
     const val TTL_MS: Long = 24L * 60L * 60L * 1000L
 
     private const val PREFS_NAME = "easygram_content_state"
-    private const val CLOCK_TOLERANCE_MS = 60_000L
+    internal const val CLOCK_TOLERANCE_MS = 60_000L
 
-    private val lock = Any()
-    private var cache: HashMap<String, Long>? = null
+    internal interface KeyValueBackend {
+        fun loadAll(): Map<String, Any?>?
+        fun putLong(key: String, value: Long)
+        fun remove(key: String)
+        fun removeAll(keys: Collection<String>)
+    }
+
+    internal class FilterStateStore(
+        private val backend: KeyValueBackend,
+        private val ttlMs: Long = TTL_MS,
+        private val clockToleranceMs: Long = CLOCK_TOLERANCE_MS
+    ) {
+        private val lock = Any()
+        private var cache: HashMap<String, Long>? = null
+
+        private fun ensureCacheLocked(now: Long): HashMap<String, Long> {
+            cache?.let { return it }
+            val loaded = HashMap<String, Long>()
+            val all = backend.loadAll()
+            if (all != null) {
+                var expiredKeys: ArrayList<String>? = null
+                for ((key, value) in all) {
+                    val expiresAt = value as? Long ?: continue
+                    if (expiresAt > now) {
+                        loaded[key] = expiresAt
+                    } else {
+                        if (expiredKeys == null) {
+                            expiredKeys = ArrayList()
+                        }
+                        expiredKeys.add(key)
+                    }
+                }
+                if (expiredKeys != null) {
+                    backend.removeAll(expiredKeys)
+                }
+            }
+            cache = loaded
+            return loaded
+        }
+
+        fun isKeyActive(key: String, now: Long): Boolean {
+            synchronized(lock) {
+                val map = ensureCacheLocked(now)
+                val expiresAt = map[key] ?: return false
+                if (now >= expiresAt) {
+                    map.remove(key)
+                    backend.remove(key)
+                    return false
+                }
+                if (expiresAt - now > ttlMs + clockToleranceMs) {
+                    val clamped = now + ttlMs
+                    map[key] = clamped
+                    backend.putLong(key, clamped)
+                }
+                return true
+            }
+        }
+
+        fun markKey(key: String, now: Long) {
+            val expiresAt = now + ttlMs
+            synchronized(lock) {
+                val map = ensureCacheLocked(now)
+                map[key] = expiresAt
+                backend.putLong(key, expiresAt)
+            }
+        }
+    }
 
     private fun prefs(): SharedPreferences? {
         val context = ApplicationLoader.applicationContext ?: return null
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    private fun ensureCacheLocked(now: Long): HashMap<String, Long> {
-        cache?.let { return it }
-        val loaded = HashMap<String, Long>()
-        val preferences = prefs()
-        if (preferences != null) {
-            var editor: SharedPreferences.Editor? = null
-            for ((key, value) in preferences.all) {
-                val expiresAt = value as? Long ?: continue
-                if (expiresAt > now) {
-                    loaded[key] = expiresAt
-                } else {
-                    if (editor == null) {
-                        editor = preferences.edit()
-                    }
-                    editor.remove(key)
-                }
-            }
-            editor?.apply()
+    private val store = FilterStateStore(object : KeyValueBackend {
+        override fun loadAll(): Map<String, Any?>? = prefs()?.all
+
+        override fun putLong(key: String, value: Long) {
+            prefs()?.edit()?.putLong(key, value)?.apply()
         }
-        cache = loaded
-        return loaded
-    }
 
-    private fun dialogKey(account: Int, dialogId: Long): String = "d_${account}_${dialogId}"
-
-    private fun searchKey(account: Int): String = "s_${account}"
-
-    private fun isKeyActive(key: String): Boolean {
-        val now = System.currentTimeMillis()
-        synchronized(lock) {
-            val map = ensureCacheLocked(now)
-            val expiresAt = map[key] ?: return false
-            if (now >= expiresAt) {
-                map.remove(key)
-                prefs()?.edit()?.remove(key)?.apply()
-                return false
-            }
-            if (expiresAt - now > TTL_MS + CLOCK_TOLERANCE_MS) {
-                val clamped = now + TTL_MS
-                map[key] = clamped
-                prefs()?.edit()?.putLong(key, clamped)?.apply()
-            }
-            return true
+        override fun remove(key: String) {
+            prefs()?.edit()?.remove(key)?.apply()
         }
-    }
 
-    private fun markKey(key: String) {
-        val now = System.currentTimeMillis()
-        val expiresAt = now + TTL_MS
-        synchronized(lock) {
-            val map = ensureCacheLocked(now)
-            map[key] = expiresAt
-            prefs()?.edit()?.putLong(key, expiresAt)?.apply()
+        override fun removeAll(keys: Collection<String>) {
+            val preferences = prefs() ?: return
+            val editor = preferences.edit()
+            for (key in keys) {
+                editor.remove(key)
+            }
+            editor.apply()
         }
-    }
+    })
+
+    internal fun dialogKey(account: Int, dialogId: Long): String = "d_${account}_${dialogId}"
+
+    internal fun searchKey(account: Int): String = "s_${account}"
 
     @JvmStatic
     fun isDialogFiltered(account: Int, dialogId: Long): Boolean {
-        return isKeyActive(dialogKey(account, dialogId))
+        return store.isKeyActive(dialogKey(account, dialogId), System.currentTimeMillis())
     }
 
     @JvmStatic
     fun filterDialog(account: Int, dialogId: Long) {
-        markKey(dialogKey(account, dialogId))
+        store.markKey(dialogKey(account, dialogId), System.currentTimeMillis())
     }
 
     @JvmStatic
     fun isSearchFiltered(account: Int): Boolean {
-        return isKeyActive(searchKey(account))
+        return store.isKeyActive(searchKey(account), System.currentTimeMillis())
     }
 
     @JvmStatic
     fun filterSearch(account: Int) {
-        markKey(searchKey(account))
+        store.markKey(searchKey(account), System.currentTimeMillis())
     }
 
     @JvmStatic
