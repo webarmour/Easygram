@@ -33,6 +33,7 @@ import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLiteException;
 import org.telegram.SQLite.SQLitePreparedStatement;
+import org.telegram.easygram.archive.MessageArchiveStorage;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.messenger.utils.EphemeralMessagesHelper;
 import org.telegram.tgnet.NativeByteBuffer;
@@ -307,8 +308,9 @@ public class MessagesStorage extends BaseController {
                 }
             }
         }
-        File filesDir = getAccountDatabaseDirectory(currentAccount);
+        File filesDir = ApplicationLoader.getFilesDirFixed();
         if (currentAccount != 0) {
+            filesDir = new File(filesDir, "account" + currentAccount + "/");
             filesDir.mkdirs();
         }
         cacheFile = new File(filesDir, "cache4.db");
@@ -705,7 +707,7 @@ public class MessagesStorage extends BaseController {
         database.executeFast("CREATE INDEX IF NOT EXISTS uid_topic_id_messages_topics ON messages_topics(uid, topic_id);").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS uid_topic_id_date_mid_messages_topics ON messages_topics(uid, topic_id, date, mid);").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS uid_topic_id_mid_messages_topics ON messages_topics(uid, topic_id, mid);").stepThis().dispose();
-        createMessageArchive(database);
+        MessageArchiveStorage.createMessageArchive(database);
 
         database.executeFast("CREATE TABLE media_topics(mid INTEGER, uid INTEGER, topic_id INTEGER, date INTEGER, type INTEGER, data BLOB, PRIMARY KEY(mid, uid, topic_id, type))").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS uid_mid_type_date_idx_media_topics ON media_topics(uid, topic_id, mid, type, date);").stepThis().dispose();
@@ -784,159 +786,8 @@ public class MessagesStorage extends BaseController {
 
     }
 
-    static void createMessageArchive(SQLiteDatabase database) throws SQLiteException {
-        database.executeFast("CREATE TABLE IF NOT EXISTS message_archive(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, mid INTEGER NOT NULL, topic_id INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL, data BLOB NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)").stepThis().dispose();
-        database.executeFast("CREATE INDEX IF NOT EXISTS message_archive_uid_mid ON message_archive(uid, mid, id)").stepThis().dispose();
-        database.executeFast("CREATE INDEX IF NOT EXISTS message_archive_deleted_date ON message_archive(uid, deleted, date, mid)").stepThis().dispose();
-        database.executeFast("CREATE TABLE IF NOT EXISTS message_archive_media(uid INTEGER NOT NULL, mid INTEGER NOT NULL, original_path TEXT NOT NULL, archive_path TEXT NOT NULL, PRIMARY KEY(uid, mid, original_path))").stepThis().dispose();
-        database.executeFast("CREATE TRIGGER IF NOT EXISTS archive_message_insert AFTER INSERT ON messages_v2 WHEN NEW.mid > 0 AND NEW.uid != 0 AND NOT EXISTS (SELECT 1 FROM message_archive WHERE uid = NEW.uid AND mid = NEW.mid AND data = NEW.data) BEGIN INSERT INTO message_archive(uid, mid, topic_id, date, data) VALUES(NEW.uid, NEW.mid, COALESCE(NEW.thread_reply_id, 0), NEW.date, NEW.data); END").stepThis().dispose();
-        database.executeFast("CREATE TRIGGER IF NOT EXISTS archive_message_update AFTER UPDATE OF data ON messages_v2 WHEN NEW.mid > 0 AND NEW.uid != 0 AND NEW.data != OLD.data AND NOT EXISTS (SELECT 1 FROM message_archive WHERE uid = NEW.uid AND mid = NEW.mid AND data = NEW.data) BEGIN INSERT INTO message_archive(uid, mid, topic_id, date, data) VALUES(NEW.uid, NEW.mid, COALESCE(NEW.thread_reply_id, 0), NEW.date, NEW.data); END").stepThis().dispose();
-        database.executeFast("CREATE TRIGGER IF NOT EXISTS archive_topic_message_insert AFTER INSERT ON messages_topics WHEN NEW.mid > 0 AND NEW.uid != 0 BEGIN UPDATE message_archive SET topic_id = NEW.topic_id WHERE uid = NEW.uid AND mid = NEW.mid AND data = NEW.data; INSERT INTO message_archive(uid, mid, topic_id, date, data) SELECT NEW.uid, NEW.mid, NEW.topic_id, NEW.date, NEW.data WHERE NOT EXISTS (SELECT 1 FROM message_archive WHERE uid = NEW.uid AND mid = NEW.mid AND data = NEW.data); END").stepThis().dispose();
-        database.executeFast("CREATE TRIGGER IF NOT EXISTS archive_topic_message_update AFTER UPDATE OF data ON messages_topics WHEN NEW.mid > 0 AND NEW.uid != 0 AND NEW.data != OLD.data BEGIN UPDATE message_archive SET topic_id = NEW.topic_id WHERE uid = NEW.uid AND mid = NEW.mid AND data = NEW.data; INSERT INTO message_archive(uid, mid, topic_id, date, data) SELECT NEW.uid, NEW.mid, NEW.topic_id, NEW.date, NEW.data WHERE NOT EXISTS (SELECT 1 FROM message_archive WHERE uid = NEW.uid AND mid = NEW.mid AND data = NEW.data); END").stepThis().dispose();
-    }
-
     public void getMessageVersions(long dialogId, int messageId, Consumer<ArrayList<TLRPC.Message>> callback) {
-        storageQueue.postRunnable(() -> {
-            ArrayList<TLRPC.Message> versions = new ArrayList<>();
-            SQLiteCursor cursor = null;
-            try {
-                restoreArchivedMedia(dialogId, messageId);
-                cursor = database.queryFinalized(String.format(Locale.US,
-                        "SELECT data, deleted FROM message_archive WHERE uid = %d AND mid = %d ORDER BY id DESC LIMIT 50",
-                        dialogId, messageId));
-                while (cursor.next()) {
-                    NativeByteBuffer data = cursor.byteBufferValue(0);
-                    if (data != null) {
-                        TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                        if (message != null) {
-                            message.localArchiveDeleted = cursor.intValue(1) != 0;
-                            versions.add(message);
-                        }
-                        data.reuse();
-                    }
-                }
-            } catch (Exception e) {
-                checkSQLException(e);
-            } finally {
-                if (cursor != null) {
-                    cursor.dispose();
-                }
-            }
-            AndroidUtilities.runOnUIThread(() -> callback.accept(versions));
-        });
-    }
-
-    public void markLocallyDeletedMessages(long dialogId, ArrayList<Integer> messageIds) {
-        if (messageIds == null || messageIds.isEmpty()) {
-            return;
-        }
-        ArrayList<Integer> ids = new ArrayList<>(messageIds);
-        storageQueue.postRunnable(() -> {
-            try {
-                String mids = TextUtils.join(",", ids);
-                if (dialogId != 0) {
-                    database.executeFast(String.format(Locale.US,
-                            "UPDATE message_archive SET deleted = 2 WHERE uid = %d AND mid IN (%s)", dialogId, mids)).stepThis().dispose();
-                } else {
-                    database.executeFast(String.format(Locale.US,
-                            "UPDATE message_archive SET deleted = 2 WHERE mid IN (%s) AND uid IN (SELECT uid FROM messages_v2 WHERE mid IN (%s) AND is_channel = 0)", mids, mids)).stepThis().dispose();
-                }
-            } catch (Exception e) {
-                checkSQLException(e);
-            }
-        });
-    }
-
-    public void archiveDownloadedMedia(long dialogId, int messageId, File source) {
-        if (messageId <= 0 || dialogId == 0 || source == null || !source.isFile()) {
-            return;
-        }
-        storageQueue.postRunnable(() -> {
-            if (!source.isFile()) {
-                return;
-            }
-            File directory = new File(getArchiveMediaDirectory(currentAccount), dialogId + "_" + messageId);
-            if (!directory.exists() && !directory.mkdirs()) {
-                return;
-            }
-            File archived = new File(directory, source.getName());
-            SQLitePreparedStatement statement = null;
-            try {
-                if (!archived.isFile() || archived.length() != source.length()) {
-                    AndroidUtilities.copyFile(source, archived);
-                }
-                statement = database.executeFast("REPLACE INTO message_archive_media(uid, mid, original_path, archive_path) VALUES(?, ?, ?, ?)");
-                statement.bindLong(1, dialogId);
-                statement.bindInteger(2, messageId);
-                statement.bindString(3, source.getAbsolutePath());
-                statement.bindString(4, archived.getAbsolutePath());
-                statement.step();
-            } catch (Exception e) {
-                FileLog.e(e);
-            } finally {
-                if (statement != null) {
-                    statement.dispose();
-                }
-            }
-        });
-    }
-
-    private static File getAccountDatabaseDirectory(int account) {
-        File filesDir = ApplicationLoader.getFilesDirFixed();
-        return account == 0 ? filesDir : new File(filesDir, "account" + account);
-    }
-
-    private static File getArchiveMediaDirectory(int account) {
-        return new File(getArchiveMediaRoot(), Integer.toString(account));
-    }
-
-    public static File getArchiveMediaRoot() {
-        return new File(ApplicationLoader.getFilesDirFixed(), "message_archive_media");
-    }
-
-    public static int getArchiveMediaAccount(File directory) {
-        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
-            if (directory.getName().equals(Integer.toString(account))) {
-                return account;
-            }
-        }
-        return -1;
-    }
-
-    public void clearMessageArchive(Utilities.Callback<Boolean> onComplete) {
-        storageQueue.postRunnable(() -> {
-            try {
-                if (!deleteArchiveMediaDirectory(getArchiveMediaDirectory(currentAccount))) {
-                    throw new java.io.IOException("Could not delete archived attachments");
-                }
-                database.executeFast("SAVEPOINT clear_message_archive").stepThis().dispose();
-                try {
-                    database.executeFast("DELETE FROM message_archive_media").stepThis().dispose();
-                    database.executeFast("DELETE FROM message_archive").stepThis().dispose();
-                } catch (Exception e) {
-                    database.executeFast("ROLLBACK TO clear_message_archive").stepThis().dispose();
-                    throw e;
-                } finally {
-                    database.executeFast("RELEASE clear_message_archive").stepThis().dispose();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-                AndroidUtilities.runOnUIThread(() -> onComplete.run(false));
-                return;
-            }
-            try {
-                database.executeFast("PRAGMA wal_checkpoint(TRUNCATE)").stepThis().dispose();
-                database.executeFast("VACUUM").stepThis().dispose();
-                database.executeFast("PRAGMA wal_checkpoint(TRUNCATE)").stepThis().dispose();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            AndroidUtilities.runOnUIThread(() -> {
-                getNotificationCenter().postNotificationName(NotificationCenter.messageArchiveCleared);
-                getNotificationCenter().postNotificationName(NotificationCenter.didClearDatabase);
-                onComplete.run(true);
-            });
-        });
+        MessageArchiveStorage.getInstance(currentAccount).getMessageVersions(dialogId, messageId, callback);
     }
 
     public boolean isDatabaseMigrationInProgress() {
@@ -983,24 +834,8 @@ public class MessagesStorage extends BaseController {
                 shmCacheFile.delete();
                 shmCacheFile = null;
             }
-            deleteArchiveMediaDirectory(getArchiveMediaDirectory(currentAccount));
-
+            MessageArchiveStorage.deleteArchiveMediaDirectory(currentAccount);
         }
-    }
-
-    private static boolean deleteArchiveMediaDirectory(File file) {
-        if (file.isDirectory()) {
-            File[] children = file.listFiles();
-            if (children == null) {
-                return false;
-            }
-            for (File child : children) {
-                if (!deleteArchiveMediaDirectory(child)) {
-                    return false;
-                }
-            }
-        }
-        return !file.exists() || file.delete();
     }
 
     public void clearDatabaseValues() {
@@ -9247,181 +9082,6 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    /**
-     * Merges messages that were deleted remotely (but are still kept in message_archive) into a
-     * loaded page of a server response. Runs synchronously on the storage queue, after any
-     * pending putMessages() of the same response, so the archived copies never reach messages_v2.
-     */
-    public void appendArchivedDeletedMessagesSync(TLRPC.messages_Messages result, long dialogId, long topicId, int loadType, int maxId, int count) {
-        if (result == null || result.messages == null || dialogId == 0 || DialogObject.isEncryptedDialog(dialogId)) {
-            return;
-        }
-        CountDownLatch countDownLatch = new CountDownLatch(1);
-        Runnable runnable = () -> {
-            try {
-                ArrayList<Long> usersToLoad = new ArrayList<>();
-                ArrayList<Long> chatsToLoad = new ArrayList<>();
-                ArrayList<Long> animatedEmojiToLoad = new ArrayList<>();
-                boolean reachedOldest = loadType == 0 && countPositive(result.messages) < count;
-                if (appendArchivedDeletedMessages(result, dialogId, topicId, loadType, maxId, count, reachedOldest, usersToLoad, chatsToLoad, animatedEmojiToLoad) > 0) {
-                    for (TLRPC.User user : result.users) {
-                        usersToLoad.remove(user.id);
-                    }
-                    for (TLRPC.Chat chat : result.chats) {
-                        chatsToLoad.remove(chat.id);
-                    }
-                    if (!usersToLoad.isEmpty()) {
-                        getUsersInternal(usersToLoad, result.users);
-                    }
-                    if (!chatsToLoad.isEmpty()) {
-                        getChatsInternal(TextUtils.join(",", chatsToLoad), result.chats);
-                    }
-                }
-            } catch (Exception e) {
-                checkSQLException(e);
-            } finally {
-                countDownLatch.countDown();
-            }
-        };
-        if (Thread.currentThread() == storageQueue) {
-            runnable.run();
-            return;
-        }
-        storageQueue.postRunnable(runnable);
-        try {
-            countDownLatch.await();
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-    }
-
-    private static int countPositive(ArrayList<TLRPC.Message> messages) {
-        int n = 0;
-        for (TLRPC.Message message : messages) {
-            if (message.id > 0) {
-                n++;
-            }
-        }
-        return n;
-    }
-
-    private boolean hasCachedMessagesAbove(long dialogId, long topicId, int mid) throws Exception {
-        SQLiteCursor cursor = database.queryFinalized(topicId == 0
-                ? String.format(Locale.US, "SELECT 1 FROM messages_v2 WHERE uid = %d AND mid > %d LIMIT 1", dialogId, mid)
-                : String.format(Locale.US, "SELECT 1 FROM messages_topics WHERE uid = %d AND topic_id = %d AND mid > %d LIMIT 1", dialogId, topicId, mid));
-        try {
-            return cursor.next();
-        } finally {
-            cursor.dispose();
-        }
-    }
-
-    /**
-     * Page coverage (so consecutive pages never leave gaps between them):
-     *  load_type 0 (older than maxId / newest page): [minLoaded, maxId)
-     *  load_type 1 (newer than maxId):              (maxId, maxLoaded]
-     *  around (2,3,4):                              [minLoaded, maxLoaded]
-     * The upper side is opened up when nothing newer is cached, the lower side when the
-     * page reached the start of history.
-     */
-    private int appendArchivedDeletedMessages(TLRPC.messages_Messages result, long dialogId, long topicId, int loadType, int maxId, int count, boolean reachedOldest,
-                                              ArrayList<Long> usersToLoad, ArrayList<Long> chatsToLoad, ArrayList<Long> animatedEmojiToLoad) throws Exception {
-        int minLoaded = Integer.MAX_VALUE;
-        int maxLoaded = 0;
-        for (TLRPC.Message message : result.messages) {
-            if (message.id > 0) {
-                minLoaded = Math.min(minLoaded, message.id);
-                maxLoaded = Math.max(maxLoaded, message.id);
-                File cachedMedia = FileLoader.getInstance(currentAccount).getPathToMessage(message, false);
-                if (cachedMedia != null && cachedMedia.isFile()) {
-                    archiveDownloadedMedia(dialogId, message.id, cachedMedia);
-                }
-            }
-        }
-        boolean empty = maxLoaded == 0;
-        long lowerBound;
-        long upperBound;
-        if (loadType == 0) {
-            upperBound = maxId > 0 ? (long) maxId - 1 : Integer.MAX_VALUE;
-            lowerBound = empty || reachedOldest ? 1 : minLoaded;
-        } else if (loadType == 1) {
-            lowerBound = (long) maxId + 1;
-            upperBound = empty || !hasCachedMessagesAbove(dialogId, topicId, maxLoaded) ? Integer.MAX_VALUE : maxLoaded;
-        } else {
-            lowerBound = empty ? 1 : minLoaded;
-            upperBound = empty || !hasCachedMessagesAbove(dialogId, topicId, maxLoaded) ? Integer.MAX_VALUE : maxLoaded;
-        }
-        if (lowerBound > upperBound) {
-            return 0;
-        }
-        boolean bounded = !empty && lowerBound >= minLoaded && upperBound <= maxLoaded;
-        int limit = bounded ? 500 : Math.max(1, count);
-        String topicFilter = topicId == 0 ? "" : " AND a.topic_id = " + topicId;
-        SQLiteCursor archiveCursor = database.queryFinalized(String.format(Locale.US,
-                "SELECT a.data FROM message_archive a WHERE a.uid = %d AND a.deleted = 1 AND a.mid >= %d AND a.mid <= %d%s AND a.id = (SELECT MAX(b.id) FROM message_archive b WHERE b.uid = a.uid AND b.mid = a.mid) ORDER BY a.mid DESC LIMIT %d",
-                dialogId, lowerBound, upperBound, topicFilter, limit));
-        HashSet<Integer> presentIds = new HashSet<>();
-        for (TLRPC.Message existing : result.messages) {
-            presentIds.add(existing.id);
-        }
-        int added = 0;
-        try {
-            while (archiveCursor.next()) {
-                NativeByteBuffer data = archiveCursor.byteBufferValue(0);
-                if (data == null) {
-                    continue;
-                }
-                TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                data.reuse();
-                if (message == null || message instanceof TLRPC.TL_messageEmpty || message.out) {
-                    continue;
-                }
-                if (presentIds.add(message.id)) {
-                    restoreArchivedMedia(dialogId, message.id);
-                    message.dialog_id = dialogId;
-                    message.unread = false;
-                    message.media_unread = false;
-                    MessageObject.markAsArchivedDeleted(message);
-                    result.messages.add(message);
-                    addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, animatedEmojiToLoad);
-                    added++;
-                }
-            }
-        } finally {
-            archiveCursor.dispose();
-        }
-        if (added > 0) {
-            result.messages.sort((left, right) -> {
-                int dateOrder = Integer.compare(right.date, left.date);
-                return dateOrder != 0 ? dateOrder : Integer.compare(right.id, left.id);
-            });
-        }
-        return added;
-    }
-
-    private void restoreArchivedMedia(long dialogId, int messageId) throws Exception {
-        SQLiteCursor mediaCursor = database.queryFinalized(String.format(Locale.US,
-                "SELECT original_path, archive_path FROM message_archive_media WHERE uid = %d AND mid = %d", dialogId, messageId));
-        try {
-            while (mediaCursor.next()) {
-                File original = new File(mediaCursor.stringValue(0));
-                File archived = new File(mediaCursor.stringValue(1));
-                if (!original.isFile() && archived.isFile()) {
-                    File parent = original.getParentFile();
-                    if (parent != null && (parent.exists() || parent.mkdirs())) {
-                        try {
-                            AndroidUtilities.copyFile(archived, original);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    }
-                }
-            }
-        } finally {
-            mediaCursor.dispose();
-        }
-    }
-
     public Runnable getMessagesInternal(long dialogId, long mergeDialogId, int count, int max_id, int offset_date, int minDate, int classGuid, int load_type, int mode, long threadMessageId, int loadIndex, boolean processMessages, boolean isTopic, Timer loaderLogger) {
         TLRPC.TL_messages_messages res = new TLRPC.TL_messages_messages();
         long currentUserId = getUserConfig().clientUserId;
@@ -10449,7 +10109,7 @@ public class MessagesStorage extends BaseController {
                 loadReplyMessages(replyMessageOwners, dialogReplyMessagesIds, usersToLoad, chatsToLoad, mode);
             }
             if (mode == 0 && !DialogObject.isEncryptedDialog(dialogId)) {
-                appendArchivedDeletedMessages(res, dialogId, threadMessageId, load_type, max_id, count, false, usersToLoad, chatsToLoad, animatedEmojiToLoad);
+                MessageArchiveStorage.getInstance(currentAccount).appendArchivedDeletedMessages(this, res, dialogId, threadMessageId, load_type, max_id, count, false, usersToLoad, chatsToLoad, animatedEmojiToLoad);
             }
             if (!usersToLoad.isEmpty()) {
                 getUsersInternal(usersToLoad, res.users);
@@ -15124,11 +14784,7 @@ public class MessagesStorage extends BaseController {
                 HashMap<TopicKey, int[]> topicsMessagesToUpdate = new HashMap<>();
                 LongSparseArray<ArrayList<Integer>> messagesByDialogs = new LongSparseArray<>();
                 String ids = TextUtils.join(",", messages);
-                if (dialogId != 0) {
-                    database.executeFast(String.format(Locale.US, "UPDATE message_archive SET deleted = CASE WHEN deleted = 2 THEN 2 ELSE 1 END WHERE uid = %d AND mid IN (%s)", dialogId, ids)).stepThis().dispose();
-                } else {
-                    database.executeFast(String.format(Locale.US, "UPDATE message_archive SET deleted = CASE WHEN deleted = 2 THEN 2 ELSE 1 END WHERE mid IN (%s) AND uid IN (SELECT uid FROM messages_v2 WHERE mid IN (%s) AND is_channel = 0)", ids, ids)).stepThis().dispose();
-                }
+                MessageArchiveStorage.markRemotelyDeletedMessages(database, dialogId, ids);
                 ArrayList<File> filesToDelete = new ArrayList<>();
                 ArrayList<String> namesToDelete = new ArrayList<>();
                 ArrayList<Pair<Long, Integer>> idsToDelete = new ArrayList<>();
@@ -15875,7 +15531,7 @@ public class MessagesStorage extends BaseController {
             ArrayList<Pair<Long, Integer>> idsToDelete = new ArrayList<>();
             long currentUser = getUserConfig().getClientUserId();
 
-            database.executeFast(String.format(Locale.US, "UPDATE message_archive SET deleted = CASE WHEN deleted = 2 THEN 2 ELSE 1 END WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
+            MessageArchiveStorage.markChannelMessagesDeletedUpTo(database, channelId, mid);
             cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid));
 
             try {

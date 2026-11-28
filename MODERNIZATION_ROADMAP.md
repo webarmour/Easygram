@@ -207,7 +207,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Не дробить** | `CropView.java` (1.6k) | `+411 / -177` (79 ханков) | Правки тесно вплетены в математику матрицы/жестов кропа апстрима — вынос создаст лишнюю связанность и только усложнит мерж. Оставить как есть |
 
 Чеклист Фазы 2:
-- [ ] Вынести `MessageArchiveStorage.kt` из `MessagesStorage.java` *(самый чистый и изолированный кандидат — всего 11 ханков!)*
+- [x] Вынести `MessageArchiveStorage.kt` из `MessagesStorage.java` *(дифф `MessagesStorage.java` сокращён с `+359 / -2` до `+14 / -1`, 6 тестов)*
 - [ ] Вынести `M3eBeatAudioAnalyzer.kt` из `VideoPlayer.java`
 - [ ] Вынести `RoundVideoSessionController.kt` из `InstantCameraView.java`
 - [ ] Вынести `PackageStorageUsage.kt` и `EasygramStorageCleaner.kt` из `CacheControlActivity.java`
@@ -267,6 +267,7 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
   - [x] `MuteScheduleModels` (15 тестов: переходы через полночь и границу недели, весенний/осенний DST, будни/выходные, `skipUntilMillis`, JSON, `hasScheduleChanges` / `createNextInterval` / `cleanIntervalsForSave`)
   - [x] `RoundVideoPreferences` / `RoundVideoPreferenceSanitizer` / `RoundVideoSettingsFormatter` (18 тестов: seed defaults, миграция legacy-качеств и строкового `CONCURRENT_PREWARM_FPS`, лимит 30/60 с, клампинг задержки/длительности/битрейта, `nearestSupportedInt`, `sanitizeMode`, цепочки зависимостей `MANUAL`/`lowLight`/`aePriority`/`aeLock`/`CCT`/`faceMetering`, `VideoQuality` > 1280px, форматирование значений и правила `isRowEditable`/`isRowChecked`/`filterAvailableChoices`/`saveChoice`)
   - [x] `MusicWidgetColors` / `MusicWidgetRenderer` (5 тестов: RGB↔HSL, палитра night/day, нейтральность ч/б обложек, `selectPaletteSeed`, расчёт размеров и зон перемотки)
+  - [x] `MessageArchiveStorage` (6 тестов: расчёт диапазонов `computeArchivePageRange`, защита от overflow `Int.MAX_VALUE`, SQL-строители архива и статусов, сортировка версий, парсинг аккаунта и рекурсивное удаление медиа)
   - [ ] `MessageHistoryDiff` (сравнение версий текста)
   - [ ] `EasygramContentFilter` (фильтры рекламы/контента)
   - [ ] `UpdateFeedClient` (парсинг тегов и сравнение `versionCode`)
@@ -299,10 +300,10 @@ TMessagesProj/src/main/kotlin/org/telegram/easygram/
 | **Фаза 1.3** | Декомпозиция `NotificationMuteSchedule` | Готово | `3 / 3` | Контроллер и UI разнесены в `org.telegram.easygram.muteschedule(.ui)`, ресивер на FQN, старые файлы удалены, 15 тестов + `assembleAfatDebug` |
 | **Фаза 1.4** | `RoundVideoSettings` (свой стек, игнор апстрима + `merge=ours`) | Готово | `3 / 3` | Разнесено в `org.telegram.easygram.roundvideo(.ui)` (`RoundVideoPreferences`, `RoundVideoPreferenceSanitizer`, `RoundVideoSettingsFormatter`, `EasygramRoundVideoSettingsActivity`), заглушка `RoundVideoSettingsActivity.java` (`merge=ours`), `RoundVideoRecorderSettings.java` удалён, 18 тестов + `assembleAfatDebug` |
 | **Фаза 1.5** | Декомпозиция `MusicWidgetUpdater` | Готово | `2 / 2` | `MusicWidgetUpdater.java` → `MusicWidgetColors.kt` + `MusicWidgetRenderer.kt` + `MusicWidgetUpdater.kt` (`org.telegram.easygram.widget`), провайдеры виджетов на Kotlin (`src/main/kotlin/org/telegram/messenger/`), старые `.java` удалены, 5 тестов + `assembleAfatDebug` |
-| **Фаза 2** | Вынос логики Easygram из апстримных монолитов | Не начато | `0 / 8` | Начать с `MessagesStorage` и `VideoPlayer` |
+| **Фаза 2** | Вынос логики Easygram из апстримных монолитов | В процессе | `1 / 8` | `MessagesStorage.java` (`+359/-2` → `+14/-1`) → `org.telegram.easygram.archive.MessageArchiveStorage.kt`, 6 тестов + `assembleAfatDebug` |
 | **Фаза 3.1** | Миграция ASR / Local AI на Kotlin (12 файлов) | Не начато | `0 / 5` | — |
 | **Фаза 3.2** | Миграция M3E и аудиоволн на Kotlin (12 файлов) | Не начато | `0 / 3` | — |
 | **Фаза 3.3** | Миграция Round Video поддержки на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.4** | Миграция OTA Updater на Kotlin (3 файла) | Не начато | `0 / 3` | — |
 | **Фаза 3.5** | Мелкие утилиты и перенос существующих `.kt` | Не начато | `0 / 4` | — |
-| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`67 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`) |
+| **Фаза 4** | JVM unit-тесты для вынесенной логики | В процессе | `1 / 2` | JUnit 4 + `org.json` настроены (`73 passed`: `ChatExport`, `EasygramPreferences`, `MuteScheduleModels`, `RoundVideo`, `MusicWidget`, `MessageArchiveStorage`) |

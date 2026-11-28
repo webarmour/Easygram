@@ -60,6 +60,7 @@ import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.easygram.archive.MessageArchiveStorage;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BotWebViewVibrationEffect;
@@ -950,7 +951,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             if (Build.VERSION.SDK_INT >= 24) {
                 addDataDirectory(context.createDeviceProtectedStorageContext(), roots, categories);
             }
-            categories.put(MessagesStorage.getArchiveMediaRoot(), Category.ARCHIVED_MEDIA);
+            categories.put(MessageArchiveStorage.getArchiveMediaRoot(), Category.ARCHIVED_MEDIA);
             for (File directory : context.getExternalFilesDirs(null)) {
                 if (directory != null) {
                     roots.add(directory);
@@ -1048,7 +1049,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                                 long previousSize = sizes[category.ordinal()];
                                 measure(child, category, categories);
                                 long childSize = sizes[category.ordinal()] - previousSize;
-                                int account = MessagesStorage.getArchiveMediaAccount(child);
+                                int account = MessageArchiveStorage.getArchiveMediaAccount(child);
                                 if (account >= 0) {
                                     archivedMediaByAccount[account] += childSize;
                                 } else {
@@ -1975,7 +1976,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     showDialog(error.create());
                 }
             };
-            getMessagesStorage().clearMessageArchive(onComplete);
+            MessageArchiveStorage.getInstance(currentAccount).clearMessageArchive(onComplete);
         });
         AlertDialog dialog = builder.create();
         showDialog(dialog);

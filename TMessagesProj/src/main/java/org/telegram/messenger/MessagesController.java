@@ -55,6 +55,7 @@ import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLiteException;
 import org.telegram.SQLite.SQLitePreparedStatement;
+import org.telegram.easygram.archive.MessageArchiveStorage;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.messenger.support.LongSparseLongArray;
@@ -9397,7 +9398,7 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (welcomeMessages) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_WELCOME_MESSAGES, topicId);
             } else {
-                getMessagesStorage().markLocallyDeletedMessages(dialogId, messages);
+                MessageArchiveStorage.getInstance(currentAccount).markLocallyDeletedMessages(dialogId, messages);
                 if (channelId == 0) {
                     for (int a = 0; a < messages.size(); a++) {
                         Integer id = messages.get(a);
@@ -12136,7 +12137,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             if (mode == ChatActivity.MODE_DEFAULT && !DialogObject.isEncryptedDialog(dialogId) && needProcess) {
                 // server pages don't contain remotely deleted messages, merge the kept copies back in
-                getMessagesStorage().appendArchivedDeletedMessagesSync(messagesRes, dialogId, threadMessageId, load_type, max_id, count);
+                MessageArchiveStorage.getInstance(currentAccount).appendArchivedDeletedMessagesSync(messagesRes, dialogId, threadMessageId, load_type, max_id, count);
                 for (int a = 0; a < messagesRes.users.size(); a++) {
                     TLRPC.User u = messagesRes.users.get(a);
                     if (usersDict.indexOfKey(u.id) < 0) {
