@@ -103,6 +103,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 import androidx.core.os.BuildCompat;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.inputmethod.EditorInfoCompat;
@@ -6419,7 +6420,11 @@ public class ChatActivityEnterView extends FrameLayout implements
             @Override
             public void onDictationPanelClosed() {
                 updateFieldHint(false);
-                checkSendButton(true);
+                if (messageEditText != null && messageEditText.isLayoutRequested() && isAttachedToWindow()) {
+                    OneShotPreDrawListener.add(ChatActivityEnterView.this, () -> checkSendButton(true));
+                } else {
+                    checkSendButton(true);
+                }
             }
 
             @Override
@@ -9444,6 +9449,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             runningAnimationAudio = new AnimatorSet();
             //EXIT TRANSITION
             if (shouldShowFastTransition || recordState == RECORD_STATE_CANCEL_BY_TIME) {
+                final boolean returningToDictatedDraft = dictationController.isDictating() && messageEditText != null
+                        && !TextUtils.isEmpty(AndroidUtilities.getTrimmedString(messageEditText.getTextToUse()));
                 if (audioVideoSendButton != null) {
                     audioVideoSendButton.setVisibility(View.VISIBLE);
                 }
@@ -9478,7 +9485,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     runningAnimationAudio.playTogether(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.ALPHA, 1));
                     audioVideoSendButton.setState(getRecordButtonState(), true);
                 }
-                if (scheduledButton != null) {
+                if (!returningToDictatedDraft && scheduledButton != null) {
                     runningAnimationAudio.playTogether(
                         animateScheduledTranslationX(0),
                         ObjectAnimator.ofFloat(scheduledButton, View.ALPHA, 1f)
@@ -9489,17 +9496,25 @@ public class ChatActivityEnterView extends FrameLayout implements
                         attachButtonAnimator.cancel();
                         attachButtonAnimator = null;
                     }
-                    runningAnimationAudio.playTogether(
-                        ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_TRANSLATION_X, 0),
-                        ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 1f)
-                    );
-                    runningAnimationAudio.playTogether(
-                        ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = 1.0f),
-                        ObjectAnimator.ofFloat(attachButton, View.SCALE_X, 1.0f),
-                        ObjectAnimator.ofFloat(attachButton, View.SCALE_Y, 1.0f)
-                    );
+                    if (returningToDictatedDraft) {
+                        // The send button update places the attachment once the draft is laid out.
+                        attachLayoutTranslationX = 0;
+                        attachLayoutAlpha = 0f;
+                        attachButton.setAlpha(attachButtonAlpha = 0f);
+                        updateAttachLayoutParams();
+                    } else {
+                        runningAnimationAudio.playTogether(
+                            ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_TRANSLATION_X, 0),
+                            ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 1f)
+                        );
+                        runningAnimationAudio.playTogether(
+                            ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = 1.0f),
+                            ObjectAnimator.ofFloat(attachButton, View.SCALE_X, 1.0f),
+                            ObjectAnimator.ofFloat(attachButton, View.SCALE_Y, 1.0f)
+                        );
+                    }
                 }
-                if (sideButtons != null) {
+                if (!returningToDictatedDraft && sideButtons != null) {
                     sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
                 }
 
