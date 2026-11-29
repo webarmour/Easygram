@@ -43,6 +43,7 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
 
     private var listView: RecyclerListView? = null
     private var adapter: ListAdapter? = null
+    private var lastShownDownloadPercent = -1
 
     private var rowCount = 0
     private var voiceHeaderRow = 0
@@ -85,11 +86,26 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
     override fun onAsrModelChanged(modelId: String) {
         val model = EasygramAsrModels.byId(modelId)
         val state = if (model == null) -1 else EasygramAsrModelManager.getState(model)
-        val listAdapter = adapter
-        if (listAdapter != null && (state == EasygramAsrModelManager.STATE_READY || state == EasygramAsrModelManager.STATE_NONE)) {
-            listAdapter.notifyItemChanged(voiceRow)
-            listAdapter.notifyItemChanged(dictationRow)
-            listAdapter.notifyItemChanged(storageRow)
+        val listAdapter = adapter ?: return
+        when (state) {
+            EasygramAsrModelManager.STATE_READY,
+            EasygramAsrModelManager.STATE_NONE,
+            EasygramAsrModelManager.STATE_UPDATE -> {
+                lastShownDownloadPercent = -1
+                listAdapter.notifyItemChanged(voiceRow)
+                listAdapter.notifyItemChanged(dictationRow)
+                listAdapter.notifyItemChanged(storageRow)
+            }
+            EasygramAsrModelManager.STATE_QUEUED,
+            EasygramAsrModelManager.STATE_DOWNLOADING -> {
+                val snapshot = EasygramAsrModelManager.getDownloadSnapshot()
+                val percent = if (snapshot == null) -1 else (snapshot.progress * 100f).toInt()
+                if (percent != lastShownDownloadPercent) {
+                    lastShownDownloadPercent = percent
+                    listAdapter.notifyItemChanged(voiceRow)
+                    listAdapter.notifyItemChanged(dictationRow)
+                }
+            }
         }
     }
 
@@ -194,8 +210,14 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                     val cell = holder.itemView as TextCell
                     if (position == dictationRow) {
                         val model = EasygramDictation.getModel()
+                        val modelState = model?.let { EasygramAsrModelManager.getState(it) } ?: EasygramAsrModelManager.STATE_NONE
                         val status = when {
                             model == null -> LocaleController.getString(R.string.EasygramDictationSelectModel)
+                            modelState == EasygramAsrModelManager.STATE_DOWNLOADING || modelState == EasygramAsrModelManager.STATE_QUEUED ->
+                                LocaleController.formatString(
+                                    R.string.EasygramLocalAiDownloading,
+                                    (EasygramAsrModelManager.getProgress(model) * 100f).toInt().coerceIn(0, 100),
+                                )
                             EasygramAsrModelManager.isReady(model) -> model.title
                             else -> LocaleController.formatString(R.string.EasygramAsrNotDownloaded, model.title)
                         }
@@ -237,8 +259,15 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         private const val TYPE_SHADOW = 3
         private const val TYPE_SETTING = 4
 
-        /** "Off", "No model downloaded" or the downloaded models in use, e.g. "GigaAM v3, Moonshine Base". */
+        /** "Off", active download progress, "No model downloaded" or the downloaded models in use. */
         private fun voiceStatus(): String {
+            val snapshot = EasygramAsrModelManager.getDownloadSnapshot()
+            if (snapshot != null) {
+                return LocaleController.formatString(
+                    R.string.EasygramLocalAiDownloading,
+                    (snapshot.progress * 100f).toInt().coerceIn(0, 100),
+                )
+            }
             if (!EasygramAsrSettings.isEnabled()) {
                 return LocaleController.getString(R.string.EasygramLocalAiOff)
             }

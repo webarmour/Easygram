@@ -513,6 +513,12 @@
             android:foregroundServiceType="dataSync"
         />
         <service
+            android:name="org.telegram.easygram.asr.EasygramAsrDownloadService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+        />
+        <service
             android:name=".LocationSharingService"
             android:enabled="true"
             android:exported="true"

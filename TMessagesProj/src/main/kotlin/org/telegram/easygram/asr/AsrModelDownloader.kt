@@ -146,6 +146,11 @@ internal object AsrModelDownloader {
         return best
     }
 
+    private const val MAX_CONSECUTIVE_RETRIES = 3
+    private const val MAX_TOTAL_ATTEMPTS = 8
+    private const val RETRY_POLL_STEP_MS = 250L
+    private val RETRY_DELAYS_MS = longArrayOf(2000L, 5000L, 10000L)
+
     fun downloadFile(
         fileSpec: EasygramAsrModels.ModelFile,
         initialUrl: String,
@@ -156,14 +161,105 @@ internal object AsrModelDownloader {
         shouldAbortForMeteredNetwork: () -> Boolean,
         onDownloadedUpdate: (Long) -> Unit,
         onProgressNotify: () -> Unit,
+        onConnectionChanged: (HttpURLConnection?) -> Unit = {},
         clockMs: () -> Long = { SystemClock.elapsedRealtime() },
+        sleepMs: (Long) -> Unit = { Thread.sleep(it) },
         logError: (String, Throwable?) -> Unit = { msg, err ->
             if (err != null) FileLog.e(err) else FileLog.e(msg)
         },
     ): Int {
         val baseline = currentDownloaded - min(fileSpec.size, part.length())
+        var consecutiveRetries = 0
+        var totalAttempts = 0
+
+        while (true) {
+            if (isCancelled()) {
+                return EasygramAsrModelManager.ERROR_NONE
+            }
+            if (shouldAbortForMeteredNetwork()) {
+                return EasygramAsrModelManager.ERROR_WIFI_REQUIRED
+            }
+            totalAttempts++
+            val bytesBeforeAttempt = part.length()
+            val result = downloadFileOnce(
+                fileSpec = fileSpec,
+                initialUrl = initialUrl,
+                part = part,
+                target = target,
+                baseline = baseline,
+                isCancelled = isCancelled,
+                shouldAbortForMeteredNetwork = shouldAbortForMeteredNetwork,
+                onDownloadedUpdate = onDownloadedUpdate,
+                onProgressNotify = onProgressNotify,
+                onConnectionChanged = onConnectionChanged,
+                clockMs = clockMs,
+                logError = logError,
+            )
+            if (result != EasygramAsrModelManager.ERROR_NETWORK || isCancelled()) {
+                return if (isCancelled()) EasygramAsrModelManager.ERROR_NONE else result
+            }
+            // If we made forward progress during this attempt, reset the consecutive retry counter
+            // so a slow/flaky background connection can resume and complete large models.
+            if (part.length() > bytesBeforeAttempt) {
+                consecutiveRetries = 0
+            }
+            if (consecutiveRetries >= MAX_CONSECUTIVE_RETRIES || totalAttempts >= MAX_TOTAL_ATTEMPTS) {
+                return EasygramAsrModelManager.ERROR_NETWORK
+            }
+            val delayMs = RETRY_DELAYS_MS[min(consecutiveRetries, RETRY_DELAYS_MS.lastIndex)]
+            consecutiveRetries++
+            if (!waitWithCancellation(delayMs, isCancelled, shouldAbortForMeteredNetwork, sleepMs)) {
+                return if (isCancelled()) {
+                    EasygramAsrModelManager.ERROR_NONE
+                } else {
+                    EasygramAsrModelManager.ERROR_WIFI_REQUIRED
+                }
+            }
+        }
+    }
+
+    private fun waitWithCancellation(
+        delayMs: Long,
+        isCancelled: () -> Boolean,
+        shouldAbortForMeteredNetwork: () -> Boolean,
+        sleepMs: (Long) -> Unit,
+    ): Boolean {
+        var remaining = delayMs
+        while (remaining > 0L) {
+            if (isCancelled() || shouldAbortForMeteredNetwork()) {
+                return false
+            }
+            val step = min(remaining, RETRY_POLL_STEP_MS)
+            try {
+                sleepMs(step)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+            remaining -= step
+        }
+        return !isCancelled() && !shouldAbortForMeteredNetwork()
+    }
+
+    private fun downloadFileOnce(
+        fileSpec: EasygramAsrModels.ModelFile,
+        initialUrl: String,
+        part: File,
+        target: File,
+        baseline: Long,
+        isCancelled: () -> Boolean,
+        shouldAbortForMeteredNetwork: () -> Boolean,
+        onDownloadedUpdate: (Long) -> Unit,
+        onProgressNotify: () -> Unit,
+        onConnectionChanged: (HttpURLConnection?) -> Unit,
+        clockMs: () -> Long,
+        logError: (String, Throwable?) -> Unit,
+    ): Int {
         var url = initialUrl
         for (redirects in 0 until 6) {
+            if (isCancelled()) {
+                return EasygramAsrModelManager.ERROR_NONE
+            }
             var conn: HttpURLConnection? = null
             try {
                 var have = part.length()
@@ -173,6 +269,7 @@ internal object AsrModelDownloader {
                 }
                 if (have < fileSpec.size) {
                     conn = URL(url).openConnection() as HttpURLConnection
+                    onConnectionChanged(conn)
                     conn.instanceFollowRedirects = false
                     conn.connectTimeout = 15000
                     conn.readTimeout = 30000
@@ -181,6 +278,9 @@ internal object AsrModelDownloader {
                         conn.setRequestProperty("Range", "bytes=$have-")
                     }
                     val code = conn.responseCode
+                    if (isCancelled()) {
+                        return EasygramAsrModelManager.ERROR_NONE
+                    }
                     if (code in 300..399) {
                         val location = conn.getHeaderField("Location") ?: return EasygramAsrModelManager.ERROR_NETWORK
                         url = URL(URL(url), location).toString()
@@ -205,6 +305,9 @@ internal object AsrModelDownloader {
                                 var lastNotify = 0L
                                 var lastNetCheck = clockMs()
                                 while (true) {
+                                    if (isCancelled()) {
+                                        return EasygramAsrModelManager.ERROR_NONE
+                                    }
                                     val n = input.read(buf)
                                     if (n == -1) break
                                     if (isCancelled()) {
@@ -227,7 +330,19 @@ internal object AsrModelDownloader {
                                 }
                             }
                         }
+                        if (isCancelled()) {
+                            return EasygramAsrModelManager.ERROR_NONE
+                        }
+                        if (part.length() < fileSpec.size) {
+                            // Stream ended before expected size (e.g. TCP FIN during background switch):
+                            // keep the partial file so the retry loop resumes with an HTTP Range request.
+                            logError("easygram asr: truncated stream for ${fileSpec.name} (${part.length()}/${fileSpec.size}) from $url", null)
+                            return EasygramAsrModelManager.ERROR_NETWORK
+                        }
                     }
+                }
+                if (isCancelled()) {
+                    return EasygramAsrModelManager.ERROR_NONE
                 }
                 if (part.length() != fileSpec.size || sha256(part) != fileSpec.sha256) {
                     logError("easygram asr: checksum mismatch for ${fileSpec.name} from $url", null)
@@ -241,12 +356,19 @@ internal object AsrModelDownloader {
                 onDownloadedUpdate(baseline + fileSpec.size)
                 return EasygramAsrModelManager.ERROR_NONE
             } catch (e: IOException) {
+                if (isCancelled()) {
+                    return EasygramAsrModelManager.ERROR_NONE
+                }
                 logError("", e)
                 return EasygramAsrModelManager.ERROR_NETWORK
             } catch (e: Exception) {
+                if (isCancelled()) {
+                    return EasygramAsrModelManager.ERROR_NONE
+                }
                 logError("", e)
                 return EasygramAsrModelManager.ERROR_NETWORK
             } finally {
+                onConnectionChanged(null)
                 conn?.disconnect()
             }
         }

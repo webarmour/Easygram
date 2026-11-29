@@ -201,6 +201,7 @@ class EasygramAsrModelCell(context: Context) : FrameLayout(context) {
                     EasygramAsrModelManager.ERROR_NETWORK -> LocaleController.getString(R.string.EasygramAsrErrorNetwork)
                     EasygramAsrModelManager.ERROR_NO_SPACE -> LocaleController.getString(R.string.EasygramAsrErrorNoSpace)
                     EasygramAsrModelManager.ERROR_CHECKSUM -> LocaleController.getString(R.string.EasygramAsrErrorChecksum)
+                    EasygramAsrModelManager.ERROR_WIFI_REQUIRED -> LocaleController.getString(R.string.EasygramAsrErrorWifiRequired)
                     else -> LocaleController.formatString(R.string.EasygramAsrNotDownloaded, size)
                 }
             }
@@ -212,6 +213,7 @@ class EasygramAsrModelCell(context: Context) : FrameLayout(context) {
                 val message = when (lastError) {
                     EasygramAsrModelManager.ERROR_NO_SPACE -> R.string.EasygramAsrErrorNoSpace
                     EasygramAsrModelManager.ERROR_CHECKSUM -> R.string.EasygramAsrErrorChecksum
+                    EasygramAsrModelManager.ERROR_WIFI_REQUIRED -> R.string.EasygramAsrErrorWifiRequired
                     else -> R.string.EasygramAsrErrorNetwork
                 }
                 status += " · ${LocaleController.getString(message)}"

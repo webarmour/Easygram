@@ -17,11 +17,13 @@ import android.widget.FrameLayout
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import org.telegram.easygram.asr.EasygramAsrDownloadService
 import org.telegram.easygram.asr.EasygramAsrModelManager
 import org.telegram.easygram.asr.EasygramAsrModels
 import org.telegram.easygram.asr.EasygramAsrSettings
 import org.telegram.easygram.asr.EasygramDictation
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.NotificationCenter
@@ -48,6 +50,7 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
 
     private var listView: RecyclerListView? = null
     private var adapter: ListAdapter? = null
+    private var screenVisible = false
 
     private val ruModels = EasygramAsrModels.forLang(EasygramAsrModels.LANG_RU)
     private val enModels = EasygramAsrModels.forLang(EasygramAsrModels.LANG_EN)
@@ -124,7 +127,29 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         return super.onFragmentCreate()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!screenVisible) {
+            screenVisible = true
+            EasygramAsrModelManager.onSettingsScreenVisibilityChanged(true)
+        }
+        EasygramAsrDownloadService.clearResultNotification(ApplicationLoader.applicationContext)
+        refreshVisibleModelCells()
+    }
+
+    override fun onPause() {
+        if (screenVisible) {
+            screenVisible = false
+            EasygramAsrModelManager.onSettingsScreenVisibilityChanged(false)
+        }
+        super.onPause()
+    }
+
     override fun onFragmentDestroy() {
+        if (screenVisible) {
+            screenVisible = false
+            EasygramAsrModelManager.onSettingsScreenVisibilityChanged(false)
+        }
         EasygramAsrModelManager.removeListener(this)
         super.onFragmentDestroy()
     }
@@ -296,11 +321,21 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         if (model == null || listView == null) {
             return
         }
-        val state = EasygramAsrModelManager.getState(model)
-        if (state == EasygramAsrModelManager.STATE_READY || state == EasygramAsrModelManager.STATE_NONE) {
-            notifyChats() // the transcribe button appears / disappears in chats
-        }
         updateModelCell(model)
+    }
+
+    private fun refreshVisibleModelCells() {
+        val recycler = listView ?: return
+        for (i in 0 until recycler.childCount) {
+            val child = recycler.getChildAt(i)
+            if (child is EasygramAsrModelCell) {
+                val model = child.getModel() ?: continue
+                val position = recycler.getChildAdapterPosition(child)
+                if (position != RecyclerView.NO_POSITION) {
+                    child.set(model, hasDivider(position), false, isModelSelected(model))
+                }
+            }
+        }
     }
 
     private fun updateModelCell(model: EasygramAsrModels.Model) {
@@ -309,7 +344,9 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
             val child = recycler.getChildAt(i)
             if (child is EasygramAsrModelCell && child.getModel() === model) {
                 val position = recycler.getChildAdapterPosition(child)
-                child.set(model, hasDivider(position), true, isModelSelected(model))
+                if (position != RecyclerView.NO_POSITION) {
+                    child.set(model, hasDivider(position), true, isModelSelected(model))
+                }
             }
         }
     }

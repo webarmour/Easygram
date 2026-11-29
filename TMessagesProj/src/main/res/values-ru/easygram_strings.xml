@@ -207,6 +207,7 @@
     <string name="EasygramLocalAiStorageInfo">Модели скачиваются по требованию и хранятся на устройстве отдельно от кеша: очистка кеша их не удаляет.</string>
     <string name="EasygramLocalAiOff">Выкл.</string>
     <string name="EasygramLocalAiNoModels">Модель не загружена</string>
+    <string name="EasygramLocalAiDownloading">Загрузка %1$d%%</string>
     <string name="EasygramAsrTitle">Расшифровка голосовых</string>
     <string name="EasygramAsrEnable">Расшифровывать на устройстве</string>
     <string name="EasygramAsrEnableInfo">Голосовые и видеосообщения расшифровывает модель на телефоне, а звук не покидает устройство. Скачайте модель для каждого нужного языка.</string>
@@ -226,6 +227,15 @@
     <string name="EasygramAsrErrorNetwork">Ошибка загрузки, нажмите, чтобы повторить</string>
     <string name="EasygramAsrErrorNoSpace">Недостаточно места</string>
     <string name="EasygramAsrErrorChecksum">Файл повреждён, нажмите, чтобы повторить</string>
+    <string name="EasygramAsrErrorWifiRequired">Пауза: нужен Wi-Fi, нажмите для повтора</string>
+    <string name="EasygramAsrNotifDownloading">Загрузка модели · %1$s</string>
+    <string name="EasygramAsrNotifDownloadingMulti">Загрузка моделей (%1$d/%2$d) · %3$s</string>
+    <string name="EasygramAsrNotifPreparing">Подготовка загрузки…</string>
+    <string name="EasygramAsrNotifProgress">%1$d%% · %2$s из %3$s</string>
+    <string name="EasygramAsrNotifDoneTitle">Модель загружена</string>
+    <string name="EasygramAsrNotifDoneTitleMulti">Модели загружены</string>
+    <string name="EasygramAsrNotifFailedTitle">Ошибка загрузки модели</string>
+    <string name="EasygramAsrNotifFailedText">%1$s · %2$s</string>
     <string name="EasygramAsrModelsInfo">Лёгкие модели быстрее, оптимальные точнее. Используется отмеченная модель; пока она не загружена — другая загруженная модель этого языка.</string>
     <string name="EasygramAsrLidHeader">Определение языка по голосу</string>
     <string name="EasygramAsrLidInfo">Слушает начало сообщения и отличает русскую речь от английской по самому голосу — гораздо надёжнее, чем по переписке. Работает в автоматическом режиме и занимает доли секунды.</string>

@@ -207,6 +207,7 @@
     <string name="EasygramLocalAiStorageInfo">Models are downloaded on demand and stored on the device, outside of the cache: clearing the cache keeps them.</string>
     <string name="EasygramLocalAiOff">Off</string>
     <string name="EasygramLocalAiNoModels">No model downloaded</string>
+    <string name="EasygramLocalAiDownloading">Downloading %1$d%%</string>
     <string name="EasygramAsrTitle">Voice transcription</string>
     <string name="EasygramAsrEnable">Transcribe on this device</string>
     <string name="EasygramAsrEnableInfo">Voice and video messages are transcribed by a model on your phone, and the audio never leaves the device. Download a model for each language you need.</string>
@@ -226,6 +227,15 @@
     <string name="EasygramAsrErrorNetwork">Download failed, tap to retry</string>
     <string name="EasygramAsrErrorNoSpace">Not enough free space</string>
     <string name="EasygramAsrErrorChecksum">Downloaded file is damaged, tap to retry</string>
+    <string name="EasygramAsrErrorWifiRequired">Paused: Wi-Fi required, tap to retry</string>
+    <string name="EasygramAsrNotifDownloading">Downloading model · %1$s</string>
+    <string name="EasygramAsrNotifDownloadingMulti">Downloading models (%1$d/%2$d) · %3$s</string>
+    <string name="EasygramAsrNotifPreparing">Preparing download…</string>
+    <string name="EasygramAsrNotifProgress">%1$d%% · %2$s of %3$s</string>
+    <string name="EasygramAsrNotifDoneTitle">Model downloaded</string>
+    <string name="EasygramAsrNotifDoneTitleMulti">Models downloaded</string>
+    <string name="EasygramAsrNotifFailedTitle">Model download failed</string>
+    <string name="EasygramAsrNotifFailedText">%1$s · %2$s</string>
     <string name="EasygramAsrModelsInfo">Lite models are faster, optimal ones are more accurate. The checked model is used; until it is downloaded, another downloaded model of the language is used.</string>
     <string name="EasygramAsrLidHeader">Language detection by voice</string>
     <string name="EasygramAsrLidInfo">Listens to the start of a message and tells Russian from English by the voice itself, much more reliably than by the chat. Used in the automatic mode and takes a fraction of a second.</string>

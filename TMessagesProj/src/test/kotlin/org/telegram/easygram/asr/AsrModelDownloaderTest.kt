@@ -192,4 +192,128 @@ class AsrModelDownloaderTest {
             serverSocket.close()
         }
     }
+
+    @Test
+    fun downloadFileRetriesMidStreamDropAndHonorsCancelAndMeteredDuringBackoff() {
+        val payload = ByteArray(8192) { ((it * 7) % 251).toByte() }
+        val tmpHashFile = tempFolder.newFile("retry_payload.bin").apply { writeBytes(payload) }
+        val validHash = AsrModelDownloader.sha256(tmpHashFile)
+
+        val serverSocket = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+        val requestCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val failAllRequests = java.util.concurrent.atomic.AtomicBoolean(false)
+        val serverThread = Thread {
+            while (!serverSocket.isClosed) {
+                val socket = try {
+                    serverSocket.accept()
+                } catch (_: Exception) {
+                    break
+                }
+                socket.use { s ->
+                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), StandardCharsets.US_ASCII))
+                    var range: String? = null
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                        if (line.startsWith("Range:", ignoreCase = true)) {
+                            range = line.substringAfter(':').trim()
+                        }
+                    }
+                    val attempt = requestCount.incrementAndGet()
+                    val out = s.getOutputStream()
+                    if (failAllRequests.get()) {
+                        out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(StandardCharsets.US_ASCII))
+                        out.flush()
+                        return@use
+                    }
+                    if (attempt == 1) {
+                        // Claim full Content-Length, send half, then drop the socket mid-stream.
+                        val header = "HTTP/1.1 200 OK\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                        out.write(header.toByteArray(StandardCharsets.US_ASCII))
+                        out.write(payload, 0, payload.size / 2)
+                        out.flush()
+                        return@use
+                    }
+                    val start = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+                    val slice = payload.copyOfRange(start, payload.size)
+                    val status = if (start > 0) "206 Partial Content" else "200 OK"
+                    val header = "HTTP/1.1 $status\r\nContent-Length: ${slice.size}\r\nConnection: close\r\n\r\n"
+                    out.write(header.toByteArray(StandardCharsets.US_ASCII))
+                    out.write(slice)
+                    out.flush()
+                }
+            }
+        }
+        serverThread.isDaemon = true
+        serverThread.start()
+        try {
+            val port = serverSocket.localPort
+            val dir = tempFolder.newFolder("retry_dl")
+            val part = File(dir, "model.bin.$validHash.part")
+            val target = File(dir, "model.bin")
+            val spec = EasygramAsrModels.ModelFile("model.bin", payload.size.toLong(), validHash, "http://127.0.0.1:$port/file")
+
+            var reportedBytes = 0L
+            var sleepCalls = 0
+            val result = AsrModelDownloader.downloadFile(
+                fileSpec = spec,
+                initialUrl = spec.urls[0],
+                part = part,
+                target = target,
+                currentDownloaded = 0L,
+                isCancelled = { false },
+                shouldAbortForMeteredNetwork = { false },
+                onDownloadedUpdate = { reportedBytes = it },
+                onProgressNotify = {},
+                clockMs = { 0L },
+                sleepMs = { sleepCalls++ },
+                logError = { _, _ -> },
+            )
+            assertEquals(EasygramAsrModelManager.ERROR_NONE, result)
+            assertEquals(2, requestCount.get())
+            assertTrue(sleepCalls > 0)
+            assertEquals(payload.size.toLong(), reportedBytes)
+            assertTrue(target.exists())
+            assertEquals(validHash, AsrModelDownloader.sha256(target))
+
+            // Switching to metered network during retry backoff aborts with ERROR_WIFI_REQUIRED.
+            failAllRequests.set(true)
+            var metered = false
+            val wifiResult = AsrModelDownloader.downloadFile(
+                fileSpec = spec,
+                initialUrl = spec.urls[0],
+                part = File(dir, "wifi.part"),
+                target = File(dir, "wifi.bin"),
+                currentDownloaded = 0L,
+                isCancelled = { false },
+                shouldAbortForMeteredNetwork = { metered },
+                onDownloadedUpdate = {},
+                onProgressNotify = {},
+                clockMs = { 0L },
+                sleepMs = { metered = true },
+                logError = { _, _ -> },
+            )
+            assertEquals(EasygramAsrModelManager.ERROR_WIFI_REQUIRED, wifiResult)
+
+            // Cancelling during retry backoff stops immediately with ERROR_NONE.
+            var cancelled = false
+            val cancelResult = AsrModelDownloader.downloadFile(
+                fileSpec = spec,
+                initialUrl = spec.urls[0],
+                part = File(dir, "cancel.part"),
+                target = File(dir, "cancel.bin"),
+                currentDownloaded = 0L,
+                isCancelled = { cancelled },
+                shouldAbortForMeteredNetwork = { false },
+                onDownloadedUpdate = {},
+                onProgressNotify = {},
+                clockMs = { 0L },
+                sleepMs = { cancelled = true },
+                logError = { _, _ -> },
+            )
+            assertEquals(EasygramAsrModelManager.ERROR_NONE, cancelResult)
+        } finally {
+            serverSocket.close()
+        }
+    }
 }

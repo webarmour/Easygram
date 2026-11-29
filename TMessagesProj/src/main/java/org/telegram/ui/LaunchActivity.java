@@ -2940,6 +2940,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 } else if (intent.getAction().equals("org.telegram.messenger.OPEN_ACCOUNT")) {
                     open_settings = 1;
+                } else if (intent.getAction().equals(org.telegram.easygram.asr.EasygramAsrDownloadService.ACTION_OPEN_ASR_SETTINGS)) {
+                    open_settings = 100;
                 } else if (intent.getAction().equals("new_dialog")) {
                     open_new_dialog = 1;
                 } else if (intent.getAction().startsWith("com.tmessages.openchat")) {
@@ -3233,6 +3235,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
 
                     fragment = null;
+                } else if (open_settings == 100) {
+                    if (getSafeLastFragment() instanceof org.telegram.easygram.asr.ui.EasygramAsrSettingsActivity) {
+                        fragment = null;
+                    } else {
+                        fragment = new org.telegram.easygram.asr.ui.EasygramAsrSettingsActivity();
+                    }
                 } else if (ApplicationLoader.applicationLoaderInstance != null) {
                     fragment = ApplicationLoader.applicationLoaderInstance.openSettings(open_settings);
                 } else {
@@ -3241,7 +3249,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 boolean closePreviousFinal = closePrevious;
                 if (open_settings == 6) {
                     getActionBarLayout().presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true));
-                } else {
+                } else if (fragment != null) {
                     AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, closePreviousFinal, false));
                 }
                 if (AndroidUtilities.isTablet()) {
