@@ -375,6 +375,19 @@ class EasygramAsrDownloadService : Service(), EasygramAsrModelManager.Listener {
             }
         }
 
+        /**
+         * Re-posts the ongoing progress notification, e.g. right after the user grants POST_NOTIFICATIONS
+         * (Android 13+ hides FGS notifications posted while the permission was missing).
+         */
+        @JvmStatic
+        fun refreshNotification() {
+            AndroidUtilities.runOnUIThread {
+                val running = instance ?: return@runOnUIThread
+                val snapshot = EasygramAsrModelManager.getDownloadSnapshot() ?: return@runOnUIThread
+                running.updateProgressNotification(snapshot, force = true)
+            }
+        }
+
         @JvmStatic
         fun clearResultNotification(context: Context) {
             try {
@@ -385,7 +398,12 @@ class EasygramAsrDownloadService : Service(), EasygramAsrModelManager.Listener {
         }
 
         private fun ensureNotificationChannel(): String {
-            NotificationsController.checkOtherNotificationsChannel()
+            try {
+                NotificationsController.checkOtherNotificationsChannel()
+            } catch (e: Throwable) {
+                // Never let channel bookkeeping prevent startForeground() from being called.
+                FileLog.e(e)
+            }
             return NotificationsController.OTHER_NOTIFICATIONS_CHANNEL ?: "Other3"
         }
 

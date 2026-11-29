@@ -913,6 +913,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             delegate.onPreAudioVideoRecord();
             calledRecordRunnable = true;
+            startedDraggingX = -1;
             if (slideText != null) {
                 slideText.setAlpha(1.0f);
                 slideText.setTranslationY(0);
@@ -959,7 +960,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
 
                 delegate.needStartRecordAudio(1);
-                startedDraggingX = -1;
                 TL_stories.StoryItem storyItem = delegate != null ? delegate.getReplyToStory() : null;
                 MediaController.getInstance().startRecording(currentAccount, dialog_id, replyingMessageObject, getThreadMessage(), storyItem, recordingGuid, true, parentFragment != null ? parentFragment.getMessageChatSendParams() : null, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
                 recordingAudioVideo = true;

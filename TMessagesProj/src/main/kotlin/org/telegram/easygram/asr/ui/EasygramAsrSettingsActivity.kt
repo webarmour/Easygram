@@ -8,7 +8,9 @@
 
 package org.telegram.easygram.asr.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -38,7 +40,9 @@ import org.telegram.ui.Cells.ShadowSectionCell
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
+import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.Components.PermissionRequest
 import org.telegram.ui.Components.RecyclerListView
 
 /**
@@ -51,6 +55,7 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
     private var listView: RecyclerListView? = null
     private var adapter: ListAdapter? = null
     private var screenVisible = false
+    private var notificationPermissionAsked = false
 
     private val ruModels = EasygramAsrModels.forLang(EasygramAsrModels.LANG_RU)
     private val enModels = EasygramAsrModels.forLang(EasygramAsrModels.LANG_EN)
@@ -309,10 +314,43 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
                 )
                 .setPositiveButton(LocaleController.getString(R.string.EasygramAsrDownload)) { _, _ ->
                     EasygramAsrModelManager.download(model, true)
+                    ensureNotificationPermission()
                 }
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .create()
             showDialog(dialog)
+        } else {
+            ensureNotificationPermission()
+        }
+    }
+
+    /**
+     * Android 13+ hides the foreground-service progress notification (it only shows up in the
+     * "Active apps" list) until POST_NOTIFICATIONS is granted, so ask for it once per screen when a
+     * background download actually starts.
+     */
+    private fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notificationPermissionAsked) {
+            return
+        }
+        val activity = parentActivity ?: return
+        if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        if (!EasygramAsrModelManager.hasActiveDownloads()) {
+            return
+        }
+        notificationPermissionAsked = true
+        PermissionRequest.requestPermission(Manifest.permission.POST_NOTIFICATIONS) { granted ->
+            if (granted == true) {
+                EasygramAsrDownloadService.refreshNotification()
+            } else if (parentActivity != null && fragmentView != null) {
+                BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.info,
+                    LocaleController.getString(R.string.EasygramAsrNotifPermission),
+                    LocaleController.getString(R.string.Settings),
+                ) { PermissionRequest.showPermissionSettings(Manifest.permission.POST_NOTIFICATIONS) }.show()
+            }
         }
     }
 

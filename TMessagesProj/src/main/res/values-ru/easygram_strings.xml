@@ -236,6 +236,7 @@
     <string name="EasygramAsrNotifDoneTitleMulti">Модели загружены</string>
     <string name="EasygramAsrNotifFailedTitle">Ошибка загрузки модели</string>
     <string name="EasygramAsrNotifFailedText">%1$s · %2$s</string>
+    <string name="EasygramAsrNotifPermission">Разрешите уведомления, чтобы видеть прогресс загрузки, когда приложение свёрнуто.</string>
     <string name="EasygramAsrModelsInfo">Лёгкие модели быстрее, оптимальные точнее. Используется отмеченная модель; пока она не загружена — другая загруженная модель этого языка.</string>
     <string name="EasygramAsrLidHeader">Определение языка по голосу</string>
     <string name="EasygramAsrLidInfo">Слушает начало сообщения и отличает русскую речь от английской по самому голосу — гораздо надёжнее, чем по переписке. Работает в автоматическом режиме и занимает доли секунды.</string>

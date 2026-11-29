@@ -236,6 +236,7 @@
     <string name="EasygramAsrNotifDoneTitleMulti">Models downloaded</string>
     <string name="EasygramAsrNotifFailedTitle">Model download failed</string>
     <string name="EasygramAsrNotifFailedText">%1$s · %2$s</string>
+    <string name="EasygramAsrNotifPermission">Allow notifications to see download progress while the app is in the background.</string>
     <string name="EasygramAsrModelsInfo">Lite models are faster, optimal ones are more accurate. The checked model is used; until it is downloaded, another downloaded model of the language is used.</string>
     <string name="EasygramAsrLidHeader">Language detection by voice</string>
     <string name="EasygramAsrLidInfo">Listens to the start of a message and tells Russian from English by the voice itself, much more reliably than by the chat. Used in the automatic mode and takes a fraction of a second.</string>
