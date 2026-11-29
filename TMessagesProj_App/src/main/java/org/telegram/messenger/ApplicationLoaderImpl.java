@@ -14,6 +14,12 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        EasygramChannel.onAppCreate(this);
+    }
+
+    @Override
     protected String onGetApplicationId() {
         return BuildConfig.APPLICATION_ID;
     }

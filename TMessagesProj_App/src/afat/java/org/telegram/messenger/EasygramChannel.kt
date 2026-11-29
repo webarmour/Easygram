@@ -9,6 +9,7 @@
 package org.telegram.messenger
 
 import android.app.Activity
+import android.content.Context
 import android.view.ViewGroup
 import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.BaseFragment
@@ -19,6 +20,11 @@ import org.telegram.ui.IUpdateLayout
 
 object EasygramChannel {
     private const val DONATE_URL = "https://boosty.to/webarmour/donate"
+
+    @JvmStatic
+    fun onAppCreate(context: Context) {
+        // Standalone APK build: no Play Billing reconciliation needed.
+    }
 
     @JvmStatic
     fun takeUpdateLayout(activity: Activity?, sideMenuContainer: ViewGroup?): IUpdateLayout? {
