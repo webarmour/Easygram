@@ -23,6 +23,8 @@ import org.telegram.messenger.LocaleController
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.R
 import org.telegram.messenger.Utilities
+import org.telegram.tgnet.SerializedData
+import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
@@ -175,26 +177,75 @@ object MessageHistoryDialog {
     }
 
     /**
-     * Reverses newest-first archive rows into chronological order and collapses consecutive rows
-     * that differ only in non-content metadata (views, reactions, etc.).
+     * Reverses newest-first archive rows and keeps the newest snapshot of each consecutive revision.
+     * Text and caption snapshots can have different edit timestamps for the same content.
      */
     @JvmStatic
     fun deduplicateVersions(rawVersions: List<TLRPC.Message>): ArrayList<TLRPC.Message> {
         val versions = ArrayList<TLRPC.Message>(rawVersions.size)
         for (i in rawVersions.indices.reversed()) {
             val version = rawVersions[i]
-            if (versions.isNotEmpty()) {
-                val prev = versions[versions.size - 1]
-                val sameText = (prev.message ?: "") == (version.message ?: "")
-                val sameMedia = (prev.media == null) == (version.media == null) &&
-                    (prev.media == null || prev.media.javaClass == version.media.javaClass)
-                if (sameText && sameMedia && prev.edit_date == version.edit_date) {
-                    versions[versions.size - 1] = version
-                    continue
-                }
+            val previous = versions.lastOrNull()
+            if (previous != null && sameVersionContent(previous, version)) {
+                versions[versions.lastIndex] = version
+            } else {
+                versions.add(version)
             }
-            versions.add(version)
         }
         return versions
+    }
+
+    private fun sameVersionContent(previous: TLRPC.Message, current: TLRPC.Message): Boolean {
+        if (previous.message.orEmpty() != current.message.orEmpty() ||
+            previous.invert_media != current.invert_media ||
+            !sameSerializedContent(previous.rich_message, current.rich_message)
+        ) {
+            return false
+        }
+
+        val previousEntities = previous.entities.orEmpty()
+        val currentEntities = current.entities.orEmpty()
+        if (previousEntities.size != currentEntities.size ||
+            previousEntities.indices.any { !sameSerializedContent(previousEntities[it], currentEntities[it]) }
+        ) {
+            return false
+        }
+
+        val previousMedia = previous.media?.takeUnless { it is TLRPC.TL_messageMediaEmpty }
+        val currentMedia = current.media?.takeUnless { it is TLRPC.TL_messageMediaEmpty }
+        if (previousMedia?.javaClass != currentMedia?.javaClass) return false
+        return when {
+            previousMedia == null && currentMedia == null -> true
+            previousMedia is TLRPC.TL_messageMediaPhoto && currentMedia is TLRPC.TL_messageMediaPhoto ->
+                previousMedia.photo?.id == currentMedia.photo?.id &&
+                    previousMedia.document?.id == currentMedia.document?.id &&
+                    previousMedia.spoiler == currentMedia.spoiler &&
+                    previousMedia.live_photo == currentMedia.live_photo &&
+                    previousMedia.ttl_seconds == currentMedia.ttl_seconds
+            previousMedia is TLRPC.TL_messageMediaDocument && currentMedia is TLRPC.TL_messageMediaDocument ->
+                previousMedia.document?.id == currentMedia.document?.id &&
+                    previousMedia.video_cover?.id == currentMedia.video_cover?.id &&
+                    previousMedia.video_timestamp == currentMedia.video_timestamp &&
+                    previousMedia.spoiler == currentMedia.spoiler &&
+                    previousMedia.live_photo == currentMedia.live_photo &&
+                    previousMedia.ttl_seconds == currentMedia.ttl_seconds
+            else -> previous.edit_date == current.edit_date
+        }
+    }
+
+    private fun sameSerializedContent(previous: TLObject?, current: TLObject?): Boolean {
+        if (previous === current) return true
+        if (previous == null || current == null || previous.javaClass != current.javaClass) return false
+
+        val previousData = SerializedData()
+        val currentData = SerializedData()
+        try {
+            previous.serializeToStream(previousData)
+            current.serializeToStream(currentData)
+            return previousData.toByteArray().contentEquals(currentData.toByteArray())
+        } finally {
+            previousData.cleanup()
+            currentData.cleanup()
+        }
     }
 }

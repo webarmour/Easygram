@@ -95,6 +95,63 @@ class ChatActivityDelegatesTest {
     }
 
     @Test
+    fun messageHistoryDialog_collapsesSnapshotsWithDifferentEditDates() {
+        val original = TLRPC.TL_message().apply { message = "first" }
+        val edited = TLRPC.TL_message().apply { message = "second" }
+        val confirmed = TLRPC.TL_message().apply {
+            message = "second"
+            media = TLRPC.TL_messageMediaEmpty()
+            edit_date = 200
+        }
+        val reverted = TLRPC.TL_message().apply {
+            message = "first"
+            edit_date = 300
+            localArchiveDeleted = true
+        }
+
+        assertEquals(listOf(original, confirmed), MessageHistoryDialog.deduplicateVersions(
+            listOf(confirmed, edited, original),
+        ))
+        assertEquals(listOf(original, confirmed, reverted), MessageHistoryDialog.deduplicateVersions(
+            listOf(reverted, confirmed, edited, original),
+        ))
+    }
+
+    @Test
+    fun messageHistoryDialog_keepsFormattingAndAttachmentEdits() {
+        val original = TLRPC.TL_message().apply {
+            message = "caption"
+            media = TLRPC.TL_messageMediaPhoto().apply {
+                photo = TLRPC.TL_photo().apply { id = 123L }
+            }
+        }
+        val formatted = TLRPC.TL_message().apply {
+            message = "caption"
+            media = original.media
+            entities.add(TLRPC.TL_messageEntityBold().apply { length = 7 })
+        }
+        val replaced = TLRPC.TL_message().apply {
+            message = "caption"
+            media = TLRPC.TL_messageMediaPhoto().apply {
+                photo = TLRPC.TL_photo().apply { id = 456L }
+            }
+            entities.add(TLRPC.TL_messageEntityBold().apply { length = 7 })
+        }
+        val confirmed = TLRPC.TL_message().apply {
+            message = "caption"
+            media = TLRPC.TL_messageMediaPhoto().apply {
+                photo = TLRPC.TL_photo().apply { id = 456L }
+            }
+            entities.add(TLRPC.TL_messageEntityBold().apply { length = 7 })
+            edit_date = 200
+        }
+
+        assertEquals(listOf(original, formatted, confirmed), MessageHistoryDialog.deduplicateVersions(
+            listOf(confirmed, replaced, formatted, original),
+        ))
+    }
+
+    @Test
     fun chatHeaderSwapHelper_computesSwapAndMargins() {
         assertTrue(ChatHeaderSwapHelper.shouldSwapCallForSearch(true, hasSearchIconItem = true, isOtherPrivateUser = true))
         assertFalse(ChatHeaderSwapHelper.shouldSwapCallForSearch(false, hasSearchIconItem = true, isOtherPrivateUser = true))
