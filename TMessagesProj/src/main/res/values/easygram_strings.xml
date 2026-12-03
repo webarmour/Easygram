@@ -323,13 +323,18 @@
     <string name="EasygramDictationTiming">Show text</string>
     <string name="EasygramDictationAfterRelease">After release</string>
     <string name="EasygramDictationLive">While speaking</string>
+    <string name="EasygramDictationLiveTelegram">While speaking (Telegram)</string>
     <string name="EasygramDictationMissingModel">Choose a downloaded model in On-device processing → Dictation.</string>
     <string name="EasygramDictationFailed">Couldn’t recognize speech</string>
     <string name="EasygramDictationSelectModel">Choose a model</string>
     <string name="EasygramDictationRecognizing">Recognizing…</string>
-    <string name="EasygramDictationTimingInfo">In a chat, tap the recording button to switch to dictation. Hold it to speak. Swipe up while holding to lock the recording, then tap Send to transcribe or Cancel to clear the input. After release shows the full result when recognition finishes. Live dictation is temporarily unavailable. You can edit and send the text once dictation ends.</string>
+    <string name="EasygramDictationTimingInfo">In a chat, tap the recording button to switch to dictation. Hold it to speak. Swipe up while holding to lock the recording, then tap Send to transcribe or Cancel to clear the input. After release shows the full result when recognition finishes. You can edit and send the text once dictation ends.</string>
+    <string name="EasygramDictationTimingTelegramInfo">The recording button switches only between voice and video messages. Hold voice recording and swipe up-left to dictate text live using Telegram models.</string>
     <string name="EasygramDictationModelsInfo">Choose one model for the language you want to dictate. Recognition runs on your device. Dictation and message transcription have independent model selections and can share downloaded files.</string>
     <string name="EasygramDictationProcess">Transcribe dictation</string>
+    <string name="EasygramAsrTelegramModels">Telegram models</string>
+    <string name="EasygramAsrTelegramModelsInfo">Official Telegram speech recognition models downloaded directly from Telegram servers.</string>
+    <string name="EasygramDictationTelegramModelsInfo">Telegram models work both in live swipe dictation and after-release mode.</string>
 
     <string name="MuteSchedule">Mute Schedule</string>
     <string name="NotificationMuteScheduleTitle">Notification Schedule</string>

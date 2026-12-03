@@ -8,7 +8,7 @@
 
 package org.easygram.gradle
 
-import com.android.build.gradle.LibraryExtension
+import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
@@ -23,12 +23,10 @@ import org.telegram.tasks.localization.GenerateLocalizationUtilsJavaTask
 class EasygramLibraryPlugin : Plugin<Project> {
 
     override fun apply(target: Project) {
-        target.pluginManager.apply("kotlin-android")
-
         target.tasks.withType(KotlinCompile::class.java).configureEach {
             compilerOptions {
-                jvmTarget.set(JvmTarget.JVM_1_8)
-                // video-message-recorder.aar is built with Kotlin 2.4 metadata while upstream builds with 2.1.
+                jvmTarget.set(JvmTarget.JVM_17)
+                // video-message-recorder.aar is built with Kotlin 2.4 metadata while upstream builds with 2.2.
                 freeCompilerArgs.add("-Xskip-metadata-version-check")
             }
         }
@@ -36,7 +34,7 @@ class EasygramLibraryPlugin : Plugin<Project> {
         val libs = target.extensions.findByType(VersionCatalogsExtension::class.java)?.named("libs")
         @Suppress("NewApi")
         val kotlinStdlib = libs?.findLibrary("kotlin-stdlib")?.orElse(null)
-            ?: "org.jetbrains.kotlin:kotlin-stdlib:2.1.0"
+            ?: "org.jetbrains.kotlin:kotlin-stdlib:2.2.10"
         @Suppress("NewApi")
         val photoPicker = libs?.findLibrary("androidx-photopicker")?.orElse(null)
             ?: "androidx.photopicker:photopicker:1.0.0-alpha02"

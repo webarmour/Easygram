@@ -760,7 +760,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
     }
 
     private int getMaxChats() {
-        return (ClientDefaults.LIST_PARTITION_V2 || getUserConfig().isPremium()) ? getMessagesController().dialogFiltersChatsLimitPremium : getMessagesController().dialogFiltersChatsLimitDefault;
+        return (ClientDefaults.LIST_PARTITION_V2 || getUserConfig().isPremium()) ? getMessagesController().config.dialogFiltersChatsLimitPremium.get() : getMessagesController().config.dialogFiltersChatsLimitDefault.get();
     }
 
     private void deselectAll(FolderBottomSheet.HeaderCell headerCell, boolean deselect) {

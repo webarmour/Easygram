@@ -8,7 +8,8 @@
 
 package org.easygram.gradle
 
-import com.android.build.gradle.BaseExtension
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import java.util.Properties
@@ -25,21 +26,34 @@ import java.util.Properties
 class EasygramAbisPlugin : Plugin<Project> {
 
     override fun apply(target: Project) {
-        val android = target.extensions.findByType(BaseExtension::class.java)
-            ?: error("Apply an Android plugin before org.easygram.abis")
-
         val localProps = EasygramLocalProperties.load(target)
         val debugAbis = resolveAbiList(target, localProps, "EASYGRAM_DEBUG_ABIS", "arm64-v8a")
         val releaseAbis = resolveAbiList(target, localProps, "EASYGRAM_RELEASE_ABIS", "armeabi-v7a,arm64-v8a")
 
-        // Clear any flavor-level ABI filters so they don't merge with buildType filters.
-        android.productFlavors.all {
-            ndk.abiFilters.clear()
-        }
+        val appExt = target.extensions.findByType(ApplicationExtension::class.java)
+        val libExt = target.extensions.findByType(LibraryExtension::class.java)
 
-        android.buildTypes.all {
-            ndk.abiFilters.clear()
-            ndk.abiFilters.addAll(if (name == "debug") debugAbis else releaseAbis)
+        when {
+            appExt != null -> {
+                // Clear any flavor-level ABI filters so they don't merge with buildType filters.
+                appExt.productFlavors.all {
+                    ndk.abiFilters.clear()
+                }
+                appExt.buildTypes.all {
+                    ndk.abiFilters.clear()
+                    ndk.abiFilters.addAll(if (name == "debug") debugAbis else releaseAbis)
+                }
+            }
+            libExt != null -> {
+                libExt.productFlavors.all {
+                    ndk.abiFilters.clear()
+                }
+                libExt.buildTypes.all {
+                    ndk.abiFilters.clear()
+                    ndk.abiFilters.addAll(if (name == "debug") debugAbis else releaseAbis)
+                }
+            }
+            else -> error("Apply an Android plugin before org.easygram.abis")
         }
     }
 

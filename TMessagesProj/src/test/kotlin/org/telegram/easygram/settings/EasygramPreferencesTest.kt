@@ -19,9 +19,15 @@ class EasygramPreferencesTest {
     fun parseOrder_defaultTabOrder() {
         val result = EasygramPreferences.parseOrder(
             EasygramPreferences.DEFAULT_TAB_ORDER,
-            EasygramPreferences.INDEX_PROFILE
+            EasygramPreferences.MAX_TAB_INDEX
         )
-        assertEquals(listOf(0, 1, 2, 3, 4), result)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), result)
+    }
+
+    @Test
+    fun parseOrder_legacyTabOrderAppendsNews() {
+        val result = EasygramPreferences.parseOrder("4,2,0,3,1", EasygramPreferences.MAX_TAB_INDEX)
+        assertEquals(listOf(4, 2, 0, 3, 1, 5), result)
     }
 
     @Test

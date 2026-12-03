@@ -53,6 +53,13 @@ object EasygramAsrTranscriber {
         if (!EasygramAsrSettings.isEnabled()) {
             return false
         }
+        val tgModelName = EasygramAsrSettings.getSelectedTelegramModelName()
+        if (!tgModelName.isNullOrEmpty()) {
+            val tgModel = org.telegram.ui.Dictation.DictationAsr.findModelByName(tgModelName)
+            if (tgModel != null && org.telegram.ui.Dictation.DictationAsr.isDownloaded(tgModel)) {
+                return false
+            }
+        }
         return EasygramAsrModelManager.readyModelFor(EasygramAsrModels.LANG_RU) != null ||
             EasygramAsrModelManager.readyModelFor(EasygramAsrModels.LANG_EN) != null
     }

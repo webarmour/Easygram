@@ -323,13 +323,18 @@
     <string name="EasygramDictationTiming">Показывать текст</string>
     <string name="EasygramDictationAfterRelease">После отпускания</string>
     <string name="EasygramDictationLive">Во время речи</string>
+    <string name="EasygramDictationLiveTelegram">Во время речи (Telegram)</string>
     <string name="EasygramDictationMissingModel">Выберите скачанную модель в разделе «Обработка на устройстве → Диктовка».</string>
     <string name="EasygramDictationFailed">Не удалось распознать речь</string>
     <string name="EasygramDictationSelectModel">Выбрать модель</string>
     <string name="EasygramDictationRecognizing">Распознаю…</string>
-    <string name="EasygramDictationTimingInfo">В чате коротким нажатием на кнопку записи переключитесь на диктовку, затем удерживайте кнопку и говорите. Чтобы закрепить запись, проведите пальцем вверх, не отпуская кнопку. Затем нажмите кнопку отправки для распознавания или «Отмена», чтобы очистить поле. В режиме «После отпускания» весь текст появится по завершении распознавания. Режим «Во время речи» временно недоступен. После завершения диктовки его можно отредактировать и отправить.</string>
+    <string name="EasygramDictationTimingInfo">В чате коротким нажатием на кнопку записи переключитесь на диктовку, затем удерживайте кнопку и говорите. Чтобы закрепить запись, проведите пальцем вверх, не отпуская кнопку. Затем нажмите кнопку отправки для распознавания или «Отмена», чтобы очистить поле. В режиме «После отпускания» весь текст появится по завершении распознавания. После завершения диктовки его можно отредактировать и отправить.</string>
+    <string name="EasygramDictationTimingTelegramInfo">Кнопка записи переключается только между голосовыми и видеосообщениями. Удерживайте запись голосового и смахните влево-вверх, чтобы диктовать текст в реальном времени моделями Telegram.</string>
     <string name="EasygramDictationModelsInfo">Выберите одну модель для языка, на котором будете диктовать. Распознавание идёт на устройстве. Модели для диктовки и расшифровки сообщений выбираются отдельно и могут использовать одни и те же скачанные файлы.</string>
     <string name="EasygramDictationProcess">Распознать диктовку</string>
+    <string name="EasygramAsrTelegramModels">Модели Telegram</string>
+    <string name="EasygramAsrTelegramModelsInfo">Официальные модели распознавания речи Telegram, загружаемые напрямую с серверов Telegram.</string>
+    <string name="EasygramDictationTelegramModelsInfo">Модели Telegram работают как при живой диктовке свайпом, так и в режиме после отпускания.</string>
 
     <string name="MuteSchedule">По графику</string>
     <string name="NotificationMuteScheduleTitle">Уведомления по графику</string>

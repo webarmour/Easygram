@@ -16,14 +16,19 @@ import android.media.MediaRecorder
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessagesController
+import org.telegram.ui.Dictation.DictationAsr
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.sqrt
 
-/** Captures microphone PCM and submits it to the shared local ASR engine. */
-class EasygramDictation(
-    private val model: EasygramAsrModels.Model,
+/** Captures microphone PCM and submits it to the shared local ASR engine (or a Telegram DictationAsr model). */
+class EasygramDictation @JvmOverloads constructor(
+    private val model: EasygramAsrModels.Model?,
     private val live: Boolean,
     private val listener: Listener,
+    private val telegramModel: DictationAsr.Model? = null,
 ) {
     interface Listener {
         fun onText(text: String)
@@ -33,6 +38,8 @@ class EasygramDictation(
     }
 
     private val cancelled = AtomicBoolean()
+    private val activeTelegramCancel = AtomicReference<Runnable?>(null)
+    private val activeTelegramLatch = AtomicReference<CountDownLatch?>(null)
     @Volatile
     private var stopped = false
     // Accessed only on the recognizer queue.
@@ -49,6 +56,8 @@ class EasygramDictation(
     fun cancel() {
         cancelled.set(true)
         stop()
+        activeTelegramCancel.getAndSet(null)?.run()
+        activeTelegramLatch.getAndSet(null)?.countDown()
     }
 
     @SuppressLint("MissingPermission") // The composer checks RECORD_AUDIO before starting.
@@ -138,12 +147,22 @@ class EasygramDictation(
             if (cancelled.get() || decodeFailed) {
                 return@postRunnable
             }
+            val tgModel = telegramModel
+            if (tgModel != null) {
+                submitTelegram(tgModel, samples)
+                return@postRunnable
+            }
+            val localModel = model
+            if (localModel == null) {
+                decodeFailed = true
+                return@postRunnable
+            }
             try {
-                if (!EasygramAsrModelManager.isReady(model)) {
+                if (!EasygramAsrModelManager.isReady(localModel)) {
                     decodeFailed = true
                     return@postRunnable
                 }
-                val text = EasygramAsrEngine.transcribe(model, samples, cancelled, null)
+                val text = EasygramAsrEngine.transcribe(localModel, samples, cancelled, null)
                 if (!text.isNullOrEmpty()) {
                     AndroidUtilities.runOnUIThread {
                         if (!cancelled.get()) {
@@ -158,13 +177,95 @@ class EasygramDictation(
         }
     }
 
+    private fun submitTelegram(tgModel: DictationAsr.Model, samples: FloatArray) {
+        if (!DictationAsr.isDownloaded(tgModel)) {
+            decodeFailed = true
+            return
+        }
+        val route = DictationAsr.routeForModel(tgModel, null)
+        if (route == null) {
+            decodeFailed = true
+            return
+        }
+        val latch = CountDownLatch(1)
+        val resultText = AtomicReference<String?>(null)
+        val failed = AtomicBoolean(false)
+        activeTelegramLatch.set(latch)
+        AndroidUtilities.runOnUIThread {
+            if (cancelled.get()) {
+                latch.countDown()
+                return@runOnUIThread
+            }
+            val cancelFn = DictationAsr.transcribe(samples, route, object : DictationAsr.FileListener {
+                override fun onText(text: String?, words: IntArray?, done: Boolean) {
+                    if (!done) {
+                        return
+                    }
+                    if (text == null) {
+                        failed.set(true)
+                    } else {
+                        resultText.set(text)
+                    }
+                    latch.countDown()
+                }
+            })
+            activeTelegramCancel.set(cancelFn)
+            if (cancelled.get()) {
+                activeTelegramCancel.getAndSet(null)?.run()
+                latch.countDown()
+            }
+        }
+        try {
+            if (!latch.await(120L, TimeUnit.SECONDS)) {
+                failed.set(true)
+            }
+        } catch (_: InterruptedException) {
+            failed.set(true)
+        } finally {
+            activeTelegramCancel.getAndSet(null)
+            activeTelegramLatch.compareAndSet(latch, null)
+        }
+        if (cancelled.get()) {
+            return
+        }
+        if (failed.get()) {
+            decodeFailed = true
+            return
+        }
+        val text = resultText.get()
+        if (!text.isNullOrEmpty()) {
+            AndroidUtilities.runOnUIThread {
+                if (!cancelled.get()) {
+                    listener.onText(text)
+                }
+            }
+        }
+    }
+
     companion object {
+        const val MODE_AFTER_RELEASE = 0
+        const val MODE_TELEGRAM_LIVE = 1
+
         private const val RATE = EasygramAsrAudio.SAMPLE_RATE
         private const val MAX_SAMPLES = 60 * RATE
         private const val CHUNK_SAMPLES = 2 * RATE
         private const val MODEL = "easygramDictationModel"
+        private const val TELEGRAM_MODEL = "easygramDictationTelegramModel"
+        private const val MODE = "easygramDictationMode"
 
         private fun settings(): SharedPreferences = MessagesController.getGlobalMainSettings()
+
+        @JvmStatic
+        fun getMode(): Int = settings().getInt(MODE, MODE_AFTER_RELEASE)
+
+        @JvmStatic
+        fun setMode(mode: Int) {
+            val normalized = if (mode == MODE_TELEGRAM_LIVE) MODE_TELEGRAM_LIVE else MODE_AFTER_RELEASE
+            settings().edit().putInt(MODE, normalized).apply()
+        }
+
+        @JvmStatic
+        fun isTelegramLiveMode(): Boolean = getMode() == MODE_TELEGRAM_LIVE
 
         @JvmStatic
         fun getModel(): EasygramAsrModels.Model? =
@@ -172,7 +273,38 @@ class EasygramDictation(
 
         @JvmStatic
         fun setModel(model: EasygramAsrModels.Model) {
-            settings().edit().putString(MODEL, model.id).apply()
+            settings().edit()
+                .putString(MODEL, model.id)
+                .remove(TELEGRAM_MODEL)
+                .apply()
+        }
+
+        @JvmStatic
+        fun getTelegramModelName(): String? = settings().getString(TELEGRAM_MODEL, null)
+
+        @JvmStatic
+        fun setTelegramModelName(name: String?) {
+            val editor = settings().edit()
+            if (name.isNullOrEmpty()) {
+                editor.remove(TELEGRAM_MODEL)
+            } else {
+                editor.putString(TELEGRAM_MODEL, name)
+                editor.remove(MODEL)
+            }
+            editor.apply()
+        }
+
+        @JvmStatic
+        fun getTelegramModel(): DictationAsr.Model? = DictationAsr.findModelByName(getTelegramModelName())
+
+        @JvmStatic
+        fun hasReadyModel(): Boolean {
+            val tg = getTelegramModel()
+            if (tg != null && DictationAsr.isDownloaded(tg)) {
+                return true
+            }
+            val local = getModel()
+            return local != null && EasygramAsrModelManager.isReady(local)
         }
 
         @JvmStatic

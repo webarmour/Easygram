@@ -274,6 +274,7 @@ class OtherSettingsActivity : BaseFragment() {
                 UserConfig.getInstance(currentAccount).setShowCallsTab(next)
             }
             EasygramPreferences.INDEX_PROFILE -> editor.putBoolean(EasygramPreferences.KEY_TAB_PROFILE, next)
+            EasygramPreferences.INDEX_NEWS -> editor.putBoolean(EasygramPreferences.KEY_TAB_NEWS, next)
         }
         editor.apply()
         cell.setChecked(next)
@@ -458,6 +459,7 @@ class OtherSettingsActivity : BaseFragment() {
                         EasygramPreferences.INDEX_CONTACTS -> LocaleController.getString(R.string.MainTabsContacts)
                         EasygramPreferences.INDEX_CALLS -> LocaleController.getString(R.string.MainTabsCalls)
                         EasygramPreferences.INDEX_SETTINGS -> LocaleController.getString(R.string.Settings)
+                        EasygramPreferences.INDEX_NEWS -> LocaleController.getString(R.string.NewsTitle)
                         else -> LocaleController.getString(R.string.MainTabsProfile)
                     }
                     val checked = EasygramPreferences.isTabEnabled(index, preferences(), currentAccount)

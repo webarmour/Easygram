@@ -35,6 +35,7 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RecyclerListView
+import org.telegram.ui.Dictation.DictationAsr
 
 /**
  * Settings → Local AI: on-device speech recognition features and model storage.
@@ -44,6 +45,13 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
     private var listView: RecyclerListView? = null
     private var adapter: ListAdapter? = null
     private var lastShownDownloadPercent = -1
+
+    private val telegramListener = Runnable {
+        val listAdapter = adapter ?: return@Runnable
+        listAdapter.notifyItemChanged(voiceRow)
+        listAdapter.notifyItemChanged(dictationRow)
+        listAdapter.notifyItemChanged(storageRow)
+    }
 
     private var rowCount = 0
     private var voiceHeaderRow = 0
@@ -70,11 +78,13 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
     override fun onFragmentCreate(): Boolean {
         updateRows()
         EasygramAsrModelManager.addListener(this)
+        DictationAsr.addListener(telegramListener)
         return super.onFragmentCreate()
     }
 
     override fun onFragmentDestroy() {
         EasygramAsrModelManager.removeListener(this)
+        DictationAsr.removeListener(telegramListener)
         super.onFragmentDestroy()
     }
 
@@ -136,7 +146,8 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                 voiceRow -> presentFragment(EasygramAsrSettingsActivity())
                 dictationRow -> presentFragment(EasygramAsrSettingsActivity(true))
                 deleteAllRow -> {
-                    if (EasygramAsrModelManager.getUsedSpace() == 0L) {
+                    val totalUsed = EasygramAsrModelManager.getUsedSpace() + DictationAsr.getUsedSpace()
+                    if (totalUsed == 0L) {
                         return@setOnItemClickListener
                     }
                     val dialog = AlertDialog.Builder(context)
@@ -144,6 +155,9 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                         .setMessage(LocaleController.getString(R.string.EasygramAsrDeleteAllConfirm))
                         .setPositiveButton(LocaleController.getString(R.string.Delete)) { _, _ ->
                             EasygramAsrModelManager.deleteAll()
+                            EasygramAsrSettings.setSelectedTelegramModelName(null)
+                            EasygramDictation.setTelegramModelName(null)
+                            DictationAsr.deleteAll()
                             for (a in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
                                 if (UserConfig.getInstance(a).isClientActivated) {
                                     NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL)
@@ -209,19 +223,12 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                 TYPE_FEATURE -> {
                     val cell = holder.itemView as TextCell
                     if (position == dictationRow) {
-                        val model = EasygramDictation.getModel()
-                        val modelState = model?.let { EasygramAsrModelManager.getState(it) } ?: EasygramAsrModelManager.STATE_NONE
-                        val status = when {
-                            model == null -> LocaleController.getString(R.string.EasygramDictationSelectModel)
-                            modelState == EasygramAsrModelManager.STATE_DOWNLOADING || modelState == EasygramAsrModelManager.STATE_QUEUED ->
-                                LocaleController.formatString(
-                                    R.string.EasygramLocalAiDownloading,
-                                    (EasygramAsrModelManager.getProgress(model) * 100f).toInt().coerceIn(0, 100),
-                                )
-                            EasygramAsrModelManager.isReady(model) -> model.title
-                            else -> LocaleController.formatString(R.string.EasygramAsrNotDownloaded, model.title)
-                        }
-                        cell.setTextAndValueAndIcon(LocaleController.getString(R.string.EasygramDictationTitle), status, R.drawable.input_dictation, false)
+                        cell.setTextAndValueAndIcon(
+                            LocaleController.getString(R.string.EasygramDictationTitle),
+                            dictationStatus(),
+                            R.drawable.easygram_settings_dictation,
+                            false,
+                        )
                     } else {
                         cell.setTextAndValueAndIcon(LocaleController.getString(R.string.EasygramAsrTitle), voiceStatus(), R.drawable.settings_asr, true)
                     }
@@ -233,7 +240,7 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                         cell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
                         cell.setTextAndValue(
                             LocaleController.getString(R.string.EasygramAsrStorage),
-                            AndroidUtilities.formatFileSize(EasygramAsrModelManager.getUsedSpace()),
+                            AndroidUtilities.formatFileSize(EasygramAsrModelManager.getUsedSpace() + DictationAsr.getUsedSpace()),
                             true,
                         )
                     } else {
@@ -259,6 +266,52 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         private const val TYPE_SHADOW = 3
         private const val TYPE_SETTING = 4
 
+        private fun dictationStatus(): String {
+            val tgModel = EasygramDictation.getTelegramModel()
+            if (tgModel != null) {
+                return when {
+                    DictationAsr.isDownloading(tgModel) -> LocaleController.formatString(
+                        R.string.EasygramLocalAiDownloading,
+                        (DictationAsr.progress(tgModel) * 100f).toInt().coerceIn(0, 100),
+                    )
+                    DictationAsr.isDownloaded(tgModel) -> TelegramAsrModelCell.formatTitle(tgModel)
+                    else -> LocaleController.formatString(
+                        R.string.EasygramAsrNotDownloaded,
+                        TelegramAsrModelCell.formatTitle(tgModel),
+                    )
+                }
+            }
+            if (EasygramDictation.isTelegramLiveMode()) {
+                val all = DictationAsr.models() ?: emptyArray()
+                for (m in all) {
+                    if (DictationAsr.isDownloading(m)) {
+                        return LocaleController.formatString(
+                            R.string.EasygramLocalAiDownloading,
+                            (DictationAsr.progress(m) * 100f).toInt().coerceIn(0, 100),
+                        )
+                    }
+                }
+                for (m in all) {
+                    if (DictationAsr.isDownloaded(m)) {
+                        return TelegramAsrModelCell.formatTitle(m)
+                    }
+                }
+                return LocaleController.getString(R.string.EasygramDictationLiveTelegram)
+            }
+            val model = EasygramDictation.getModel()
+            val modelState = model?.let { EasygramAsrModelManager.getState(it) } ?: EasygramAsrModelManager.STATE_NONE
+            return when {
+                model == null -> LocaleController.getString(R.string.EasygramDictationSelectModel)
+                modelState == EasygramAsrModelManager.STATE_DOWNLOADING || modelState == EasygramAsrModelManager.STATE_QUEUED ->
+                    LocaleController.formatString(
+                        R.string.EasygramLocalAiDownloading,
+                        (EasygramAsrModelManager.getProgress(model) * 100f).toInt().coerceIn(0, 100),
+                    )
+                EasygramAsrModelManager.isReady(model) -> model.title
+                else -> LocaleController.formatString(R.string.EasygramAsrNotDownloaded, model.title)
+            }
+        }
+
         /** "Off", active download progress, "No model downloaded" or the downloaded models in use. */
         private fun voiceStatus(): String {
             val snapshot = EasygramAsrModelManager.getDownloadSnapshot()
@@ -268,8 +321,23 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                     (snapshot.progress * 100f).toInt().coerceIn(0, 100),
                 )
             }
+            val allTg = DictationAsr.models() ?: emptyArray()
+            for (m in allTg) {
+                if (DictationAsr.isDownloading(m)) {
+                    return LocaleController.formatString(
+                        R.string.EasygramLocalAiDownloading,
+                        (DictationAsr.progress(m) * 100f).toInt().coerceIn(0, 100),
+                    )
+                }
+            }
             if (!EasygramAsrSettings.isEnabled()) {
                 return LocaleController.getString(R.string.EasygramLocalAiOff)
+            }
+            if (EasygramAsrSettings.isUsingTelegramModel()) {
+                val tg = DictationAsr.findModelByName(EasygramAsrSettings.getSelectedTelegramModelName())
+                if (tg != null && DictationAsr.isDownloaded(tg)) {
+                    return TelegramAsrModelCell.formatTitle(tg)
+                }
             }
             val sb = StringBuilder()
             for (lang in arrayOf(EasygramAsrModels.LANG_RU, EasygramAsrModels.LANG_EN)) {

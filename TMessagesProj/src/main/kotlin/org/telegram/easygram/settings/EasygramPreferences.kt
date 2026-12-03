@@ -43,16 +43,19 @@ object EasygramPreferences {
     const val KEY_TAB_CALLS = "easygram_tab_calls"
     const val KEY_TAB_SETTINGS = "easygram_tab_settings"
     const val KEY_TAB_PROFILE = "easygram_tab_profile"
+    const val KEY_TAB_NEWS = "easygram_tab_news"
 
     const val KEY_TAB_ORDER = "easygram_tab_order"
     const val KEY_HIDE_NAV_LABELS = "easygram_hide_nav_labels"
-    const val DEFAULT_TAB_ORDER = "0,1,2,3,4"
+    const val DEFAULT_TAB_ORDER = "0,1,2,3,4,5"
 
     const val INDEX_CHATS = 0
     const val INDEX_CONTACTS = 1
     const val INDEX_CALLS = 2
     const val INDEX_SETTINGS = 3
     const val INDEX_PROFILE = 4
+    const val INDEX_NEWS = 5
+    const val MAX_TAB_INDEX = INDEX_NEWS
 
     const val KEY_PHOTO_MENU_ORDER = "easygram_photo_menu_order"
     const val DEFAULT_PHOTO_MENU_ORDER = "0,1,2,3,4,5,6,7"
@@ -379,6 +382,7 @@ object EasygramPreferences {
             INDEX_CALLS -> prefs.getBoolean(KEY_TAB_CALLS, UserConfig.getInstance(currentAccount).showCallsTab)
             INDEX_SETTINGS -> true
             INDEX_PROFILE -> prefs.getBoolean(KEY_TAB_PROFILE, true)
+            INDEX_NEWS -> prefs.getBoolean(KEY_TAB_NEWS, false)
             else -> true
         }
     }
@@ -386,7 +390,7 @@ object EasygramPreferences {
     @JvmStatic
     fun getEnabledTabsCount(prefs: SharedPreferences, currentAccount: Int): Int {
         var count = 0
-        for (i in 0..INDEX_PROFILE) {
+        for (i in 0..MAX_TAB_INDEX) {
             if (isTabEnabled(i, prefs, currentAccount)) count++
         }
         return count
@@ -394,7 +398,7 @@ object EasygramPreferences {
 
     @JvmStatic
     fun getTabOrder(prefs: SharedPreferences): MutableList<Int> {
-        return parseOrder(prefs.getString(KEY_TAB_ORDER, DEFAULT_TAB_ORDER), INDEX_PROFILE)
+        return parseOrder(prefs.getString(KEY_TAB_ORDER, DEFAULT_TAB_ORDER), MAX_TAB_INDEX)
     }
 
     @JvmStatic

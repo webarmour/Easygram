@@ -30,6 +30,7 @@ object EasygramAsrSettings {
 
     private const val KEY_ENABLED = "easygram_asr_enabled"
     private const val KEY_MODEL_PREFIX = "easygram_asr_model_"
+    private const val KEY_TELEGRAM_MODEL = "easygram_asr_tg_model"
     private const val KEY_LANG_MODE = "easygram_asr_lang_mode"
     private const val KEY_PERF = "easygram_asr_perf"
     private const val KEY_WIFI_ONLY = "easygram_asr_wifi_only"
@@ -74,8 +75,29 @@ object EasygramAsrSettings {
 
     @JvmStatic
     fun setSelectedModelId(lang: String, id: String) {
-        prefs().edit().putString(KEY_MODEL_PREFIX + lang, id).apply()
+        prefs().edit()
+            .putString(KEY_MODEL_PREFIX + lang, id)
+            .remove(KEY_TELEGRAM_MODEL)
+            .apply()
     }
+
+    /** Name of the selected official Telegram ASR model for voice transcription, or null when using Easygram models. */
+    @JvmStatic
+    fun getSelectedTelegramModelName(): String? = prefs().getString(KEY_TELEGRAM_MODEL, null)
+
+    @JvmStatic
+    fun setSelectedTelegramModelName(name: String?) {
+        val editor = prefs().edit()
+        if (name.isNullOrEmpty()) {
+            editor.remove(KEY_TELEGRAM_MODEL)
+        } else {
+            editor.putString(KEY_TELEGRAM_MODEL, name)
+        }
+        editor.apply()
+    }
+
+    @JvmStatic
+    fun isUsingTelegramModel(): Boolean = !getSelectedTelegramModelName().isNullOrEmpty()
 
     @JvmStatic
     fun getLangMode(): Int = prefs().getInt(KEY_LANG_MODE, LANG_AUTO)

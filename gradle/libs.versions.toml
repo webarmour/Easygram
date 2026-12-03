@@ -8,8 +8,8 @@
 # Upstream Telegram dependencies remain in TMessagesProj/build.gradle to keep upstream merges clean.
 
 [versions]
-kotlin = "2.1.0"
-agp = "8.13.2"
+kotlin = "2.2.10"
+agp = "9.5.2"
 photopicker = "1.0.0-alpha02"
 desugarJdkLibs = "2.1.5"
 junit = "4.13.2"

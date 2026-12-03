@@ -90,7 +90,6 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
-import org.telegram.messenger.camera.Camera2Session;
 import org.telegram.messenger.camera.CameraController;
 import org.telegram.messenger.camera.CameraInfo;
 import org.telegram.messenger.camera.CameraSession;
@@ -182,14 +181,16 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     private CameraGLThread cameraThread;
     private Size[] previewSize = new Size[2];
     private Size pictureSize;
-    private Size aspectRatio = SharedConfig.roundCamera16to9 ? new Size(16, 9) : new Size(4, 3);
+    private static final int LEGACY_ROUND_VIDEO_SIZE = 384;
+    private static final int LEGACY_ROUND_VIDEO_BITRATE = 1000;
+    private static final int LEGACY_ROUND_AUDIO_BITRATE = 64;
+
+    private Size aspectRatio = new Size(16, 9);
     private TextureView textureView;
     private BackupImageView textureOverlayView;
-    private final boolean useCamera2 = SharedConfig.isUsingCamera2(currentAccount);
+    private final boolean useCamera2 = false;
     private CameraSession cameraSession;
     private boolean bothCameras;
-    private Camera2Session[] camera2Sessions = new Camera2Session[2];
-    private Camera2Session camera2SessionCurrent;
     private boolean needDrawFlickerStub;
     private volatile long legacyCameraSwitchStartedNs;
     private volatile int legacyCameraSwitchSequence;
@@ -198,11 +199,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     private volatile String legacyCameraSwitchPath;
 
     private boolean isCameraSessionInitiated() {
-        if (useCamera2) {
-            return camera2SessionCurrent != null && camera2SessionCurrent.isInitiated();
-        } else {
-            return cameraSession != null && cameraSession.isInitied();
-        }
+        return cameraSession != null && cameraSession.isInitied();
     }
 
     private float panTranslationY;
@@ -463,20 +460,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             }
         }
 
-        if (useCamera2) {
-            if (camera2Sessions[1] != null) {
-                camera2Sessions[1].setFlash(flashing && !isFrontface && recording);
-            }
-        } else {
-            if (cameraSession != null) {
-//                final String mode = (
-//                    (flashing && !isFrontface && recording) ?
-//                        (cameraSession.availableFlashModes != null && cameraSession.availableFlashModes.contains(Camera.Parameters.FLASH_MODE_TORCH) ? Camera.Parameters.FLASH_MODE_TORCH : Camera.Parameters.FLASH_MODE_ON) :
-//                        Camera.Parameters.FLASH_MODE_OFF
-//                );
-//                cameraSession.setCurrentFlashMode(mode);
-                cameraSession.setTorchEnabled(flashing && !isFrontface && recording);
-            }
+        if (cameraSession != null) {
+            cameraSession.setTorchEnabled(flashing && !isFrontface && recording);
         }
 
         if (flashButton != null && (wasFlashing == null || wasFlashing != flashing)) {
@@ -610,18 +595,9 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     public void destroy(boolean async) {
         roundVideoSession.onDestroy();
-        if (useCamera2) {
-            for (int a = 0; a < camera2Sessions.length; ++a) {
-                if (camera2Sessions[a] != null) {
-                    camera2Sessions[a].destroy(async);
-                    camera2Sessions[a] = null;
-                }
-            }
-        } else {
-            if (cameraSession != null) {
-                cameraSession.destroy();
-                CameraController.getInstance().close(cameraSession, !async ? new CountDownLatch(1) : null, null);
-            }
+        if (cameraSession != null) {
+            cameraSession.destroy();
+            CameraController.getInstance().close(cameraSession, !async ? new CountDownLatch(1) : null, null);
         }
     }
 
@@ -797,38 +773,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("InstantCamera show round camera " + cameraFile.getAbsolutePath());
         }
-
-        if (useCamera2) {
-            bothCameras = DualCameraView.roundDualAvailableStatic(getContext());
-            if (bothCameras) {
-                for (int a = 0; a < 2; ++a) {
-                    if (camera2Sessions[a] == null) {
-                        camera2Sessions[a] = Camera2Session.create(a == 0, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
-                        if (camera2Sessions[a] != null) {
-                            camera2Sessions[a].setRecordingVideo(true);
-                            previewSize[a] = new Size(camera2Sessions[a].getPreviewWidth(), camera2Sessions[a].getPreviewHeight());
-                        }
-                    }
-                }
-                updateFlash();
-                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1];
-                if (camera2SessionCurrent != null && camera2Sessions[isFrontface ? 1 : 0] == null) {
-                    bothCameras = false;
-                }
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("InstantCamera legacy switch capability: dual=" + bothCameras
-                            + ", initialFacing=" + (isFrontface ? "FRONT" : "BACK")
-                            + ", frontSession=" + (camera2Sessions[0] != null)
-                            + ", backSession=" + (camera2Sessions[1] != null));
-                }
-                if (camera2SessionCurrent == null) return;
-            } else {
-                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1] = Camera2Session.create(isFrontface, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
-                if (camera2SessionCurrent == null) return;
-                camera2SessionCurrent.setRecordingVideo(true);
-                previewSize[0] = new Size(camera2SessionCurrent.getPreviewWidth(), camera2SessionCurrent.getPreviewHeight());
-            }
-        }
         textureView = new TextureView(getContext());
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
@@ -862,17 +806,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                     cameraThread.shutdown(0, true, 0, 0, 0, 0);
                     cameraThread = null;
                 }
-                if (useCamera2) {
-                    for (int a = 0; a < camera2Sessions.length; ++a) {
-                        if (camera2Sessions[a] != null) {
-                            camera2Sessions[a].destroy(false);
-                            camera2Sessions[a] = null;
-                        }
-                    }
-                } else {
-                    if (cameraSession != null) {
-                        CameraController.getInstance().close(cameraSession, null, null);
-                    }
+                if (cameraSession != null) {
+                    CameraController.getInstance().close(cameraSession, null, null);
                 }
                 return true;
             }
@@ -902,10 +837,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             animatorSet.removeAllListeners();
             animatorSet.cancel();
         }
-        PipRoundVideoView pipRoundVideoView = PipRoundVideoView.getInstance();
-        if (pipRoundVideoView != null) {
-            pipRoundVideoView.showTemporary(!open);
-        }
+        MediaController.getInstance().setRoundPipHidden(open);
         if (open && !opened) {
             cameraContainer.setTranslationX(0);
             textureOverlayView.setTranslationX(0);
@@ -1310,33 +1242,10 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         }
         isFrontface = !isFrontface;
         updateFlash();
-        if (useCamera2) {
-            if (bothCameras) {
-                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1];
-                cameraThread.flipSurfaces();
-                return;
-            } else {
-                if (camera2SessionCurrent != null) {
-                    camera2SessionCurrent.destroy(false);
-                    camera2SessionCurrent = null;
-                    camera2Sessions[isFrontface ? 1 : 0] = null;
-                }
-                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1] = Camera2Session.create(isFrontface, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
-                if (camera2SessionCurrent == null) {
-                    legacyCameraSwitchAwaitingFrame = false;
-                    logLegacyCameraSwitchStage("failed: Camera2Session.create returned null");
-                    return;
-                }
-                camera2SessionCurrent.setRecordingVideo(true);
-                previewSize[0] = new Size(camera2SessionCurrent.getPreviewWidth(), camera2SessionCurrent.getPreviewHeight());
-                cameraThread.setCurrentSession(camera2SessionCurrent);
-            }
-        } else {
-            if (cameraSession != null) {
-                cameraSession.destroy();
-                CameraController.getInstance().close(cameraSession, null, null);
-                cameraSession = null;
-            }
+        if (cameraSession != null) {
+            cameraSession.destroy();
+            CameraController.getInstance().close(cameraSession, null, null);
+            cameraSession = null;
         }
         initCamera();
         cameraReady = false;
@@ -1474,9 +1383,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     @Deprecated // used for old Camera1 API only
     private boolean allowBigSizeCamera() {
-        if (SharedConfig.bigCameraForRound) {
-            return true;
-        }
         if (SharedConfig.deviceIsAboveAverage()) {
             return true;
         }
@@ -1521,23 +1427,12 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 logLegacyCameraSwitchStage("camera open submitted: surface=" + index);
             }
 
-            if (useCamera2) {
-                if (bothCameras) {
-                    if (camera2Sessions[index] != null) {
-                        camera2Sessions[index].open(surfaceTexture);
-                    }
-                } else {
-                    if (index == 1) return;
-                    cameraThread.setCurrentSession(camera2SessionCurrent);
-                    camera2SessionCurrent.open(surfaceTexture);
-                }
-            } else {
-                if (index == 1) return;
-                surfaceTexture.setDefaultBufferSize(previewSize[0].getWidth(), previewSize[0].getHeight());
-                cameraSession = new CameraSession(selectedCamera, previewSize[0], pictureSize, ImageFormat.JPEG, true);
-                updateFlash();
-                cameraThread.setCurrentSession(cameraSession);
-                CameraController.getInstance().openRound(cameraSession, surfaceTexture, () -> {
+            if (index == 1) return;
+            surfaceTexture.setDefaultBufferSize(previewSize[0].getWidth(), previewSize[0].getHeight());
+            cameraSession = new CameraSession(selectedCamera, previewSize[0], pictureSize, ImageFormat.JPEG, true);
+            updateFlash();
+            cameraThread.setCurrentSession(cameraSession);
+            CameraController.getInstance().openRound(cameraSession, surfaceTexture, () -> {
                     if (cameraSession != null) {
                         updateFlash();
 
@@ -1577,7 +1472,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                         cameraThread.setCurrentSession(cameraSession);
                     }
                 });
-            }
         });
     }
 
@@ -1949,13 +1843,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             }
         }
 
-        public void setCurrentSession(Camera2Session session) {
-            Handler handler = getHandler();
-            if (handler != null) {
-                sendMessage(handler.obtainMessage(DO_SETSESSION_MESSAGE, session), 0);
-            }
-        }
-
         public void flipSurfaces() {
             Handler handler = getHandler();
             if (handler != null) {
@@ -2005,8 +1892,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 int orientation;
                 if (currentSession instanceof CameraSession) {
                     orientation = ((CameraSession) currentSession).getCurrentOrientation();
-                } else if (currentSession instanceof Camera2Session) {
-                    orientation = ((Camera2Session) currentSession).getCurrentOrientation();
                 } else {
                     orientation = 0;
                 }
@@ -2150,8 +2035,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                         int rotationAngle;
                         if (currentSession instanceof CameraSession) {
                             rotationAngle = ((CameraSession) currentSession).getWorldAngle();
-                        } else if (currentSession instanceof Camera2Session) {
-                            rotationAngle = ((Camera2Session) currentSession).getRoundVideoRotationAngle();
                         } else {
                             rotationAngle = 0;
                         }
@@ -2394,7 +2277,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         private int alphaHandle;
         private int zeroTimeStamps;
         private Integer lastCameraId = 0;
-        private InstantCameraVideoEncoderOverlayHelper overlayHelper;
 
         private AudioRecord audioRecorder;
 
@@ -2525,8 +2407,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             }
 
             started = true;
-            int resolution = MessagesController.getInstance(currentAccount).roundVideoSize;
-            int bitrate = MessagesController.getInstance(currentAccount).roundVideoBitrate * 1024;
+            int resolution = LEGACY_ROUND_VIDEO_SIZE;
+            int bitrate = LEGACY_ROUND_VIDEO_BITRATE * 1024;
             AndroidUtilities.runOnUIThread(() -> {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 512);
             });
@@ -2827,10 +2709,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 return;
             }
 
-            if (overlayHelper != null) {
-                overlayHelper.bind();
-            }
-
             GLES20.glUseProgram(drawProgram);
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertexBuffer);
@@ -2874,13 +2752,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             GLES20.glDisableVertexAttribArray(textureHandle);
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
             GLES20.glUseProgram(0);
-
-            if (overlayHelper != null) {
-                overlayHelper.render();
-                if (blendEnabled) {
-                    GLES20.glEnable(GLES20.GL_BLEND);
-                }
-            }
 
             EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, currentTimestamp);
             EGL14.eglSwapBuffers(eglDisplay, eglSurface);
@@ -3310,10 +3181,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             eglContext = EGL14.EGL_NO_CONTEXT;
             eglConfig = null;
             handler.exit();
-            if (overlayHelper != null) {
-                overlayHelper.destroy();
-                overlayHelper = null;
-            }
             AndroidUtilities.runOnUIThread(() -> {
                 InstantCameraView.this.videoEncoder = null;
             });
@@ -3404,7 +3271,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 audioFormat.setString(MediaFormat.KEY_MIME, AUDIO_MIME_TYPE);
                 audioFormat.setInteger(MediaFormat.KEY_SAMPLE_RATE, audioSampleRate);
                 audioFormat.setInteger(MediaFormat.KEY_CHANNEL_COUNT, 1);
-                audioFormat.setInteger(MediaFormat.KEY_BIT_RATE, MessagesController.getInstance(currentAccount).roundAudioBitrate * 1024);
+                audioFormat.setInteger(MediaFormat.KEY_BIT_RATE, LEGACY_ROUND_AUDIO_BITRATE * 1024);
                 audioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2048 * AudioBufferInfo.MAX_SAMPLES);
 
                 audioEncoder = MediaCodec.createEncoderByType(AUDIO_MIME_TYPE);
@@ -3531,23 +3398,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             }
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
 
-            if (overlayHelper != null) {
-                overlayHelper.destroy();
-                overlayHelper = null;
-            }
-            overlayHelper = new InstantCameraVideoEncoderOverlayHelper(videoWidth, videoHeight);
-
-            String vertexShaderSource, fragmentShaderSource;
-            if (overlayHelper != null) {
-                vertexShaderSource = VERTEX_SHADER;
-                fragmentShaderSource = createFragmentShaderV2(previewSize[0]);
-            } else if (useCamera2) {
-                vertexShaderSource = AndroidUtilities.readRes(R.raw.instant_lanczos_vert);
-                fragmentShaderSource = AndroidUtilities.readRes(R.raw.instant_lanczos_frag_oes);
-            } else {
-                vertexShaderSource = VERTEX_SHADER;
-                fragmentShaderSource = createFragmentShader(previewSize[0]);
-            }
+            String vertexShaderSource = VERTEX_SHADER;
+            String fragmentShaderSource = createFragmentShader(previewSize[0]);
             int vertexShader = loadShader(GLES20.GL_VERTEX_SHADER, vertexShaderSource);
             int fragmentShader = loadShader(GLES20.GL_FRAGMENT_SHADER, fragmentShaderSource);
             if (vertexShader != 0 && fragmentShader != 0) {
@@ -3771,10 +3623,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 fileWriteQueue.recycle();
                 fileWriteQueue = null;
             }
-            if (overlayHelper != null) {
-                overlayHelper.destroy();
-                overlayHelper = null;
-            }
             try {
                 if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
                     EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
@@ -3792,7 +3640,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     private String createFragmentShader(Size previewSize) {
-        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < MessagesController.getInstance(currentAccount).roundVideoSize) {
+        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < LEGACY_ROUND_VIDEO_SIZE) {
             return "#extension GL_OES_EGL_image_external : require\n" +
                     "precision highp float;\n" +
                     "varying vec2 vTextureCoord;\n" +
@@ -3848,7 +3696,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     private String createFragmentShaderV2(Size previewSize) {
-        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < MessagesController.getInstance(currentAccount).roundVideoSize) {
+        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < LEGACY_ROUND_VIDEO_SIZE) {
             return "#extension GL_OES_EGL_image_external : require\n" +
                     "precision highp float;\n" +
                     "varying vec2 vTextureCoord;\n" +
@@ -4004,12 +3852,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             pinchScale = (float) Math.hypot(ev.getX(index2) - ev.getX(index1), ev.getY(index2) - ev.getY(index1)) / pinchStartDistance;
             if (roundVideoSession.applyPinchZoom(pinchScale)) {
                 // handled by custom round-video recorder
-            } else if (useCamera2) {
-                if (camera2SessionCurrent != null) {
-                    float zoom = Utilities.clamp(pinchScale, camera2SessionCurrent.getMaxZoom(), camera2SessionCurrent.getMinZoom());
-                    camera2SessionCurrent.setZoom(zoom);
-                }
-            } else {
+            } else if (cameraSession != null) {
                 float zoom = Math.min(1f, Math.max(0, pinchScale - 1f));
                 cameraSession.setZoom(zoom);
             }
@@ -4031,25 +3874,13 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             return;
         }
 
-        float zoom;
-        if (useCamera2) {
-            if (camera2SessionCurrent == null) return;
-            zoom = Utilities.clamp(pinchScale, camera2SessionCurrent.getMaxZoom(), camera2SessionCurrent.getMinZoom());
-        } else {
-            zoom = Math.min(1f, Math.max(0, pinchScale - 1f));
-        }
+        float zoom = Math.min(1f, Math.max(0, pinchScale - 1f));
 
         if (zoom > 0f) {
             finishZoomTransition = ValueAnimator.ofFloat(zoom, 0);
             finishZoomTransition.addUpdateListener(valueAnimator -> {
-                if (useCamera2) {
-                    if (camera2SessionCurrent != null) {
-                        camera2SessionCurrent.setZoom((float) valueAnimator.getAnimatedValue());
-                    }
-                } else {
-                    if (cameraSession != null) {
-                        cameraSession.setZoom((float) valueAnimator.getAnimatedValue());
-                    }
+                if (cameraSession != null) {
+                    cameraSession.setZoom((float) valueAnimator.getAnimatedValue());
                 }
             });
             finishZoomTransition.addListener(new AnimatorListenerAdapter() {
@@ -4064,23 +3895,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             finishZoomTransition.setDuration(350);
             finishZoomTransition.setInterpolator(CubicBezierInterpolator.DEFAULT);
             finishZoomTransition.start();
-        }
-    }
-
-    public interface Delegate {
-
-        View getFragmentView();
-        void sendMedia(MediaController.PhotoEntry entry, VideoEditedInfo videoEditedInfo, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean b1, long stars);
-        Activity getParentActivity();
-        int getClassGuid();
-        long getDialogId();
-
-        default boolean isSecretChat() {
-            return false;
-        }
-
-        default boolean isInScheduleMode() {
-            return false;
         }
     }
 }

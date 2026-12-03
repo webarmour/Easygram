@@ -44,9 +44,11 @@ import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.PermissionRequest
 import org.telegram.ui.Components.RecyclerListView
+import org.telegram.ui.Dictation.DictationAsr
 
 /**
- * Local AI settings screens for message transcription and dictation, with shared model downloads.
+ * Local AI settings screens for message transcription and dictation, with shared model downloads
+ * and official Telegram on-device speech recognition models.
  */
 class EasygramAsrSettingsActivity @JvmOverloads constructor(
     private val dictation: Boolean = false,
@@ -60,17 +62,23 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
     private val ruModels = EasygramAsrModels.forLang(EasygramAsrModels.LANG_RU)
     private val enModels = EasygramAsrModels.forLang(EasygramAsrModels.LANG_EN)
     private val lidModels = EasygramAsrModels.forLang(EasygramAsrModels.LANG_ID)
+    private var telegramModels: Array<DictationAsr.Model> = emptyArray()
+
+    private val telegramListener = Runnable { onTelegramModelsChanged() }
 
     private var rowCount = 0
     private var enableRow = -1
-    private var enableInfoRow = 0
+    private var enableInfoRow = -1
     private var timingRow = -1
-    private var ruHeaderRow = 0
-    private var ruStartRow = 0
-    private var ruShadowRow = 0
-    private var enHeaderRow = 0
-    private var enStartRow = 0
-    private var enInfoRow = 0
+    private var ruHeaderRow = -1
+    private var ruStartRow = -1
+    private var ruShadowRow = -1
+    private var enHeaderRow = -1
+    private var enStartRow = -1
+    private var enInfoRow = -1
+    private var tgHeaderRow = -1
+    private var tgStartRow = -1
+    private var tgInfoRow = -1
     private var lidHeaderRow = -1
     private var lidStartRow = -1
     private var lidInfoRow = -1
@@ -82,7 +90,23 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
     private var langInfoRow = -1
 
     private fun updateRows() {
+        telegramModels = DictationAsr.models() ?: emptyArray()
         rowCount = 0
+        enableRow = -1
+        timingRow = -1
+        tgHeaderRow = -1
+        tgStartRow = -1
+        tgInfoRow = -1
+        lidHeaderRow = -1
+        lidStartRow = -1
+        lidInfoRow = -1
+        settingsHeaderRow = -1
+        langRow = -1
+        perfRow = -1
+        hapticRow = -1
+        wifiRow = -1
+        langInfoRow = -1
+
         if (dictation) {
             timingRow = rowCount++
         } else {
@@ -97,6 +121,12 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         enStartRow = rowCount
         rowCount += enModels.size
         enInfoRow = rowCount++
+        if (telegramModels.isNotEmpty()) {
+            tgHeaderRow = rowCount++
+            tgStartRow = rowCount
+            rowCount += telegramModels.size
+            tgInfoRow = rowCount++
+        }
         if (dictation) {
             return
         }
@@ -119,8 +149,15 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         if (position >= enStartRow && position < enStartRow + enModels.size) {
             return enModels[position - enStartRow]
         }
-        if (!dictation && position >= lidStartRow && position < lidStartRow + lidModels.size) {
+        if (!dictation && lidStartRow >= 0 && position >= lidStartRow && position < lidStartRow + lidModels.size) {
             return lidModels[position - lidStartRow]
+        }
+        return null
+    }
+
+    private fun telegramModelAt(position: Int): DictationAsr.Model? {
+        if (tgStartRow >= 0 && position >= tgStartRow && position < tgStartRow + telegramModels.size) {
+            return telegramModels[position - tgStartRow]
         }
         return null
     }
@@ -129,6 +166,8 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         updateRows()
         EasygramAsrModelManager.addListener(this)
         EasygramAsrModelManager.checkUpdates()
+        DictationAsr.addListener(telegramListener)
+        DictationAsr.refreshModels()
         return super.onFragmentCreate()
     }
 
@@ -156,6 +195,7 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
             EasygramAsrModelManager.onSettingsScreenVisibilityChanged(false)
         }
         EasygramAsrModelManager.removeListener(this)
+        DictationAsr.removeListener(telegramListener)
         super.onFragmentDestroy()
     }
 
@@ -186,12 +226,30 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
 
         recycler.setOnItemClickListener { view, position ->
             val model = modelAt(position)
+            val tgModel = if (model == null) telegramModelAt(position) else null
             if (model != null) {
                 if (EasygramAsrModels.LANG_ID != model.lang) {
                     selectModel(model)
                 }
                 if (EasygramAsrModelManager.getState(model) == EasygramAsrModelManager.STATE_NONE) {
                     startDownload(model)
+                }
+            } else if (tgModel != null) {
+                selectTelegramModel(tgModel)
+                if (!DictationAsr.isDownloaded(tgModel) && !DictationAsr.isDownloading(tgModel)) {
+                    startTelegramDownload(tgModel, update = false)
+                }
+            } else if (position == timingRow) {
+                val items = arrayOf<CharSequence>(
+                    LocaleController.getString(R.string.EasygramDictationAfterRelease),
+                    LocaleController.getString(R.string.EasygramDictationLiveTelegram),
+                )
+                showChooser(LocaleController.getString(R.string.EasygramDictationTiming), items) { which ->
+                    val mode = if (which == 1) EasygramDictation.MODE_TELEGRAM_LIVE else EasygramDictation.MODE_AFTER_RELEASE
+                    EasygramDictation.setMode(mode)
+                    adapter?.notifyItemChanged(timingRow)
+                    adapter?.notifyItemChanged(enableInfoRow)
+                    notifyChats()
                 }
             } else if (position == enableRow) {
                 val next = !EasygramAsrSettings.isEnabled()
@@ -255,19 +313,22 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
 
     private fun selectModel(model: EasygramAsrModels.Model) {
         if (dictation) {
-            val previous = EasygramDictation.getModel()
             EasygramDictation.setModel(model)
-            if (previous != null && previous !== model) {
-                updateModelCell(previous)
-            }
-            updateModelCell(model)
-            return
+        } else {
+            EasygramAsrSettings.setSelectedModelId(model.lang, model.id)
         }
-        EasygramAsrSettings.setSelectedModelId(model.lang, model.id)
-        val list = if (model.lang == EasygramAsrModels.LANG_RU) ruModels else enModels
-        for (m in list) {
-            updateModelCell(m)
+        refreshVisibleModelCells(animated = true)
+        notifyChats()
+    }
+
+    private fun selectTelegramModel(model: DictationAsr.Model) {
+        if (dictation) {
+            EasygramDictation.setTelegramModelName(model.name)
+        } else {
+            EasygramAsrSettings.setSelectedTelegramModelName(model.name)
         }
+        refreshVisibleModelCells(animated = true)
+        notifyChats()
     }
 
     private fun onModelAction(model: EasygramAsrModels.Model, state: Int) {
@@ -301,6 +362,41 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         }
     }
 
+    private fun onTelegramModelAction(model: DictationAsr.Model, state: Int) {
+        when (state) {
+            EasygramAsrModelManager.STATE_NONE -> {
+                selectTelegramModel(model)
+                startTelegramDownload(model, update = false)
+            }
+            EasygramAsrModelManager.STATE_UPDATE -> {
+                startTelegramDownload(model, update = true)
+            }
+            EasygramAsrModelManager.STATE_READY -> {
+                val activity = parentActivity ?: return
+                val dialog = AlertDialog.Builder(activity)
+                    .setTitle(LocaleController.getString(R.string.Delete))
+                    .setMessage(LocaleController.formatString(R.string.EasygramAsrDeleteModel, TelegramAsrModelCell.formatTitle(model)))
+                    .setPositiveButton(LocaleController.getString(R.string.Delete)) { _, _ ->
+                        if (EasygramDictation.getTelegramModelName() == model.name) {
+                            EasygramDictation.setTelegramModelName(null)
+                        }
+                        if (EasygramAsrSettings.getSelectedTelegramModelName() == model.name) {
+                            EasygramAsrSettings.setSelectedTelegramModelName(null)
+                        }
+                        DictationAsr.deleteModel(model)
+                        notifyChats()
+                    }
+                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                    .create()
+                showDialog(dialog)
+                dialog.redPositive()
+            }
+            else -> {
+                // Telegram DictationAsr downloads cannot be cancelled mid-flight.
+            }
+        }
+    }
+
     private fun startDownload(model: EasygramAsrModels.Model) {
         if (EasygramAsrModelManager.download(model, false) == EasygramAsrModelManager.ERROR_WIFI_REQUIRED) {
             val activity = parentActivity ?: return
@@ -321,6 +417,35 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
             showDialog(dialog)
         } else {
             ensureNotificationPermission()
+        }
+    }
+
+    private fun startTelegramDownload(model: DictationAsr.Model, update: Boolean) {
+        val runDownload = {
+            if (update) {
+                DictationAsr.update(model)
+            } else {
+                DictationAsr.download(model)
+            }
+        }
+        if (EasygramAsrSettings.isWifiOnly() && !ApplicationLoader.isConnectedOrConnectingToWiFi()) {
+            val activity = parentActivity ?: return
+            val dialog = AlertDialog.Builder(activity)
+                .setTitle(LocaleController.getString(R.string.EasygramAsrMeteredTitle))
+                .setMessage(
+                    LocaleController.formatString(
+                        R.string.EasygramAsrMeteredText,
+                        model.size(),
+                    ),
+                )
+                .setPositiveButton(LocaleController.getString(R.string.EasygramAsrDownload)) { _, _ ->
+                    runDownload()
+                }
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .create()
+            showDialog(dialog)
+        } else {
+            runDownload()
         }
     }
 
@@ -362,15 +487,32 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         updateModelCell(model)
     }
 
-    private fun refreshVisibleModelCells() {
+    private fun onTelegramModelsChanged() {
+        val latest = DictationAsr.models() ?: emptyArray()
+        val structureChanged = latest.size != telegramModels.size ||
+            latest.indices.any { latest[it].name != telegramModels[it].name }
+        if (structureChanged) {
+            updateRows()
+            adapter?.notifyDataSetChanged()
+            return
+        }
+        refreshVisibleModelCells(animated = true)
+    }
+
+    private fun refreshVisibleModelCells(animated: Boolean = false) {
         val recycler = listView ?: return
         for (i in 0 until recycler.childCount) {
             val child = recycler.getChildAt(i)
-            if (child is EasygramAsrModelCell) {
-                val model = child.getModel() ?: continue
-                val position = recycler.getChildAdapterPosition(child)
-                if (position != RecyclerView.NO_POSITION) {
-                    child.set(model, hasDivider(position), false, isModelSelected(model))
+            val position = recycler.getChildAdapterPosition(child)
+            if (position == RecyclerView.NO_POSITION) continue
+            when (child) {
+                is EasygramAsrModelCell -> {
+                    val model = child.getModel() ?: continue
+                    child.set(model, hasDivider(position), animated, isModelSelected(model))
+                }
+                is TelegramAsrModelCell -> {
+                    val tgModel = telegramModelAt(position) ?: child.getModel() ?: continue
+                    child.set(tgModel, hasDivider(position), animated, isTelegramModelSelected(tgModel))
                 }
             }
         }
@@ -391,15 +533,23 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
 
     private fun isModelSelected(model: EasygramAsrModels.Model): Boolean =
         if (dictation) {
-            model === EasygramDictation.getModel()
+            EasygramDictation.getTelegramModelName().isNullOrEmpty() && model === EasygramDictation.getModel()
         } else {
-            model.id == EasygramAsrSettings.getSelectedModelId(model.lang)
+            !EasygramAsrSettings.isUsingTelegramModel() && model.id == EasygramAsrSettings.getSelectedModelId(model.lang)
+        }
+
+    private fun isTelegramModelSelected(model: DictationAsr.Model): Boolean =
+        if (dictation) {
+            model.name == EasygramDictation.getTelegramModelName()
+        } else {
+            model.name == EasygramAsrSettings.getSelectedTelegramModelName()
         }
 
     private fun hasDivider(position: Int): Boolean =
         position != ruStartRow + ruModels.size - 1 &&
             position != enStartRow + enModels.size - 1 &&
-            position != lidStartRow + lidModels.size - 1
+            (tgStartRow < 0 || position != tgStartRow + telegramModels.size - 1) &&
+            (lidStartRow < 0 || position != lidStartRow + lidModels.size - 1)
 
     private fun notifyChats() {
         for (a in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
@@ -413,18 +563,18 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
 
         override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean {
             val type = holder.itemViewType
-            return holder.adapterPosition != timingRow &&
-                (type == TYPE_CHECK || type == TYPE_MODEL || type == TYPE_SETTING)
+            return type == TYPE_CHECK || type == TYPE_MODEL || type == TYPE_TELEGRAM_MODEL || type == TYPE_SETTING
         }
 
         override fun getItemCount(): Int = rowCount
 
         override fun getItemViewType(position: Int): Int {
             if (modelAt(position) != null) return TYPE_MODEL
-            if (position == ruHeaderRow || position == enHeaderRow || position == lidHeaderRow || position == settingsHeaderRow) return TYPE_HEADER
+            if (telegramModelAt(position) != null) return TYPE_TELEGRAM_MODEL
+            if (position == ruHeaderRow || position == enHeaderRow || position == tgHeaderRow || position == lidHeaderRow || position == settingsHeaderRow) return TYPE_HEADER
             if (position == enableRow || position == hapticRow || position == wifiRow) return TYPE_CHECK
             if (position == langRow || position == perfRow || position == timingRow) return TYPE_SETTING
-            if (position == enableInfoRow || position == enInfoRow || position == lidInfoRow || position == langInfoRow) return TYPE_INFO
+            if (position == enableInfoRow || position == enInfoRow || position == tgInfoRow || position == lidInfoRow || position == langInfoRow) return TYPE_INFO
             return TYPE_SHADOW
         }
 
@@ -435,6 +585,9 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
                 TYPE_INFO -> TextInfoPrivacyCell(context)
                 TYPE_MODEL -> EasygramAsrModelCell(context).apply {
                     setDelegate { model, state -> onModelAction(model, state) }
+                }
+                TYPE_TELEGRAM_MODEL -> TelegramAsrModelCell(context).apply {
+                    setDelegate { model, state -> onTelegramModelAction(model, state) }
                 }
                 TYPE_SETTING -> TextSettingsCell(context)
                 else -> ShadowSectionCell(context)
@@ -456,6 +609,7 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
                     val res = when (position) {
                         ruHeaderRow -> R.string.EasygramAsrRussian
                         enHeaderRow -> R.string.EasygramAsrEnglish
+                        tgHeaderRow -> R.string.EasygramAsrTelegramModels
                         lidHeaderRow -> R.string.EasygramAsrLidHeader
                         else -> R.string.EasygramAsrSettingsHeader
                     }
@@ -479,13 +633,23 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
                     val model = modelAt(position) ?: return
                     (holder.itemView as EasygramAsrModelCell).set(model, hasDivider(position), false, isModelSelected(model))
                 }
+                TYPE_TELEGRAM_MODEL -> {
+                    val model = telegramModelAt(position) ?: return
+                    (holder.itemView as TelegramAsrModelCell).set(model, hasDivider(position), false, isTelegramModelSelected(model))
+                }
                 TYPE_SETTING -> {
                     val cell = holder.itemView as TextSettingsCell
                     cell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
                     when (position) {
                         timingRow -> cell.setTextAndValue(
                             LocaleController.getString(R.string.EasygramDictationTiming),
-                            LocaleController.getString(if (EasygramDictation.isLive()) R.string.EasygramDictationLive else R.string.EasygramDictationAfterRelease),
+                            LocaleController.getString(
+                                if (EasygramDictation.isTelegramLiveMode()) {
+                                    R.string.EasygramDictationLiveTelegram
+                                } else {
+                                    R.string.EasygramDictationAfterRelease
+                                },
+                            ),
                             false,
                         )
                         langRow -> {
@@ -510,8 +674,19 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
                 TYPE_INFO -> {
                     val cell = holder.itemView as TextInfoPrivacyCell
                     val text = when (position) {
-                        enableInfoRow -> LocaleController.getString(if (dictation) R.string.EasygramDictationTimingInfo else R.string.EasygramAsrEnableInfo)
+                        enableInfoRow -> LocaleController.getString(
+                            if (dictation) {
+                                if (EasygramDictation.isTelegramLiveMode()) {
+                                    R.string.EasygramDictationTimingTelegramInfo
+                                } else {
+                                    R.string.EasygramDictationTimingInfo
+                                }
+                            } else {
+                                R.string.EasygramAsrEnableInfo
+                            },
+                        )
                         enInfoRow -> LocaleController.getString(if (dictation) R.string.EasygramDictationModelsInfo else R.string.EasygramAsrModelsInfo)
+                        tgInfoRow -> LocaleController.getString(if (dictation) R.string.EasygramDictationTelegramModelsInfo else R.string.EasygramAsrTelegramModelsInfo)
                         lidInfoRow -> LocaleController.getString(R.string.EasygramAsrLidInfo)
                         else -> "${LocaleController.getString(R.string.EasygramAsrLanguageInfo)}\n\n${LocaleController.getString(R.string.EasygramAsrPerfInfo)}"
                     }
@@ -528,5 +703,6 @@ class EasygramAsrSettingsActivity @JvmOverloads constructor(
         private const val TYPE_SHADOW = 3
         private const val TYPE_MODEL = 4
         private const val TYPE_SETTING = 5
+        private const val TYPE_TELEGRAM_MODEL = 6
     }
 }

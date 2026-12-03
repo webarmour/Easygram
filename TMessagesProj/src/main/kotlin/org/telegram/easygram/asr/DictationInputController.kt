@@ -358,8 +358,14 @@ class DictationInputController(private val host: Host) {
         ) {
             return
         }
-        val model = EasygramDictation.getModel()
-        if (model == null || !EasygramAsrModelManager.isReady(model)) {
+        val tgModel = EasygramDictation.getTelegramModel()
+            ?.takeIf { org.telegram.ui.Dictation.DictationAsr.isDownloaded(it) }
+        val model = if (tgModel == null) {
+            EasygramDictation.getModel()?.takeIf { EasygramAsrModelManager.isReady(it) }
+        } else {
+            null
+        }
+        if (tgModel == null && model == null) {
             BulletinFactory.of(parentFragment)
                 .createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.EasygramDictationMissingModel))
                 .show()
@@ -431,6 +437,7 @@ class DictationInputController(private val host: Host) {
                     }
                 }
             },
+            tgModel,
         )
         dictation = session
 

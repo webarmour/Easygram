@@ -8,8 +8,9 @@
 
 package org.easygram.gradle
 
-import com.android.build.gradle.internal.api.BaseVariantOutputImpl
-import com.android.build.gradle.internal.dsl.BaseAppModuleExtension
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.ApplicationVariant
 import com.android.build.gradle.internal.tasks.FinalizeBundleTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -26,18 +27,16 @@ import java.io.File
 class EasygramAppPlugin : Plugin<Project> {
 
     override fun apply(target: Project) {
-        target.pluginManager.apply("kotlin-android")
-
         target.tasks.withType(KotlinCompile::class.java).configureEach {
             compilerOptions {
-                jvmTarget.set(JvmTarget.JVM_1_8)
+                jvmTarget.set(JvmTarget.JVM_17)
             }
         }
 
         val libs = target.extensions.findByType(VersionCatalogsExtension::class.java)?.named("libs")
         @Suppress("NewApi")
         val kotlinStdlib = libs?.findLibrary("kotlin-stdlib")?.orElse(null)
-            ?: "org.jetbrains.kotlin:kotlin-stdlib:2.1.0"
+            ?: "org.jetbrains.kotlin:kotlin-stdlib:2.2.10"
         @Suppress("NewApi")
         val firebaseAnalytics = libs?.findLibrary("firebase-analytics")?.orElse(null)
             ?: "com.google.firebase:firebase-analytics"
@@ -48,7 +47,7 @@ class EasygramAppPlugin : Plugin<Project> {
             add("implementation", firebaseAnalytics)
         }
 
-        val android = target.extensions.findByType(BaseAppModuleExtension::class.java)
+        val android = target.extensions.findByType(ApplicationExtension::class.java)
             ?: error("Apply com.android.application before org.easygram.app")
 
         val localProps = EasygramLocalProperties.load(target)
@@ -92,16 +91,17 @@ class EasygramAppPlugin : Plugin<Project> {
         val appVersionName = target.property("APP_VERSION_NAME").toString()
         val appVersionCode = target.property("APP_VERSION_CODE").toString()
 
-        android.applicationVariants.all {
-            val isDebug = buildType.name == "debug"
-            outputs.all {
-                if (this is BaseVariantOutputImpl) {
-                    outputFileName = if (isDebug) {
-                        "Easygram Beta $appVersionName-$appVersionCode.apk"
-                    } else {
-                        "Easygram v$appVersionName-$appVersionCode.apk"
-                    }
-                }
+        val androidComponents = target.extensions.findByType(ApplicationAndroidComponentsExtension::class.java)
+            ?: error("Apply com.android.application before org.easygram.app")
+        androidComponents.onVariants { variant ->
+            val isDebug = variant.buildType == "debug"
+            val apkName = if (isDebug) {
+                "Easygram Beta $appVersionName-$appVersionCode.apk"
+            } else {
+                "Easygram v$appVersionName-$appVersionCode.apk"
+            }
+            (variant as ApplicationVariant).outputs.forEach { output ->
+                output.outputFileName.set(apkName)
             }
         }
 
