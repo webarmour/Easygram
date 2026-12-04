@@ -1085,7 +1085,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             args.putLong("chat_id", -dialogId);
         }
         args.putInt("message_id", messageObject.getId());
-        return new ChatActivity(args);
+        return org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args);
     }
 
     @Override

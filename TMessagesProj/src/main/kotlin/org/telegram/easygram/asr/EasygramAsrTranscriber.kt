@@ -44,6 +44,11 @@ object EasygramAsrTranscriber {
         fun onResult(text: String?, error: Int, lang: String?)
     }
 
+    fun interface PartialCallback {
+        /** Cumulative text recognized so far (delivered on the UI thread). */
+        fun onPartial(text: String, lang: String?)
+    }
+
     /** Whether the transcribe button should transcribe this message locally. */
     @JvmStatic
     fun canTranscribe(m: MessageObject?): Boolean {
@@ -77,9 +82,22 @@ object EasygramAsrTranscriber {
      *                       with the model of the other language anyway instead of failing with ERROR_NO_LANG_MODEL
      */
     @JvmStatic
-    fun transcribe(m: MessageObject, forcedLang: String?, allowOtherLang: Boolean, callback: Callback) {
+    fun transcribe(m: MessageObject, forcedLang: String?, allowOtherLang: Boolean, callback: Callback): Runnable =
+        transcribe(m, forcedLang, allowOtherLang, null, callback)
+
+    @JvmStatic
+    fun transcribe(
+        m: MessageObject,
+        forcedLang: String?,
+        allowOtherLang: Boolean,
+        partialCallback: PartialCallback?,
+        callback: Callback,
+    ): Runnable {
         val cancelled = AtomicBoolean(false)
-        resolveFile(m) { file ->
+        val cancelDownload = resolveFile(m, cancelled) { file ->
+            if (cancelled.get()) {
+                return@resolveFile
+            }
             log("file " + if (file == null) "null" else "${file.absolutePath} ${file.length()} bytes")
             if (file == null) {
                 callback.onResult(null, ERROR_DOWNLOAD, null)
@@ -87,17 +105,27 @@ object EasygramAsrTranscriber {
             }
             val byVoice = forcedLang == null && EasygramAsrSettings.getLangMode() == EasygramAsrSettings.LANG_AUTO
             EasygramAsrEngine.queue.postRunnable {
+                if (cancelled.get()) {
+                    return@postRunnable
+                }
                 val samples: FloatArray? = try {
                     EasygramAsrAudio.decode(file, cancelled)
                 } catch (_: EasygramAsrAudio.TooLongException) {
-                    AndroidUtilities.runOnUIThread { callback.onResult(null, ERROR_TOO_LONG, null) }
+                    AndroidUtilities.runOnUIThread {
+                        if (!cancelled.get()) callback.onResult(null, ERROR_TOO_LONG, null)
+                    }
                     return@postRunnable
                 } catch (e: Throwable) {
                     FileLog.e(e)
                     null
                 }
+                if (cancelled.get()) {
+                    return@postRunnable
+                }
                 if (samples == null) {
-                    AndroidUtilities.runOnUIThread { callback.onResult(null, ERROR_DECODE, null) }
+                    AndroidUtilities.runOnUIThread {
+                        if (!cancelled.get()) callback.onResult(null, ERROR_DECODE, null)
+                    }
                     return@postRunnable
                 }
                 if (BuildVars.LOGS_ENABLED) {
@@ -106,9 +134,18 @@ object EasygramAsrTranscriber {
                     log("decoded ${samples.size} samples (${samples.size / EasygramAsrAudio.SAMPLE_RATE.toFloat()} s), peak $peak")
                 }
                 val voiceLang = if (byVoice) EasygramAsrEngine.identifyLanguage(samples) else null
+                if (cancelled.get()) {
+                    return@postRunnable
+                }
                 val audio = samples
                 AndroidUtilities.runOnUIThread {
+                    if (cancelled.get()) {
+                        return@runOnUIThread
+                    }
                     AsrLanguageDetector.pickLanguage(m, forcedLang, voiceLang) { lang, confident ->
+                        if (cancelled.get()) {
+                            return@pickLanguage
+                        }
                         var model = EasygramAsrModelManager.readyModelFor(lang)
                         if (model == null) {
                             val other = if (EasygramAsrModels.LANG_RU == lang) EasygramAsrModels.LANG_EN else EasygramAsrModels.LANG_RU
@@ -126,11 +163,25 @@ object EasygramAsrTranscriber {
                         }
                         val finalModel = model
                         log("lang $lang confident=$confident model ${finalModel.id}")
+                        val enginePartial = if (partialCallback != null) {
+                            EasygramAsrEngine.Partial { partialText ->
+                                AndroidUtilities.runOnUIThread {
+                                    if (!cancelled.get()) {
+                                        partialCallback.onPartial(partialText, finalModel.lang)
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        }
                         EasygramAsrEngine.queue.postRunnable {
+                            if (cancelled.get()) {
+                                return@postRunnable
+                            }
                             var text: String? = null
                             var error = 0
                             try {
-                                text = EasygramAsrEngine.transcribe(finalModel, audio, cancelled, null)
+                                text = EasygramAsrEngine.transcribe(finalModel, audio, cancelled, null, enginePartial)
                                 if (text == null) {
                                     error = ERROR_ENGINE
                                 }
@@ -141,18 +192,24 @@ object EasygramAsrTranscriber {
                             val finalText = text
                             val finalError = error
                             AndroidUtilities.runOnUIThread {
-                                callback.onResult(finalText, finalError, finalModel.lang)
+                                if (!cancelled.get()) {
+                                    callback.onResult(finalText, finalError, finalModel.lang)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        return Runnable {
+            cancelled.set(true)
+            cancelDownload?.run()
+        }
     }
 
     // file ----------------------------------------------------------------------------------------------------------
 
-    private fun resolveFile(m: MessageObject, callback: (File?) -> Unit) {
+    private fun resolveFile(m: MessageObject, cancelled: AtomicBoolean, callback: (File?) -> Unit): Runnable? {
         val account = m.currentAccount
         var file: File? = null
         val attachPath = m.messageOwner?.attachPath
@@ -170,12 +227,12 @@ object EasygramAsrTranscriber {
         }
         if (file != null) {
             callback(file)
-            return
+            return null
         }
         val document = m.document
         if (document == null) {
             callback(null)
-            return
+            return null
         }
         val fileName = FileLoader.getAttachFileName(document)
         val center = NotificationCenter.getInstance(account)
@@ -186,6 +243,9 @@ object EasygramAsrTranscriber {
                 }
                 center.removeObserver(this, NotificationCenter.fileLoaded)
                 center.removeObserver(this, NotificationCenter.fileLoadFailed)
+                if (cancelled.get()) {
+                    return
+                }
                 if (id == NotificationCenter.fileLoaded) {
                     val loaded = if (args.size > 1 && args[1] is File) {
                         args[1] as File
@@ -203,13 +263,19 @@ object EasygramAsrTranscriber {
         log("downloading $fileName")
         FileLoader.getInstance(account).loadFile(document, m, FileLoader.PRIORITY_HIGH, 0)
         // never leave the button spinning (and ignoring taps) if no load event ever comes
-        AndroidUtilities.runOnUIThread({
-            if (center.hasObservers(NotificationCenter.fileLoaded) && removeIfPending(center, observer)) {
+        val timeout = Runnable {
+            if (!cancelled.get() && center.hasObservers(NotificationCenter.fileLoaded) && removeIfPending(center, observer)) {
                 val path = FileLoader.getInstance(account).getPathToMessage(m.messageOwner)
                 log("download wait timed out, file " + if (path != null && path.exists()) "exists" else "missing")
                 callback(if (path != null && path.exists() && path.length() > 0L) path else null)
             }
-        }, 90_000L)
+        }
+        AndroidUtilities.runOnUIThread(timeout, 90_000L)
+        return Runnable {
+            AndroidUtilities.cancelRunOnUIThread(timeout)
+            center.removeObserver(observer, NotificationCenter.fileLoaded)
+            center.removeObserver(observer, NotificationCenter.fileLoadFailed)
+        }
     }
 
     private fun removeIfPending(

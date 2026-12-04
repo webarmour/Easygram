@@ -260,6 +260,11 @@ public final class DictationLid {
 
     /** {@link #predict}, waiting for the result: on a background thread. Null without a model or with too little speech. */
     public static float[] predictNow(byte[] pcm, int minSpeechMs, int[] speechMsOut) {
+        return predictNow(pcm, minSpeechMs, null, speechMsOut);
+    }
+
+    /** {@link #predict(byte[], int, String, Result)}, waiting for the result on a background thread. */
+    public static float[] predictNow(byte[] pcm, int minSpeechMs, String allowed, int[] speechMsOut) {
         if (model == 0) return null;
         final Future<float[]> f = executor.submit(() -> {
             final byte[] speech = speechOnly(pcm);
@@ -268,7 +273,9 @@ public final class DictationLid {
             final long m = model; // read here: a reload (on this executor) frees the one before
             if (speechMsOut[0] < minSpeechMs || m == 0) return null;
             final float[] probs = new float[languages.length];
-            return nativePredict(m, speech, 0, len, false, probs) ? probs : null;
+            final boolean ok = nativePredict(m, speech, 0, len, false, probs);
+            if (ok && allowed != null && !allowed.isEmpty()) nativeRestrict(m, probs, allowed);
+            return ok ? probs : null;
         });
         try {
             return f.get();

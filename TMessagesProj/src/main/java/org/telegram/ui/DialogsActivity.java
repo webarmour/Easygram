@@ -8135,7 +8135,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else if (searchString != null) {
                 if (getMessagesController().checkCanOpenChat(args, DialogsActivity.this)) {
                     getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
-                    presentFragment(highlightFoundQuote(new ChatActivity(args), msg));
+                    presentFragment(highlightFoundQuote(org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args), msg));
                 }
             } else {
                 slowedReloadAfterDialogClick = true;
@@ -8211,7 +8211,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         DialogsActivity dialogsActivity = new DialogsActivity(args);
                         presentFragment(dialogsActivity);
                     } else {
-                        ChatActivity chatActivity = new ChatActivity(args);
+                        ChatActivity chatActivity = org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args);
                         if (topicId != 0) {
                             ForumUtilities.applyTopic(chatActivity, MessagesStorage.TopicKey.of(dialogId, topicId));
                         }
@@ -8859,7 +8859,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             prepareBlurBitmap();
             parentLayout.setHighlightActionButtons(true);
-            final ChatActivity chatActivity1 = new ChatActivity(args);
+            final ChatActivity chatActivity1 = org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args);
             if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
                 presentFragmentAsPreview(previewActivity[0] = chatActivity1);
             } else {
@@ -14440,67 +14440,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     /** Main chat list title: permanent "easygram" wordmark. */
     private void setDialogsLogoTitle(Context context) {
-        logoDrawable = new EasygramLogoDrawable(context.getResources().getDrawable(R.drawable.telegram_logo_2).getIntrinsicHeight());
+        logoDrawable = org.telegram.easygram.ui.EasygramLogoDrawable.create(context);
         logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
         // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
         // theme hook only recolors when the color differs from the last one applied
         logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
-        SpannableStringBuilder ssb = new SpannableStringBuilder("easygram");
+        SpannableStringBuilder ssb = new SpannableStringBuilder(org.telegram.easygram.ui.EasygramLogoDrawable.TEXT);
         ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         actionBar.setTitle(ssb, statusDrawable);
-    }
-
-    /**
-     * "easygram" wordmark drawn as text, sized like the Telegram logo vector (same height and baseline, matching
-     * x-height) so it sits in the title exactly where the logo did. White, tinted by a colour filter like the logo.
-     */
-    private static class EasygramLogoDrawable extends Drawable {
-        private static final String TEXT = "easygram";
-        private final android.text.TextPaint paint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final int width, height;
-        private final float baseline;
-
-        EasygramLogoDrawable(int logoHeight) {
-            height = logoHeight;
-            paint.setColor(0xFFFFFFFF);
-            paint.setTypeface(AndroidUtilities.bold());
-            // the logo's lowercase letters are ~57 % of its height tall; Roboto's x-height is ~0.53 of the text size
-            paint.setTextSize(logoHeight * 1.08f);
-            baseline = logoHeight * 0.787f; // the logo's baseline
-            width = (int) Math.ceil(paint.measureText(TEXT));
-        }
-
-        @Override
-        public void draw(@NonNull Canvas canvas) {
-            android.graphics.Rect b = getBounds();
-            canvas.drawText(TEXT, b.left, b.top + baseline, paint);
-        }
-
-        @Override
-        public int getIntrinsicWidth() {
-            return width;
-        }
-
-        @Override
-        public int getIntrinsicHeight() {
-            return height;
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            paint.setAlpha(alpha);
-        }
-
-        @Override
-        public void setColorFilter(@Nullable ColorFilter colorFilter) {
-            paint.setColorFilter(colorFilter);
-            invalidateSelf();
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
-        }
     }
     private int lastPremiumStarColor;
 

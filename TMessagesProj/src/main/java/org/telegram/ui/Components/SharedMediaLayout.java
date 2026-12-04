@@ -5243,13 +5243,18 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (chat != null && chat.migrated_to != null) {
                     args.putLong("migrated_to", dialogId);
                     dialogId = -chat.migrated_to.channel_id;
+                } else if (mergeDialogId != 0 && dialogId == mergeDialogId) {
+                    args.putLong("migrated_to", dialogId);
+                    dialogId = this.dialog_id;
                 }
                 args.putLong("chat_id", -dialogId);
             }
             args.putInt("message_id", messageObject.getId());
             args.putBoolean("need_remove_previous_same_chat_activity", false);
-            ChatActivity chatActivity = new ChatActivity(args);
-            chatActivity.highlightMessageId = messageObject.getId();
+            ChatActivity chatActivity = org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args);
+            if (!org.telegram.easygram.chat.EasygramMigratedChatLauncher.isDeferredMigratedJump(chatActivity)) {
+                chatActivity.highlightMessageId = messageObject.getId();
+            }
             if (topicId != 0) {
                 ForumUtilities.applyTopic(chatActivity, MessagesStorage.TopicKey.of(dialogId, topicId));
                 args.putInt("message_id", messageObject.getId());
@@ -7621,7 +7626,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 setSelectedMessagesCount(selectedFiles[0].size() + selectedFiles[1].size(), true);
                 deleteItem.setVisibility(cantDeleteMessagesCount == 0 ? View.VISIBLE : View.GONE);
                 if (gotoItem != null) {
-                    gotoItem.setVisibility(getClosestTab() != TAB_STORIES && getClosestTab() != TAB_BOT_PREVIEWS && getClosestTab() != TAB_GIFTS && selectedFiles[0].size() == 1 ? View.VISIBLE : View.GONE);
+                    gotoItem.setVisibility(getClosestTab() != TAB_STORIES && getClosestTab() != TAB_BOT_PREVIEWS && getClosestTab() != TAB_GIFTS && selectedFiles[0].size() + selectedFiles[1].size() == 1 ? View.VISIBLE : View.GONE);
                 }
                 if (forwardItem != null) {
                     forwardItem.setVisibility(getClosestTab() != TAB_STORIES && getClosestTab() != TAB_BOT_PREVIEWS && getClosestTab() != TAB_GIFTS ? View.VISIBLE : View.GONE);

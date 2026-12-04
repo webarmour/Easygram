@@ -14,9 +14,11 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessagesController
 import org.telegram.ui.Dictation.DictationAsr
+import org.telegram.ui.Dictation.DictationLanguages
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -182,7 +184,8 @@ class EasygramDictation @JvmOverloads constructor(
             decodeFailed = true
             return
         }
-        val route = DictationAsr.routeForModel(tgModel, null)
+        val candidates = DictationLanguages.keyboard(ApplicationLoader.applicationContext)
+        val route = EasygramTelegramAsrHelper.resolveTelegramModelRoute(tgModel, candidates)
         if (route == null) {
             decodeFailed = true
             return

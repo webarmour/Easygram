@@ -782,11 +782,19 @@ public final class DictationAsr {
         public final Model model;
         public final String langs;
         final List<String> candidates; // the dictation's / chat's languages (app, keyboard…): tinylid may move to these
+        final boolean pinnedModel;
+        final boolean fixedLang;
 
         Route(Model model, String langs, List<String> candidates) {
+            this(model, langs, candidates, false, false);
+        }
+
+        Route(Model model, String langs, List<String> candidates, boolean pinnedModel, boolean fixedLang) {
             this.model = model;
             this.langs = langs;
             this.candidates = candidates;
+            this.pinnedModel = pinnedModel;
+            this.fixedLang = fixedLang;
         }
 
         public String first() {
@@ -882,6 +890,14 @@ public final class DictationAsr {
             }
         }
         return new Route(m, b.toString(), cand);
+    }
+
+    /** Builds a Route pinned to an explicit Telegram model {@code m} (never hijacked by tinylid to another model). */
+    public static Route routeForPinnedModel(Model m, String langs, List<String> candidates, boolean fixedLang) {
+        if (m == null) return null;
+        final Route base = routeForModel(m, candidates);
+        final String resolvedLangs = TextUtils.isEmpty(langs) ? base.langs : langs;
+        return new Route(m, resolvedLangs, base.candidates, true, fixedLang);
     }
 
     /** {@code first}'s model (for a language in several, e.g. English: the one sharing the most of {@code others}, a
@@ -1585,8 +1601,10 @@ public final class DictationAsr {
             if (timings != null) {
                 timings.add(out.length());
                 timings.add(out.length() + text.length());
-                timings.add(timeOffsetMs + Math.round((float) w.optDouble("start") * 1000));
-                timings.add(timeOffsetMs + Math.round((float) w.optDouble("end") * 1000));
+                final int startMs = Math.max(0, timeOffsetMs + Math.round((float) w.optDouble("start") * 1000));
+                final int endMs = Math.max(startMs, timeOffsetMs + Math.round((float) w.optDouble("end") * 1000));
+                timings.add(startMs);
+                timings.add(endMs);
             }
             out.append(text);
         }
@@ -1786,6 +1804,29 @@ public final class DictationAsr {
     /** On a background thread: the route tinylid's verdict on the file gives; without a verdict, {@code fallback}; null
      *  when the verdict is a language nothing here can recognize ("other", or one no model has). */
     private static Route detectRoute(float[] pcm, Route fallback) {
+        if (fallback != null && fallback.pinnedModel) {
+            if (fallback.fixedLang || org.telegram.easygram.asr.EasygramTelegramAsrHelper.shouldSkipLidForShortPinned(pcm.length, fallback.model.langs.length)) {
+                FileLog.d("Dictation: tinylid: skipped for pinned route " + fallback + " (" + (pcm.length / 16) + " ms)");
+                return fallback;
+            }
+            final int n = Math.min(pcm.length, LID_FILE_SECONDS * 16000);
+            final byte[] pcm16 = new byte[n * 2];
+            for (int i = 0; i < n; i++) {
+                final int v = Math.max(-32768, Math.min(32767, Math.round(pcm[i] * 32768f)));
+                pcm16[i * 2] = (byte) v;
+                pcm16[i * 2 + 1] = (byte) (v >> 8);
+            }
+            final int[] speechMs = {0};
+            final long t0 = SystemClock.elapsedRealtime();
+            DictationLid.awaitLoad(LID_WAIT_MS);
+            final String allowed = TextUtils.join(",", fallback.model.langs);
+            final float[] probs = DictationLid.predictNow(pcm16, 500, allowed, speechMs);
+            final String chosenLangs = org.telegram.easygram.asr.EasygramTelegramAsrHelper.selectPinnedRouteLangs(
+                fallback.model.langs, fallback.langs, DictationLid.languages(), probs, speechMs[0]);
+            final Route r = new Route(fallback.model, chosenLangs, fallback.candidates, true, false);
+            FileLog.d("Dictation: tinylid: pinned file (" + allowed + "), " + speechMs[0] + " ms speech in " + (SystemClock.elapsedRealtime() - t0) + " ms → " + r);
+            return r;
+        }
         final int n = Math.min(pcm.length, LID_FILE_SECONDS * 16000);
         final byte[] pcm16 = new byte[n * 2];
         for (int i = 0; i < n; i++) {
@@ -1797,11 +1838,12 @@ public final class DictationAsr {
         final long t0 = SystemClock.elapsedRealtime();
         DictationLid.awaitLoad(LID_WAIT_MS); // the first time: still downloading / loading
         final float[] probs = DictationLid.predictNow(pcm16, 500, speechMs);
-        final DictationLid.Verdict v = DictationLid.verdict(probs, .6f);
+        final float minP = org.telegram.easygram.asr.EasygramTelegramAsrHelper.effectiveMinConfidence(speechMs[0]);
+        final DictationLid.Verdict v = DictationLid.verdict(probs, minP);
         Route r = null;
         if (v != null && v.sure) {
             r = routeFor(v.lang, fallback, true); // null: a language no model knows
-        } else if (v != null && !("other".equals(v.lang) && v.p >= .6f)) {
+        } else if (v != null && !("other".equals(v.lang) && v.p >= minP)) {
             r = routeAmong(DictationLid.languages(), probs, fallback, true); // null: none of the likely ones has a model
         }
         if (r == null && (v == null || "nospeech".equals(v.lang))) r = fallback; // no verdict, or nothing said (older models)
@@ -1815,7 +1857,9 @@ public final class DictationAsr {
         final Model model = route.model;
         final long m = acquire(model);
         final long t0 = SystemClock.elapsedRealtime();
-        final long f = m == 0 ? 0 : nativeFileNew(m, pcm, model.codes(route.langs), beam());
+        final org.telegram.easygram.asr.EasygramTelegramAsrHelper.PreparedPcm prepared =
+            org.telegram.easygram.asr.EasygramTelegramAsrHelper.preparePcmForFileAsr(pcm);
+        final long f = m == 0 ? 0 : nativeFileNew(m, prepared.samples, model.codes(route.langs), beam());
         if (f == 0) {
             if (m != 0) release(model);
             FileLog.d("Dictation: tinyasr: can't transcribe");
@@ -1830,7 +1874,7 @@ public final class DictationAsr {
             String piece;
             while (!cancelled[0] && (piece = nativeFileNext(f)) != null) {
                 try {
-                    appendWords(text, new JSONArray(piece), timings);
+                    appendWords(text, new JSONArray(piece), timings, -prepared.leadPadMs);
                 } catch (Exception e) {
                     FileLog.e("Dictation: tinyasr: unreadable words (" + (piece != null ? piece.length() : 0) + " chars): " + e.getClass().getSimpleName());
                 }

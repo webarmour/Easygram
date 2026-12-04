@@ -189,16 +189,30 @@ public class TranscribeButton {
 
     private boolean pressed = false;
     private long pressId = 0;
+
+    public void cancelTouch() {
+        pressed = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && selectorDrawable instanceof RippleDrawable) {
+            selectorDrawable.setState(StateSet.NOTHING);
+            if (parent != null) {
+                parent.invalidate();
+            }
+        }
+    }
+
     public boolean onTouch(int action, float x, float y) {
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            if (pressed && action == MotionEvent.ACTION_UP) {
+            if (pressed && action == MotionEvent.ACTION_UP && pressBounds.contains((int) x, (int) y)) {
                 onTap();
                 return true;
             }
-            pressed = false;
+            cancelTouch();
             return false;
         }
         if (!pressBounds.contains((int) x, (int) y)) {
+            if (pressed) {
+                cancelTouch();
+            }
             return false;
         }
         if (action == MotionEvent.ACTION_DOWN) {
@@ -891,56 +905,123 @@ public class TranscribeButton {
             transcribeOperationsByDialogPosition = new HashMap<>();
         }
         final int account = messageObject.currentAccount;
-        transcribeOperationsByDialogPosition.put((Integer) reqInfoHash(messageObject), messageObject);
-        final int key = reqInfoHash(messageObject);
+        final Integer key = reqInfoHash(messageObject);
+        transcribeOperationsByDialogPosition.put(key, messageObject);
+        localTranscriptions.put(key, messageObject);
         final boolean allowOtherLang = asrLangHintShown.remove(key);
-        org.telegram.easygram.asr.EasygramAsrTranscriber.transcribe(messageObject, lang, allowOtherLang, (text, error, msgLang) -> {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("easygram asr: result error=" + error + " lang=" + msgLang + " text=" + (text == null ? "null" : text.length() + " chars"));
-            }
-            if (text == null) {
-                if (transcribeOperationsByDialogPosition != null) {
-                    transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+        final Runnable cancel = org.telegram.easygram.asr.EasygramAsrTranscriber.transcribe(
+            messageObject,
+            lang,
+            allowOtherLang,
+            (partialText, msgLang) -> applyLocalTranscriptionChunk(messageObject, partialText, null, false),
+            (text, error, msgLang) -> {
+                localCancels.remove(key);
+                localTranscriptions.remove(key);
+                if (BuildVars.LOGS_ENABLED) {
+                    FileLog.d("easygram asr: result error=" + error + " lang=" + msgLang + " text=" + (text == null ? "null" : text.length() + " chars"));
                 }
-                if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_NO_LANG_MODEL) {
-                    if (org.telegram.easygram.asr.EasygramAsrTranscriber.hasServerTranscription(messageObject)) {
-                        // Telegram can transcribe it: better than a model of the wrong language
-                        transcribePressed(messageObject, true, delegate, true);
+                if (text == null) {
+                    org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.cancel(key);
+                    org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.cancelPending(messageObject);
+                    org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.cancel(messageObject);
+                    if (transcribeOperationsByDialogPosition != null) {
+                        transcribeOperationsByDialogPosition.remove(key);
+                    }
+                    if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_NO_LANG_MODEL) {
+                        if (org.telegram.easygram.asr.EasygramAsrTranscriber.hasServerTranscription(messageObject)) {
+                            // Telegram can transcribe it: better than a model of the wrong language
+                            transcribePressed(messageObject, true, delegate, true);
+                            return;
+                        }
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                        asrLangHintShown.add(key);
+                        boolean english = org.telegram.easygram.asr.EasygramAsrModels.LANG_EN.equals(msgLang);
+                        BulletinFactory.global().createSimpleBulletin(R.raw.info,
+                                org.telegram.messenger.LocaleController.getString(english ? R.string.EasygramAsrNoEnModel : R.string.EasygramAsrNoRuModel),
+                                org.telegram.messenger.LocaleController.getString(R.string.EasygramAsrDownload),
+                                () -> {
+                                    org.telegram.ui.ActionBar.BaseFragment fragment = org.telegram.ui.LaunchActivity.getSafeLastFragment();
+                                    if (fragment != null) {
+                                        fragment.presentFragment(new org.telegram.easygram.asr.ui.EasygramAsrSettingsActivity());
+                                    }
+                                }).show();
                         return;
                     }
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
-                    asrLangHintShown.add(key);
-                    boolean english = org.telegram.easygram.asr.EasygramAsrModels.LANG_EN.equals(msgLang);
-                    BulletinFactory.global().createSimpleBulletin(R.raw.info,
-                            org.telegram.messenger.LocaleController.getString(english ? R.string.EasygramAsrNoEnModel : R.string.EasygramAsrNoRuModel),
-                            org.telegram.messenger.LocaleController.getString(R.string.EasygramAsrDownload),
-                            () -> {
-                                org.telegram.ui.ActionBar.BaseFragment fragment = org.telegram.ui.LaunchActivity.getSafeLastFragment();
-                                if (fragment != null) {
-                                    fragment.presentFragment(new org.telegram.easygram.asr.ui.EasygramAsrSettingsActivity());
-                                }
-                            }).show();
+                    int res;
+                    if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_TOO_LONG) {
+                        res = org.telegram.messenger.R.string.EasygramAsrErrorTooLong;
+                    } else if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_DOWNLOAD) {
+                        res = org.telegram.messenger.R.string.EasygramAsrErrorDownload;
+                    } else {
+                        res = org.telegram.messenger.R.string.EasygramAsrError;
+                    }
+                    BulletinFactory.global().createErrorBulletin(org.telegram.messenger.LocaleController.getString(res)).show();
                     return;
                 }
-                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
-                int res;
-                if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_TOO_LONG) {
-                    res = org.telegram.messenger.R.string.EasygramAsrErrorTooLong;
-                } else if (error == org.telegram.easygram.asr.EasygramAsrTranscriber.ERROR_DOWNLOAD) {
-                    res = org.telegram.messenger.R.string.EasygramAsrErrorDownload;
-                } else {
-                    res = org.telegram.messenger.R.string.EasygramAsrError;
-                }
-                BulletinFactory.global().createErrorBulletin(org.telegram.messenger.LocaleController.getString(res)).show();
+                applyLocalTranscriptionFinal(messageObject, text, null, false);
+            }
+        );
+        if (localTranscriptions.containsKey(key)) {
+            localCancels.put(key, cancel);
+        }
+    }
+
+    private static final long LOCAL_TRANSCRIPTION_ID_SENTINEL = Long.MIN_VALUE;
+
+    /** Unified chunk update for both Easygram and Telegram on-device transcription models. */
+    private static void applyLocalTranscriptionChunk(MessageObject messageObject, String text, int[] words, boolean isTelegramLocal) {
+        if (messageObject == null || messageObject.messageOwner == null || TextUtils.isEmpty(text)) {
+            return;
+        }
+        final int key = reqInfoHash(messageObject);
+        org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.submitPartial(key, text, () -> {
+            if (!localTranscriptions.containsKey(key) || messageObject.messageOwner == null) {
                 return;
             }
-            TranscribeButton.openVideoTranscription(messageObject);
-            messageObject.messageOwner.voiceTranscriptionOpen = true;
-            if (!TextUtils.isEmpty(text)) {
-                org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.start(messageObject);
-            }
-            finishTranscription(messageObject, 0, text);
+            final TLRPC.Message owner = messageObject.messageOwner;
+            owner.voiceTranscription = text;
+            owner.voiceTranscriptionWords = words;
+            owner.voiceTranscriptionLocal = isTelegramLocal;
+            owner.voiceTranscriptionFinal = false;
+            owner.voiceTranscriptionOpen = true;
+            openVideoTranscription(messageObject);
+            org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.onChunk(messageObject, text.length(), false);
+            org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.dispatchLocalUpdate(messageObject, false, () ->
+                NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(
+                    NotificationCenter.voiceTranscriptionUpdate, messageObject, LOCAL_TRANSCRIPTION_ID_SENTINEL, text, (Boolean) true, (Boolean) false));
         });
+    }
+
+    /** Unified final update for both Easygram and Telegram on-device transcription models. */
+    private static void applyLocalTranscriptionFinal(MessageObject messageObject, String text, int[] words, boolean isTelegramLocal) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return;
+        }
+        final int account = messageObject.currentAccount;
+        final int key = reqInfoHash(messageObject);
+        org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.cancel(key);
+        org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.cancelPending(messageObject);
+        if (transcribeOperationsByDialogPosition != null) {
+            transcribeOperationsByDialogPosition.remove(key);
+        }
+        final TLRPC.Message owner = messageObject.messageOwner;
+        owner.voiceTranscription = text;
+        owner.voiceTranscriptionWords = (words != null && words.length > 0) ? words : null;
+        owner.voiceTranscriptionLocal = isTelegramLocal;
+        owner.voiceTranscriptionFinal = true;
+        owner.voiceTranscriptionOpen = true;
+        owner.voiceTranscriptionId = 0;
+        openVideoTranscription(messageObject);
+        if (!TextUtils.isEmpty(text)) {
+            org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.onChunk(messageObject, text.length(), true);
+        } else {
+            org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.cancel(messageObject);
+        }
+        MessagesStorage.getInstance(account).updateMessageVoiceTranscription(messageObject.getDialogId(), messageObject.getId(), text, owner);
+        org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.dispatchLocalUpdate(messageObject, true, () ->
+            NotificationCenter.getInstance(account).postNotificationName(
+                NotificationCenter.voiceTranscriptionUpdate, messageObject, LOCAL_TRANSCRIPTION_ID_SENTINEL, text, (Boolean) true, (Boolean) true));
     }
 
     public static boolean finishTranscription(MessageObject messageObject, long transcription_id, String text) {
@@ -1013,15 +1094,7 @@ public class TranscribeButton {
     }
 
     private static org.telegram.ui.Dictation.DictationAsr.Route resolveTelegramRoute(long dialogId) {
-        final String selectedName = org.telegram.easygram.asr.EasygramAsrSettings.getSelectedTelegramModelName();
-        if (!TextUtils.isEmpty(selectedName)) {
-            final org.telegram.ui.Dictation.DictationAsr.Model m = org.telegram.ui.Dictation.DictationAsr.findModelByName(selectedName);
-            if (m != null) {
-                return org.telegram.ui.Dictation.DictationAsr.routeForModel(m, org.telegram.ui.Dictation.DictationLanguages.collectForFile(dialogId));
-            }
-        }
-        return org.telegram.ui.Dictation.DictationAsr.route(
-            org.telegram.ui.Dictation.DictationLanguages.collectForFile(dialogId));
+        return org.telegram.easygram.asr.EasygramTelegramAsrHelper.resolveTelegramVoiceRoute(dialogId);
     }
 
     /** A secret chat's message: the server doesn't have it, so only the device can transcribe it. */
@@ -1042,7 +1115,9 @@ public class TranscribeButton {
         return messageObject != null && messageObject.messageOwner != null && (messageObject.isVoice() || messageObject.isRoundVideo()) && messageObject.isSent()
             && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal
             && messageObject.messageOwner.voiceTranscription != null
-            && messageObject.messageOwner.voiceTranscriptionLocal && !useLocal(messageObject)
+            && messageObject.messageOwner.voiceTranscriptionLocal
+            && !useLocal(messageObject)
+            && !org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(messageObject)
             && (UserConfig.getInstance(messageObject.currentAccount).isPremium() || canTranscribeTrial(messageObject))
             && !isTranscribing(messageObject);
     }
@@ -1142,7 +1217,6 @@ public class TranscribeButton {
     }
 
     private static void transcribeLocalFile(MessageObject messageObject, String path, ChatMessageCell.ChatMessageCellDelegate delegate) {
-        final int account = messageObject.currentAccount;
         final long dialogId = messageObject.getDialogId();
         final long start = SystemClock.elapsedRealtime();
         final org.telegram.ui.Dictation.DictationAsr.Route route = resolveTelegramRoute(dialogId);
@@ -1170,41 +1244,38 @@ public class TranscribeButton {
 
             @Override
             public void onText(String text, int[] words, boolean done) {
-                if (done) {
+                if (text == null) {
+                    org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.cancel(key);
                     localCancels.remove(key);
                     localTranscriptions.remove(key);
-                }
-                if (text == null) {
+                    org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.cancel(messageObject);
                     localFailed(messageObject);
                     return;
                 }
-                final TLRPC.Message owner = messageObject.messageOwner;
                 if (!done) {
-                    if (TextUtils.isEmpty(text)) return;
-                    // the pieces so far: shown with the loading dots (not final), stored only at the end
-                    owner.voiceTranscription = text;
-                    owner.voiceTranscriptionWords = words;
-                    owner.voiceTranscriptionLocal = true;
-                    owner.voiceTranscriptionFinal = false;
-                    owner.voiceTranscriptionOpen = true;
-                    openVideoTranscription(messageObject);
-                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) false);
+                    applyLocalTranscriptionChunk(messageObject, text, words, true);
                     return;
                 }
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (transcribeOperationsByDialogPosition != null) {
-                        transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+                org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.cancel(key);
+                final TLRPC.Message owner = messageObject.messageOwner;
+                final boolean alreadyStreaming = owner != null && owner.voiceTranscriptionOpen
+                    && !TextUtils.isEmpty(owner.voiceTranscription);
+                final long delay = alreadyStreaming ? 0L : Math.max(0L, 350L - (SystemClock.elapsedRealtime() - start));
+                if (delay <= 0L) {
+                    localCancels.remove(key);
+                    localTranscriptions.remove(key);
+                    applyLocalTranscriptionFinal(messageObject, text, words, true);
+                    return;
+                }
+                final Runnable finish = () -> {
+                    localCancels.remove(key);
+                    if (localTranscriptions.remove(key) == null) {
+                        return;
                     }
-                    owner.voiceTranscription = text;
-                    owner.voiceTranscriptionWords = words.length > 0 ? words : null;
-                    owner.voiceTranscriptionLocal = true;
-                    owner.voiceTranscriptionFinal = true;
-                    owner.voiceTranscriptionOpen = true;
-                    owner.voiceTranscriptionId = 0;
-                    openVideoTranscription(messageObject);
-                    MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageObject.getId(), text, owner);
-                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
-                }, Math.max(0, 350 - (SystemClock.elapsedRealtime() - start)));
+                    applyLocalTranscriptionFinal(messageObject, text, words, true);
+                };
+                localCancels.put(key, () -> AndroidUtilities.cancelRunOnUIThread(finish));
+                AndroidUtilities.runOnUIThread(finish, delay);
             }
         }));
     }
@@ -1251,6 +1322,29 @@ public class TranscribeButton {
         }
     }
 
+    /** Copies active in-progress local transcription state onto a refreshed MessageObject instance. */
+    public static boolean syncActiveLocalTranscription(MessageObject target) {
+        if (target == null || target.messageOwner == null) {
+            return false;
+        }
+        final MessageObject running = localTranscriptions.get(reqInfoHash(target));
+        if (running == null || running == target || running.messageOwner == null) {
+            return false;
+        }
+        final TLRPC.Message src = running.messageOwner;
+        final TLRPC.Message dst = target.messageOwner;
+        if (!src.voiceTranscriptionOpen) {
+            return false;
+        }
+        dst.voiceTranscription = src.voiceTranscription;
+        dst.voiceTranscriptionWords = src.voiceTranscriptionWords;
+        dst.voiceTranscriptionLocal = src.voiceTranscriptionLocal;
+        dst.voiceTranscriptionFinal = src.voiceTranscriptionFinal;
+        dst.voiceTranscriptionOpen = true;
+        dst.voiceTranscriptionId = src.voiceTranscriptionId;
+        return true;
+    }
+
     /** The chat closes: its on-device transcriptions stop (a long voice message takes minutes). */
     public static void stopLocal(long dialogId) {
         for (MessageObject m : new ArrayList<>(localTranscriptions.values())) {
@@ -1260,7 +1354,10 @@ public class TranscribeButton {
 
     /** Stops the message's on-device transcription, if one runs; the text found so far is dropped (it was never final). */
     private static void stopLocal(MessageObject messageObject) {
+        org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.cancel(messageObject);
+        org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.cancelPending(messageObject);
         final Integer key = reqInfoHash(messageObject);
+        org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.cancel(key);
         final MessageObject running = localTranscriptions.remove(key);
         final Runnable cancel = localCancels.remove(key);
         localDownloadEnd(key);
@@ -1302,6 +1399,8 @@ public class TranscribeButton {
      */
     private static void localUnknownLanguage(MessageObject messageObject) {
         final Integer key = reqInfoHash(messageObject);
+        org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.cancel(key);
+        org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.cancelPending(messageObject);
         final int account = messageObject.currentAccount;
         localDownloadEnd(key);
         localTranscriptions.remove(key);
@@ -1320,15 +1419,18 @@ public class TranscribeButton {
         owner.voiceTranscriptionOpen = true;
         owner.voiceTranscriptionId = 0;
         openVideoTranscription(messageObject);
-        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
+        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, LOCAL_TRANSCRIPTION_ID_SENTINEL, "", (Boolean) true, (Boolean) true);
     }
 
     private static void localFailed(MessageObject messageObject) {
-        localDownloadEnd(reqInfoHash(messageObject));
-        localTranscriptions.remove(reqInfoHash(messageObject));
-        localCancels.remove(reqInfoHash(messageObject));
+        final Integer key = reqInfoHash(messageObject);
+        org.telegram.easygram.asr.EasygramTranscriptionStreamCoalescer.shared.cancel(key);
+        org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.cancelPending(messageObject);
+        localDownloadEnd(key);
+        localTranscriptions.remove(key);
+        localCancels.remove(key);
         if (transcribeOperationsByDialogPosition != null) {
-            transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+            transcribeOperationsByDialogPosition.remove(key);
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("local transcription of msg_id=" + messageObject.getId() + " failed");

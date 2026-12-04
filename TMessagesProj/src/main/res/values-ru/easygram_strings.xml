@@ -286,8 +286,8 @@
     <string name="EasygramWidgetCover">Обложка</string>
     <string name="EasygramSendMediaHd">Отправлять медиа в HD</string>
     <string name="EasygramSendMediaHdInfo">Применимо в сторонних пикерах, выбранных выше.</string>
-    <string name="EasygramGalleryCamera">Отображать камеру в галерее фото</string>
-    <string name="EasygramGalleryCameraInfo">Живая камера в первой ячейке галереи в меню вложений. Пока камера работает, некоторые телефоны ограничивают экран до 60 Гц.</string>
+    <string name="EasygramGalleryCamera">Скрывать камеру в галерее фото</string>
+    <string name="EasygramGalleryCameraInfo">Скрывает живую камеру в первой ячейке галереи в меню вложений. Пока камера работает, некоторые телефоны ограничивают экран до 60 Гц.</string>
     <string name="EasygramHideKeyboardOnScroll">Скрывать клавиатуру при прокрутке</string>
     <string name="EasygramHideKeyboardOnScrollInfo">Прокрутка чата вверх с открытой клавиатурой закрывает клавиатуру.</string>
     <string name="EasygramPhotoMenu">Меню фото в чате</string>

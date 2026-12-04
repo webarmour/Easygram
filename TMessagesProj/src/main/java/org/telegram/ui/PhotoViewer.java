@@ -5233,7 +5233,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (parentActivity instanceof LaunchActivity) {
                         LaunchActivity launchActivity = (LaunchActivity) parentActivity;
                         boolean remove = launchActivity.getMainFragmentsCount() > 1 || AndroidUtilities.isTablet();
-                        ChatActivity chat = new ChatActivity(args);
+                        ChatActivity chat = org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args);
                         if (placeProvider != null) placeProvider.willShowInChat(chat);
                         launchActivity.presentFragment(chat, remove, true);
                     }

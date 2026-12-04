@@ -91,10 +91,13 @@ object EasygramAsrEngine {
     private const val MAX_SEGMENT_SEC = 25
     private const val MIN_SEGMENT_SEC = 15
 
-    /** Gentle mode: shorter segments, each followed by a rest of this part of its decode time. */
+    /** Chunked streaming for voice/round-video transcription (also used by gentle mode). */
     private const val GENTLE_MAX_SEGMENT_SEC = 10
     private const val GENTLE_MIN_SEGMENT_SEC = 6
     private const val GENTLE_REST = 0.5f
+
+    /** Interval between partial updates emitted by streaming (T-one) models. */
+    private const val ONLINE_PARTIAL_STEP_SAMPLES = 2 * EasygramAsrAudio.SAMPLE_RATE
 
     /** The language identification model looks at most at this much of the start of the message. */
     private const val LID_MAX_SEC = 20
@@ -116,6 +119,11 @@ object EasygramAsrEngine {
     fun interface Progress {
         /** 0..1, called on the engine thread. */
         fun onProgress(progress: Float)
+    }
+
+    fun interface Partial {
+        /** Cumulative post-processed text decoded so far, called on the engine thread. */
+        fun onPartial(text: String)
     }
 
     /**
@@ -174,12 +182,14 @@ object EasygramAsrEngine {
 
     /** Must be called on [queue]. Returns the text (possibly empty) or null when cancelled. */
     @JvmStatic
+    @JvmOverloads
     @Throws(Exception::class)
     fun transcribe(
         model: EasygramAsrModels.Model,
         samples: FloatArray,
         cancelled: AtomicBoolean,
         progress: Progress?,
+        partial: Partial? = null,
     ): String? {
         queue.cancelRunnable(unloadRunnable)
         try {
@@ -187,9 +197,9 @@ object EasygramAsrEngine {
             ensureLoaded(model)
             val loaded = SystemClock.elapsedRealtime()
             val text = if (model.engine == EasygramAsrModels.ENGINE_TONE_CTC) {
-                runOnline(samples, cancelled, progress)
+                runOnline(samples, cancelled, progress, partial, model.punctuation)
             } else {
-                runOffline(samples, cancelled, progress)
+                runOffline(samples, cancelled, progress, partial, model.punctuation)
             }
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d(
@@ -290,18 +300,21 @@ object EasygramAsrEngine {
         samples: FloatArray,
         cancelled: AtomicBoolean,
         progress: Progress?,
+        partial: Partial?,
+        hasPunctuation: Boolean,
     ): String? {
         val recognizer = offline ?: return ""
         val text = StringBuilder()
         val rate = EasygramAsrAudio.SAMPLE_RATE
         var start = 0
         val gentle = EasygramAsrSettings.isGentle()
+        val useShortSegments = gentle || partial != null
         while (start < samples.size) {
             if (cancelled.get()) {
                 return null
             }
             val segmentStart = SystemClock.elapsedRealtime()
-            val end = if (gentle) {
+            val end = if (useShortSegments) {
                 findAsrSegmentEnd(samples, start, GENTLE_MIN_SEGMENT_SEC, GENTLE_MAX_SEGMENT_SEC, rate)
             } else {
                 findAsrSegmentEnd(samples, start, MIN_SEGMENT_SEC, MAX_SEGMENT_SEC, rate)
@@ -329,6 +342,9 @@ object EasygramAsrEngine {
             }
             start = end
             progress?.onProgress(start / samples.size.toFloat())
+            if (partial != null && start < samples.size && text.isNotEmpty() && !cancelled.get()) {
+                partial.onPartial(postProcessAsrText(hasPunctuation, text.toString()))
+            }
             if (gentle && start < samples.size) {
                 rest(SystemClock.elapsedRealtime() - segmentStart)
             }
@@ -348,6 +364,8 @@ object EasygramAsrEngine {
         samples: FloatArray,
         cancelled: AtomicBoolean,
         progress: Progress?,
+        partial: Partial?,
+        hasPunctuation: Boolean,
     ): String? {
         val recognizer = online ?: return ""
         val stream = recognizer.createStream("")
@@ -357,6 +375,8 @@ object EasygramAsrEngine {
             val gentle = EasygramAsrSettings.isGentle()
             var workStart = SystemClock.elapsedRealtime()
             var pos = 0
+            var lastEmitPos = 0
+            var lastEmitted = ""
             while (pos < samples.size) {
                 if (cancelled.get()) {
                     return null
@@ -375,7 +395,20 @@ object EasygramAsrEngine {
                 while (recognizer.isReady(stream)) {
                     recognizer.decode(stream)
                 }
-                progress?.onProgress((pos + n) / samples.size.toFloat())
+                val decodedSamples = pos + n
+                progress?.onProgress(decodedSamples / samples.size.toFloat())
+                if (partial != null &&
+                    decodedSamples < samples.size &&
+                    decodedSamples - lastEmitPos >= ONLINE_PARTIAL_STEP_SAMPLES &&
+                    !cancelled.get()
+                ) {
+                    val current = recognizer.getResult(stream).text.trim()
+                    if (current.isNotEmpty() && current != lastEmitted) {
+                        lastEmitted = current
+                        lastEmitPos = decodedSamples
+                        partial.onPartial(postProcessAsrText(hasPunctuation, current))
+                    }
+                }
                 pos += chunk
             }
             // a little silence so the model flushes its last frames

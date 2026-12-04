@@ -21,6 +21,11 @@ class EasygramTranscriptionRevealTest {
         assertEquals(650L, EasygramTranscriptionReveal.computeRevealDuration(10))
         assertEquals(1120L, EasygramTranscriptionReveal.computeRevealDuration(50))
         assertEquals(2100L, EasygramTranscriptionReveal.computeRevealDuration(500))
+
+        assertEquals(480L, EasygramTranscriptionReveal.computeChunkDuration(0))
+        assertEquals(480L, EasygramTranscriptionReveal.computeChunkDuration(10))
+        assertEquals(900L, EasygramTranscriptionReveal.computeChunkDuration(50))
+        assertEquals(1400L, EasygramTranscriptionReveal.computeChunkDuration(500))
     }
 
     @Test

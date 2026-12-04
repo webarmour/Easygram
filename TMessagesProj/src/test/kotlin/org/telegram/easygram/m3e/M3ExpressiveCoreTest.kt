@@ -50,6 +50,32 @@ class M3ExpressiveCoreTest {
     }
 
     @Test
+    fun growingShape_startsSmallAndShowsProportionalHalfwayProgress() {
+        val r0 = M3ExpressiveLoader.growingShapeRadiusFraction(0f)
+        val r50 = M3ExpressiveLoader.growingShapeRadiusFraction(0.5f)
+        val r100 = M3ExpressiveLoader.growingShapeRadiusFraction(1f)
+        val d0 = M3ExpressiveLoader.growingShapeDepthFraction(0f)
+        val d50 = M3ExpressiveLoader.growingShapeDepthFraction(0.5f)
+        val d100 = M3ExpressiveLoader.growingShapeDepthFraction(1f)
+
+        // Starts well below half-area so initial download looks near empty, while still enclosing the stop glyph
+        assertTrue("Initial radius fraction should be compact (< 0.5f), got $r0", r0 < 0.5f)
+        assertTrue("Initial inner valley should safely enclose stop glyph (> 0.35f)", r0 - d0 > 0.35f)
+        // Monotonic growth to full outer circle with zero scallops at 100%
+        assertTrue(r0 < r50 && r50 < r100)
+        assertEquals(1f, r100, 1e-5f)
+        assertEquals(0f, d100, 1e-5f)
+        assertTrue(d0 > d50 && d50 > d100)
+        // At 50% download progress, visual mean area should be around ~50% (not nearly full)
+        val meanRadius50 = r50 - d50 / 2f
+        val area50 = meanRadius50 * meanRadius50
+        assertTrue("50% download area should be between 40% and 58%, got $area50", area50 in 0.40f..0.58f)
+        // Clamps out-of-range inputs
+        assertEquals(r0, M3ExpressiveLoader.growingShapeRadiusFraction(-0.5f), 1e-5f)
+        assertEquals(r100, M3ExpressiveLoader.growingShapeRadiusFraction(1.5f), 1e-5f)
+    }
+
+    @Test
     fun trackAudioHelpersAndRipple_stayBounded() {
         assertEquals(0.12f, M3ExpressiveTrack.audioSpeed(0f, 0f), 1e-5f)
         assertEquals(3.02f, M3ExpressiveTrack.audioSpeed(1f, 1f), 1e-5f)

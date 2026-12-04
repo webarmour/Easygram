@@ -220,6 +220,13 @@ object EasygramPreferences {
         prefs.edit().putBoolean(KEY_GALLERY_CAMERA, enabled).apply()
     }
 
+    /** Whether the live camera cell in the attach photo gallery is hidden (on by default). */
+    @JvmStatic
+    fun isHideGalleryCameraEnabled(): Boolean = !isGalleryCameraEnabled()
+
+    @JvmStatic
+    fun setHideGalleryCameraEnabled(hide: Boolean) = setGalleryCameraEnabled(!hide)
+
     /** Hide text labels on the bottom navigation bar. On by default for new installs, kept off for existing installs. */
     @JvmStatic
     fun isHideNavLabelsEnabled(): Boolean {

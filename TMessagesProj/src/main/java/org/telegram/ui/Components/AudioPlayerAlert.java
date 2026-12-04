@@ -1737,7 +1737,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
             args.putInt("message_id", messageObject.getId());
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.closeChats);
-            parentActivity.presentFragment(new ChatActivity(args), false, false);
+            parentActivity.presentFragment(org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args), false, false);
             dismiss();
         } else if (id == 5) {
             saveToMusic(messageObject);
@@ -2991,7 +2991,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 }
                 args.putInt("message_id", messageObject.getId());
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.closeChats);
-                parentActivity.presentFragment(new ChatActivity(args), false, false);
+                parentActivity.presentFragment(org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args), false, false);
                 dismiss();
             });
         }

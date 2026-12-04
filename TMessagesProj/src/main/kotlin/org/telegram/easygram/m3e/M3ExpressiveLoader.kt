@@ -320,6 +320,25 @@ object M3ExpressiveLoader {
         canvas.drawPath(path, fill)
     }
 
+    private const val GROW_MIN_RADIUS_FRACTION = 0.46f
+    private const val GROW_MAX_DEPTH_FRACTION = 0.085f
+
+    /**
+     * Outer peak radius fraction (relative to `outer`) of the growing download shape for [progress] in `0..1`.
+     * Starts compact around the stop glyph (~17% disc area at 0%) and grows linearly in radius so 50% progress
+     * visually fills ~50% of the disc area and clearly shows how much remains.
+     */
+    internal fun growingShapeRadiusFraction(progress: Float): Float {
+        val clampedProgress = max(0f, min(1f, progress))
+        return GROW_MIN_RADIUS_FRACTION + (1f - GROW_MIN_RADIUS_FRACTION) * clampedProgress
+    }
+
+    /** Scallop depth fraction (relative to `outer`) of the growing download shape for [progress] in `0..1`. */
+    internal fun growingShapeDepthFraction(progress: Float): Float {
+        val clampedProgress = max(0f, min(1f, progress))
+        return GROW_MAX_DEPTH_FRACTION * (1f - clampedProgress)
+    }
+
     /**
      * Builds the growing shape into [path]. [mix] blends it with the plain round button
      * (0 = round button of radius [outer], 1 = the progress shape), for smooth enter / leave transitions.
@@ -333,12 +352,10 @@ object M3ExpressiveLoader {
         progress: Float,
         mix: Float
     ) {
-        val clampedProgress = max(0f, min(1f, progress))
         val clampedMix = max(0f, min(1f, mix))
-        val grow = (1.0 - (1.0 - clampedProgress).pow(1.6)).toFloat()
-        val shapeRadius = outer * (15f + 7f * grow) / 22f
+        val shapeRadius = outer * growingShapeRadiusFraction(progress)
         val radius = outer + (shapeRadius - outer) * clampedMix
-        val depth = outer * 2.6f / 22f * (1f - grow) * clampedMix // soft, rounded scallops
+        val depth = outer * growingShapeDepthFraction(progress) * clampedMix // soft, rounded scallops
         path.rewind()
         if (depth < 0.5f) {
             path.addCircle(cx, cy, radius, Path.Direction.CW)

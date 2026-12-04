@@ -3615,7 +3615,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 args.putLong("chat_id", -dialogId);
             }
             args.putInt("message_id", messageObject.getId());
-            TopicsFragment.this.presentFragment(new ChatActivity(args));
+            TopicsFragment.this.presentFragment(org.telegram.easygram.chat.EasygramMigratedChatLauncher.createChatActivity(args));
 //                showActionMode(false);
         }
 

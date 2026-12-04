@@ -1247,7 +1247,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     boolean accessibilityTextUnread, accessibilityTextContentUnread;
     long accessibilityTextFileSize;
     boolean wasTranscriptionOpen;
+    private boolean lastVoiceTranscriptionOpen;
+    private boolean skipNextTranscriptionRebind;
     private boolean wasVoiceTranscriptionFinal;
+    private long lastTranscriptionDotsInvalidateTime;
     private int transcriptionMaxWidth;
     private AnimatedMultilineTextDrawable transcriptionAnimatedDrawable;
 
@@ -4382,6 +4385,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) lastTouchDownTime = event.getDownTime();
         if (currentMessageObject == null || delegate != null && !delegate.canPerformActions() || animationRunning) {
+            if (transcribeButton != null
+                    && (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
+                transcribeButton.cancelTouch();
+            }
             if (currentMessageObject != null && currentMessageObject.richLayout != null
                     && (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
                 // A press the rich layout began (a widget's button) still ends there, as a cancel: nothing stays pressed.
@@ -4544,6 +4551,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         if (event.getAction() == MotionEvent.ACTION_CANCEL) {
+            if (transcribeButton != null) {
+                transcribeButton.cancelTouch();
+            }
             spoilerPressed = null;
             buttonPressed = 0;
             miniButtonPressed = 0;
@@ -5892,6 +5902,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.onCellDetached(this);
+        skipNextTranscriptionRebind = false;
 
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -6006,6 +6018,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.onCellAttached(this);
 
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -6313,6 +6326,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public MultiLayoutTypingAnimator botDraftTypingAnimator;
 
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
+        if (skipNextTranscriptionRebind && currentMessageObject == messageObject && messageObject != null && !messageObject.forceUpdate && groupedMessages == currentMessagesGroup && pinnedBottom == bottomNear && pinnedTop == topNear) {
+            skipNextTranscriptionRebind = false;
+            return;
+        }
+        skipNextTranscriptionRebind = false;
         if (messageObject.checkLayout() || currentPosition != null && lastHeight != AndroidUtilities.displaySize.y) {
             currentMessageObject = null;
         }
@@ -6438,7 +6456,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (messageIdChanged || groupChanged) {
                 isHighlightedAnimated = false;
                 wasTranscriptionOpen = false;
+                lastVoiceTranscriptionOpen = false;
                 wasVoiceTranscriptionFinal = false;
+                lastTranscriptionDotsInvalidateTime = 0;
                 transcriptionMaxWidth = 0;
                 if (transcriptionAnimatedDrawable != null) {
                     transcriptionAnimatedDrawable.reset();
@@ -10047,7 +10067,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     if (captionLayout.hasRtl && rtlBubbleTextWidth > captionLayout.textWidth) {
                         captionLayout.textXOffset = Math.max(0, captionLayout.textXOffset - (rtlBubbleTextWidth - captionLayout.textWidth));
                     }
-                    final boolean shouldAnimateTranscription = !messageIdChanged && (
+                    final boolean easygramRevealActive = org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.isActive(messageObject);
+                    final boolean shouldAnimateTranscription = !easygramRevealActive && !messageIdChanged && (
                         !isVoiceTranscriptionFinal || (prevCaptionLayout != null && !wasVoiceTranscriptionFinal)
                     );
                     if (shouldAnimateTranscription) {
@@ -10074,6 +10095,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     wasVoiceTranscriptionFinal = false;
                     transcriptionMaxWidth = 0;
                 }
+                lastVoiceTranscriptionOpen = isVoiceTranscriptionOpen;
                 if (highlightCaptionToSetStart >= 0 && captionLayout != null) {
                     highlight(highlightCaptionToSetStart, highlightCaptionToSetEnd, captionLayout.textLayoutBlocks);
                 }
@@ -11322,7 +11344,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             !currentMessageObject.isQuickReply() &&
             !currentMessageObject.isRepostPreview &&
             (!currentMessageObject.isOutOwner() || currentMessageObject.isSent()) &&
-            (!TranscribeButton.isSecret(currentMessageObject) || TranscribeButton.useLocal(currentMessageObject)) && // [DICTATION] a secret chat: on the device only
+            (!TranscribeButton.isSecret(currentMessageObject) || TranscribeButton.useLocal(currentMessageObject) || org.telegram.easygram.asr.EasygramAsrTranscriber.canTranscribe(currentMessageObject)) && // [DICTATION] a secret chat: on the device only
             (
                 TranscribeButton.hasRealPremium(currentAccount)
                 ||
@@ -20845,7 +20867,41 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     boolean isTranscriptionAnimating() {
-        return transcriptionAnimatedDrawable != null && transcriptionAnimatedDrawable.isAnimating();
+        return (transcriptionAnimatedDrawable != null && transcriptionAnimatedDrawable.isAnimating())
+            || org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.isActive(currentMessageObject);
+    }
+
+    public boolean isLastVoiceTranscriptionOpen() {
+        return lastVoiceTranscriptionOpen;
+    }
+
+    public boolean canUpdateVoiceTranscriptionInPlace(MessageObject messageObject) {
+        return messageObject != null && currentMessageObject == messageObject && attachedToWindow && !frozen && !isAdminLayoutChanged();
+    }
+
+    /**
+     * Rebinds an already-open streaming voice/round-video transcription in place.
+     * Returns true when bubble dimensions are unchanged (caller can skip RecyclerView notifyItemChanged
+     * and ChatListItemAnimator completely), or false when the caller must trigger a layout pass.
+     */
+    public boolean tryUpdateVoiceTranscriptionInPlace(MessageObject messageObject) {
+        final int oldTotalHeight = totalHeight;
+        final int oldBackgroundWidth = backgroundWidth;
+        final int oldCaptionHeight = captionHeight;
+        final boolean oldDrawBackground = drawBackground;
+        skipNextTranscriptionRebind = false;
+        setMessageObject(messageObject, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat, lastInChatList);
+        if (totalHeight == oldTotalHeight
+                && backgroundWidth == oldBackgroundWidth
+                && captionHeight == oldCaptionHeight
+                && drawBackground == oldDrawBackground) {
+            updateCaptionLayout();
+            invalidate();
+            return true;
+        }
+        skipNextTranscriptionRebind = true;
+        requestLayout();
+        return false;
     }
 
     static float getCaptionRtlOffset(MessageObject.TextLayoutBlocks blocks) {
@@ -20885,8 +20941,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             drawAnimatedEmojiCaption(canvas, alpha);
         }
 
-        if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.isVoiceTranscriptionOpen() && !currentMessageObject.messageOwner.voiceTranscriptionFinal && TranscribeButton.isTranscribing(currentMessageObject)) {
-            invalidate();
+        if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.isVoiceTranscriptionOpen() && !currentMessageObject.messageOwner.voiceTranscriptionFinal && TranscribeButton.isTranscribing(currentMessageObject) && !org.telegram.easygram.asr.ui.EasygramTranscriptionReveal.isActive(currentMessageObject)) {
+            if (transcriptionAnimatedDrawable == null || !transcriptionAnimatedDrawable.isAnimating()) {
+                long now = SystemClock.uptimeMillis();
+                if (now - lastTranscriptionDotsInvalidateTime >= 40L) {
+                    lastTranscriptionDotsInvalidateTime = now;
+                    postInvalidateDelayed(40L);
+                }
+            }
         }
     }
 

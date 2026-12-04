@@ -696,9 +696,28 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (accountNumbers.size() > 0) {
             if (o.getItemsCount() > 0) o.addGap();
-            for (int acc : accountNumbers) {
-                final int account = acc;
-                final View btn = accountView(acc, currentAccount == acc);
+            if (accountNumbers.size() > 1) {
+                final org.telegram.easygram.ui.ReorderableAccountListView accountList =
+                    new org.telegram.easygram.ui.ReorderableAccountListView(
+                        getContext(),
+                        accountNumbers,
+                        currentAccount,
+                        getResourceProvider(),
+                        account -> {
+                            if (currentAccount == account) return;
+                            o.dismiss();
+                            if (LaunchActivity.instance != null) {
+                                LaunchActivity.instance.switchToAccount(account, true);
+                            }
+                        }
+                    );
+                o.addView(accountList, LayoutHelper.createLinear(
+                    org.telegram.easygram.ui.ReorderableAccountListView.POPUP_WIDTH_DP,
+                    accountNumbers.size() * org.telegram.easygram.ui.ReorderableAccountListView.ROW_HEIGHT_DP
+                ));
+            } else {
+                final int account = accountNumbers.get(0);
+                final View btn = accountView(account, currentAccount == account);
                 btn.setOnClickListener(v -> {
                     if (currentAccount == account) return;
                     o.dismiss();

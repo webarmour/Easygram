@@ -169,8 +169,8 @@ class OtherSettingsActivity : BaseFragment() {
                     }
                 }
                 position == galleryCameraRow -> {
-                    val next = !EasygramPreferences.isGalleryCameraEnabled()
-                    EasygramPreferences.setGalleryCameraEnabled(next)
+                    val next = !EasygramPreferences.isHideGalleryCameraEnabled()
+                    EasygramPreferences.setHideGalleryCameraEnabled(next)
                     if (view is TextCheckCell) {
                         view.isChecked = next
                     }
@@ -428,7 +428,7 @@ class OtherSettingsActivity : BaseFragment() {
                         }
                         galleryCameraRow -> checkCell.setTextAndCheck(
                             LocaleController.getString(R.string.EasygramGalleryCamera),
-                            EasygramPreferences.isGalleryCameraEnabled(),
+                            EasygramPreferences.isHideGalleryCameraEnabled(),
                             false
                         )
                         hideKeyboardOnScrollRow -> checkCell.setTextAndCheck(

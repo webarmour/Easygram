@@ -801,6 +801,19 @@ public class MessageObject {
         if (messageOwner.media != null && old.messageOwner.media != null) {
             messageOwner.media.storyItem = old.messageOwner.media.storyItem;
         }
+        if (!TranscribeButton.syncActiveLocalTranscription(this)
+                && old.messageOwner != null
+                && old.messageOwner.voiceTranscriptionOpen
+                && !messageOwner.voiceTranscriptionOpen
+                && TextUtils.isEmpty(messageOwner.voiceTranscription)
+                && !TextUtils.isEmpty(old.messageOwner.voiceTranscription)) {
+            messageOwner.voiceTranscription = old.messageOwner.voiceTranscription;
+            messageOwner.voiceTranscriptionWords = old.messageOwner.voiceTranscriptionWords;
+            messageOwner.voiceTranscriptionLocal = old.messageOwner.voiceTranscriptionLocal;
+            messageOwner.voiceTranscriptionFinal = old.messageOwner.voiceTranscriptionFinal;
+            messageOwner.voiceTranscriptionOpen = true;
+            messageOwner.voiceTranscriptionId = old.messageOwner.voiceTranscriptionId;
+        }
         if (isSpoilersRevealed && textLayoutBlocks != null) {
             for (TextLayoutBlock block : textLayoutBlocks) {
                 block.spoilers.clear();
@@ -7832,6 +7845,9 @@ public class MessageObject {
     }
 
     public float measureVoiceTranscriptionHeight() {
+        if (org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.shouldSuppressScrollMeasure(this)) {
+            return 0;
+        }
         CharSequence voiceTranscription = getVoiceTranscription();
         if (voiceTranscription == null) {
             return 0;
