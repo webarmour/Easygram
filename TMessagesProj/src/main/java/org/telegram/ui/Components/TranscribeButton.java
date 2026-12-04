@@ -763,7 +763,8 @@ public class TranscribeButton {
                 messageObject.messageOwner.voiceTranscriptionOpen = true;
                 MessagesStorage.getInstance(account).updateMessageVoiceTranscriptionOpen(dialogId, messageId, messageObject.messageOwner);
                 AndroidUtilities.runOnUIThread(() -> {
-                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
+                    org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.dispatchLocalUpdate(messageObject, true, () ->
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true));
                 });
             } else if (easygramLocal) {
                 if (BuildVars.LOGS_ENABLED) {
@@ -1045,7 +1046,9 @@ public class TranscribeButton {
             messageObject.messageOwner.voiceTranscriptionWords = null;
             MessagesStorage.getInstance(messageObject.currentAccount).updateMessageVoiceTranscription(messageObject.getDialogId(), messageObject.getId(), text, messageObject.messageOwner);
             AndroidUtilities.runOnUIThread(() -> {
-                NotificationCenter.getInstance(finalMessageObject.currentAccount).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, finalMessageObject, (Long) transcription_id, (String) text, (Boolean) true, (Boolean) true);
+                org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.dispatchCloudUpdate(
+                    finalMessageObject.currentAccount, finalMessageObject.getDialogId(), finalMessageObject.getId(), transcription_id, () ->
+                        NotificationCenter.getInstance(finalMessageObject.currentAccount).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, finalMessageObject, (Long) transcription_id, (String) text, (Boolean) true, (Boolean) true));
             });
             return true;
         } catch (Exception ignore) {}

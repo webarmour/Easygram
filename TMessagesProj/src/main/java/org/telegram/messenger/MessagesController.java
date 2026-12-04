@@ -18957,8 +18957,10 @@ public class MessagesController extends BaseController implements NotificationCe
 
                         if (!(update.pending && TextUtils.isEmpty(update.text))) {
                             if (update.pending || !TranscribeButton.finishTranscription(null, update.transcription_id, update.text)) {
-                                getMessagesStorage().updateMessageVoiceTranscription(DialogObject.getPeerDialogId(update.peer), update.msg_id, update.text, update.transcription_id, !update.pending);
-                                getNotificationCenter().postNotificationName(NotificationCenter.voiceTranscriptionUpdate, null, (Long) update.transcription_id, (String) update.text, null, (Boolean) !update.pending);
+                                final long transcriptionDialogId = DialogObject.getPeerDialogId(update.peer);
+                                getMessagesStorage().updateMessageVoiceTranscription(transcriptionDialogId, update.msg_id, update.text, update.transcription_id, !update.pending);
+                                org.telegram.easygram.asr.EasygramChatTranscriptionUpdater.dispatchCloudUpdate(currentAccount, transcriptionDialogId, update.msg_id, update.transcription_id, () ->
+                                    getNotificationCenter().postNotificationName(NotificationCenter.voiceTranscriptionUpdate, null, (Long) update.transcription_id, (String) update.text, null, (Boolean) !update.pending));
                             }
                         }
                     } else if (baseUpdate instanceof TL_update.TL_updateSentStoryReaction) {
