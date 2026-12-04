@@ -146,6 +146,7 @@
 
     <string name="AppIconBloomLight">easygram Light</string>
     <string name="AppIconBloomMono">easygram Моно</string>
+    <string name="AppIconSimple">easygram Simple</string>
 
     <!-- EASYGRAM_UPDATER_STRINGS_START -->
     <string name="EasygramCheckUpdates">Проверить обновления</string>

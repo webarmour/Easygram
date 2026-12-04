@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    This file is part of easygram, a fork of Telegram for Android.
+    It is licensed under GNU GPL v. 2 or later.
+    You should have received a copy of the license in this archive (see LICENSE).
+
+    Copyright webarmour, 2026.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <clip-path android:pathData="M128,0 H384 A128,128 0,0 1,512 128 V384 A128,128 0,0 1,384 512 H128 A128,128 0,0 1,0 384 V128 A128,128 0,0 1,128 0 Z" />
+    <path android:fillColor="@color/easygram_simple_background" android:pathData="M0,0 H512 V512 H0 Z" />
+    <path android:fillColor="#7C97BE" android:pathData="M0,354 C100,348 165,386 256,405 C352,425 427,411 512,368 V512 H0 Z" />
+    <path android:fillColor="#9CB5DD" android:pathData="M256,67 C282,67 304,76 323,94 C337,107 350,112 369,118 C415,132 443,182 430,232 C426,249 426,264 430,281 C444,331 417,380 370,394 C351,400 338,405 323,419 C285,454 227,454 189,419 C174,405 161,400 142,394 C95,380 68,331 82,281 C86,264 86,249 82,232 C69,182 97,132 143,118 C162,112 175,107 189,94 C208,76 230,67 256,67 Z" />
+    <path android:fillColor="#2A3955" android:pathData="M164,237 L342,171 C352,167 356,171 354,183 L321,338 C320,346 315,347 308,342 L256,304 L230,328 V275 L312,206 L212,264 L163,250 C153,248 154,243 164,237 Z" />
+</vector>

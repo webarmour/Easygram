@@ -36,7 +36,8 @@ public class LauncherIconController {
     public enum LauncherIcon {
         DEFAULT("BloomDarkIcon", R.drawable.ic_easygram_bloom_blue_dark_bg, R.drawable.ic_easygram_bloom_blue_dark_foreground, R.string.AppIconDefault),
         BLOOM_LIGHT("DefaultIcon", R.drawable.ic_easygram_bloom_blue_light_bg, R.drawable.ic_easygram_bloom_blue_light_foreground, R.string.AppIconBloomLight),
-        BLOOM_MONO("BloomMonoIcon", R.drawable.ic_easygram_bloom_mono_bg, R.drawable.ic_easygram_bloom_blue_monochrome, R.string.AppIconBloomMono);
+        BLOOM_MONO("BloomMonoIcon", R.drawable.ic_easygram_bloom_mono_bg, R.drawable.ic_easygram_bloom_blue_monochrome, R.string.AppIconBloomMono),
+        SIMPLE("SimpleIcon", R.drawable.ic_easygram_simple_bg, R.drawable.ic_easygram_simple_foreground, R.string.AppIconSimple);
 
         public final String key;
         public final int background;
