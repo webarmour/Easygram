@@ -7,7 +7,7 @@
     Copyright webarmour, 2026.
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/easygram_bloom_blue_dark_background" />
-    <foreground android:drawable="@drawable/ic_easygram_bloom_blue_dark_foreground" />
-    <monochrome android:drawable="@drawable/ic_easygram_bloom_blue_monochrome" />
+    <background android:drawable="@drawable/ic_easygram_simple_bg" />
+    <foreground android:drawable="@drawable/ic_easygram_simple_foreground" />
+    <monochrome android:drawable="@drawable/ic_easygram_simple_monochrome" />
 </adaptive-icon>

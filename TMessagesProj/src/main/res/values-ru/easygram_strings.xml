@@ -144,9 +144,9 @@
     <string name="RVDescEnableConcurrentPrewarm">Параллельное удержание фронтальной и основной камер в активном состоянии для мгновенного переключения.</string>
     <string name="RVDescConcurrentPrewarmFps">Кадровая частота фоновой камеры при включенном прогреве.</string>
 
+    <string name="AppIconBloomDark">easygram Dark</string>
     <string name="AppIconBloomLight">easygram Light</string>
     <string name="AppIconBloomMono">easygram Моно</string>
-    <string name="AppIconSimple">easygram Simple</string>
 
     <!-- EASYGRAM_UPDATER_STRINGS_START -->
     <string name="EasygramCheckUpdates">Проверить обновления</string>

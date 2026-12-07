@@ -39,8 +39,6 @@ import org.telegram.ui.ActionBar.ThemeBind
 import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.LayoutHelper
-import org.telegram.ui.Components.RecyclerListView
-import java.util.Collections
 
 /**
  * Reorderable account list shown inside [org.telegram.ui.MainTabsActivity]'s Profile long-press popup
@@ -54,7 +52,7 @@ class ReorderableAccountListView(
     private val currentAccount: Int,
     private val themeResourcesProvider: Theme.ResourcesProvider?,
     private val onSelectAccount: AccountClickListener
-) : RecyclerListView(context, themeResourcesProvider) {
+) : RecyclerView(context) {
 
     fun interface AccountClickListener {
         fun onAccountClick(account: Int)
@@ -65,9 +63,13 @@ class ReorderableAccountListView(
     private val touchHelper: ItemTouchHelper
 
     init {
-        layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+        layoutManager = object : LinearLayoutManager(context, VERTICAL, false) {
+            override fun canScrollVertically(): Boolean = false
+            override fun canScrollHorizontally(): Boolean = false
+        }
         overScrollMode = OVER_SCROLL_NEVER
         isVerticalScrollBarEnabled = false
+        isNestedScrollingEnabled = false
         clipToPadding = false
         clipChildren = false
         adapter = accountAdapter
@@ -89,10 +91,11 @@ class ReorderableAccountListView(
             ): Boolean {
                 val fromPos = source.adapterPosition
                 val toPos = target.adapterPosition
-                if (fromPos == RecyclerView.NO_POSITION || toPos == RecyclerView.NO_POSITION || fromPos == toPos) {
+                if (fromPos !in accounts.indices || toPos !in accounts.indices || fromPos == toPos) {
                     return false
                 }
-                Collections.swap(accounts, fromPos, toPos)
+                val moved = accounts.removeAt(fromPos)
+                accounts.add(toPos, moved)
                 accountAdapter.notifyItemMoved(fromPos, toPos)
                 AccountOrderHelper.applyOrder(accounts)
                 try {
@@ -112,10 +115,10 @@ class ReorderableAccountListView(
 
             override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
-                    cancelClickRunnables(false)
                     parent?.requestDisallowInterceptTouchEvent(true)
                     viewHolder?.itemView?.let { item ->
-                        item.isPressed = true
+                        item.cancelPendingInputEvents()
+                        item.isPressed = false
                         item.animate().cancel()
                         item.animate().scaleX(1.02f).scaleY(1.02f).setDuration(140).start()
                         item.elevation = dp(4f).toFloat()
@@ -148,6 +151,8 @@ class ReorderableAccountListView(
         touchHelper.attachToRecyclerView(this)
     }
 
+    private fun getThemedColor(key: Int): Int = Theme.getColor(key, themeResourcesProvider)
+
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val exactHeight = accounts.size * dp(ROW_HEIGHT_DP.toFloat())
         super.onMeasure(
@@ -156,38 +161,42 @@ class ReorderableAccountListView(
         )
     }
 
-    private inner class AccountAdapter : SelectionAdapter() {
-        override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean = true
+    private inner class AccountViewHolder(val row: AccountRowView) : RecyclerView.ViewHolder(row)
 
+    private inner class AccountAdapter : RecyclerView.Adapter<AccountViewHolder>() {
         override fun getItemCount(): Int = accounts.size
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val row = AccountRowView(parent.context)
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onCreateViewHolder(viewGroup: ViewGroup, viewType: Int): AccountViewHolder {
+            val row = AccountRowView(viewGroup.context)
             row.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(ROW_HEIGHT_DP.toFloat())
             )
-            return Holder(row)
-        }
-
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            val account = accounts[position]
-            val row = holder.itemView as AccountRowView
-            row.bind(account, account == currentAccount)
+            val holder = AccountViewHolder(row)
             row.setOnClickListener {
                 val adapterPos = holder.adapterPosition
-                if (adapterPos != RecyclerView.NO_POSITION && adapterPos < accounts.size) {
+                if (adapterPos in accounts.indices) {
                     onSelectAccount.onAccountClick(accounts[adapterPos])
                 }
             }
             row.moveHandle.setOnTouchListener { _, event ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    touchHelper.startDrag(holder)
+                    if (holder.adapterPosition != NO_POSITION) {
+                        this@ReorderableAccountListView.parent?.requestDisallowInterceptTouchEvent(true)
+                        touchHelper.startDrag(holder)
+                    }
+                    true
+                } else {
+                    false
                 }
-                false
             }
+            return holder
+        }
+
+        override fun onBindViewHolder(holder: AccountViewHolder, position: Int) {
+            val account = accounts[position]
+            holder.row.bind(account, account == currentAccount)
         }
     }
 

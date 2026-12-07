@@ -448,9 +448,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         }
         if (LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.DEFAULT)) {
-            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff052040));
-        } else if (LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.SIMPLE)) {
             getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(getResources().getColor(R.color.easygram_simple_background)));
+        } else if (LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.BLOOM_DARK)) {
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff052040));
+        } else if (LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.BLOOM_MONO)) {
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(getResources().getColor(R.color.easygram_bloom_mono_background)));
         } else {
             getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xffA5D2FE));
         }

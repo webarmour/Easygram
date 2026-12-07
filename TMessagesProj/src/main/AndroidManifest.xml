@@ -107,8 +107,8 @@
         android:name="org.telegram.messenger.ApplicationLoader"
         android:allowBackup="true"
         android:restoreAnyVersion="true"
-        android:icon="@mipmap/ic_easygram_bloom_blue_dark"
-        android:roundIcon="@mipmap/ic_easygram_bloom_blue_dark_round"
+        android:icon="@mipmap/ic_easygram_simple"
+        android:roundIcon="@mipmap/ic_easygram_simple_round"
         android:backupAgent=".BackupAgent"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
@@ -154,7 +154,7 @@
         </activity>
 
         <activity
-            android:enabled="true"
+            android:enabled="false"
             android:name="org.telegram.messenger.BloomDarkIcon"
             android:theme="@style/Theme.TMessages.Start.BloomDark"
             android:icon="@mipmap/ic_easygram_bloom_blue_dark"
@@ -196,7 +196,7 @@
         </activity>
 
         <activity
-            android:enabled="false"
+            android:enabled="true"
             android:name="org.telegram.messenger.SimpleIcon"
             android:theme="@style/Theme.TMessages.Start.Simple"
             android:icon="@mipmap/ic_easygram_simple"

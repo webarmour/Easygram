@@ -7,7 +7,7 @@
     Copyright webarmour, 2026.
 -->
 <resources>
-    <color name="easygram_simple_background">#17314A</color>
+    <color name="easygram_simple_background">#193450</color>
     <style name="Theme.TMessages.Start.Simple" parent="Theme.TMessages.Start">
         <item name="android:colorBackground">@color/easygram_simple_background</item>
         <item name="android:windowBackground">@color/easygram_simple_background</item>

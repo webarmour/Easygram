@@ -12,5 +12,5 @@
     android:viewportWidth="512"
     android:viewportHeight="512">
     <path android:fillColor="@color/easygram_simple_background" android:pathData="M0,0 H512 V512 H0 Z" />
-    <path android:fillColor="#7C97BE" android:pathData="M0,310 C110,307 180,332 256,347 C337,363 417,355 512,322 V512 H0 Z" />
+    <path android:fillColor="#7B97C2" android:pathData="M0,334.51 C28.44,334.51 56.89,328.51 85.33,309.76 C142.22,272.25 199.11,291.48 256,324.33 C312.89,357.19 369.78,272.36 426.67,282.26 C455.11,287.21 483.56,297.21 512,297.21 V512 H0 Z" />
 </vector>
