@@ -65,6 +65,18 @@ class RoundVideoPreferenceSanitizerTest {
         assertEquals(30, prefs.getInt(RoundVideoPreferences.CONCURRENT_PREWARM_FPS, -1))
         assertTrue(prefs.getBoolean(RoundVideoPreferences.FACE_AWARE_METERING, false))
         assertFalse(prefs.getBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.OVERSAMPLE_SOURCE, true))
+        assertEquals("SUPERSAMPLED", prefs.getString(RoundVideoPreferences.DOWNSCALE_FILTER, null))
+        assertEquals(0, prefs.getInt(RoundVideoPreferences.GL_SHARPENING, -1))
+        assertEquals(1, prefs.getInt(RoundVideoPreferences.I_FRAME_INTERVAL, -1))
+        assertEquals("VBR", prefs.getString(RoundVideoPreferences.VIDEO_BITRATE_MODE, null))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.ENCODER_MAX_COMPLEXITY, true))
+        assertTrue(prefs.getBoolean(RoundVideoPreferences.ENCODER_OPERATING_RATE, false))
+        assertEquals(0, prefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, -1))
+        assertEquals("MIC", prefs.getString(RoundVideoPreferences.AUDIO_SOURCE, null))
+        assertEquals(1, prefs.getInt(RoundVideoPreferences.AUDIO_CHANNELS, -1))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL, true))
     }
 
     @Test
@@ -112,13 +124,28 @@ class RoundVideoPreferenceSanitizerTest {
         assertEquals(30, RoundVideoPreferences.clampRecordingDurationSeconds(isAutomatic = true, configured = 60, maxAllowed = 60))
         assertEquals(200L, RoundVideoPreferences.clampRecordingStartDelayMs(isAutomatic = true, saved = 0))
 
-        // Manual MAX/TELEGRAM_NOTE_MAX/QHD at >= 2 Mbps -> 30s profile.
+        // Manual >= 2 Mbps (any resolution), CQ mode, or QP max -> 30s profile.
         assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "MAX", 2_000_000))
         assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "TELEGRAM_NOTE_MAX", 3_000_000))
-        assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "QHD", 2_000_000))
-        // Lower bitrate or lower resolution -> 60s profile.
+        assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "HIGH", 2_000_000))
+        assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "MAX", 1_000_000, videoBitrateMode = "CQ"))
+        assertTrue(RoundVideoPreferences.isThirtySecondProfile(false, "MAX", 1_000_000, videoQpMax = 36))
+        // Lower bitrate without CQ or QP max -> not 30s profile.
         assertFalse(RoundVideoPreferences.isThirtySecondProfile(false, "MAX", 1_500_000))
-        assertFalse(RoundVideoPreferences.isThirtySecondProfile(false, "HIGH", 2_000_000))
+        assertFalse(RoundVideoPreferences.isThirtySecondProfile(false, "MAX", 1_000_000))
+
+        // Bitrate-tiered max duration: 2 Mbps / CQ / QP -> 30s, 1.5 Mbps -> 45s, <= 1 Mbps -> 60s.
+        val durPrefs = InMemorySharedPreferences()
+        durPrefs.edit().putBoolean(RoundVideoPreferences.MODE, true).putInt(RoundVideoPreferences.BITRATE, 2_000_000).apply()
+        assertEquals(30, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
+        durPrefs.edit().putInt(RoundVideoPreferences.BITRATE, 1_500_000).apply()
+        assertEquals(45, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
+        durPrefs.edit().putInt(RoundVideoPreferences.BITRATE, 1_000_000).apply()
+        assertEquals(60, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
+        durPrefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ").apply()
+        assertEquals(30, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
+        durPrefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "VBR").putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
+        assertEquals(30, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
 
         // Clamping checks.
         assertEquals(1, RoundVideoPreferences.clampRecordingDurationSeconds(false, 0, 60))
@@ -384,7 +411,7 @@ class RoundVideoPreferenceSanitizerTest {
     }
 
     @Test
-    fun sanitizePreferences_preserves60sDurationWhenQualityFallsBackFromMaxToHigh() {
+    fun sanitizePreferences_clampsDurationByBitrateRegardlessOfResolution() {
         val prefs = InMemorySharedPreferences()
         prefs.edit()
             .putBoolean(RoundVideoPreferences.MODE, true)
@@ -401,7 +428,105 @@ class RoundVideoPreferenceSanitizerTest {
         RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, support)
 
         assertEquals("HIGH", prefs.getString(RoundVideoPreferences.QUALITY, null))
+        assertEquals(30, prefs.getInt(RoundVideoPreferences.MAX_DURATION, -1))
+
+        prefs.edit()
+            .putInt(RoundVideoPreferences.BITRATE, 1_500_000)
+            .putInt(RoundVideoPreferences.MAX_DURATION, 60)
+            .apply()
+        RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, support)
+        assertEquals(45, prefs.getInt(RoundVideoPreferences.MAX_DURATION, -1))
+
+        prefs.edit()
+            .putInt(RoundVideoPreferences.BITRATE, 1_000_000)
+            .putInt(RoundVideoPreferences.MAX_DURATION, 60)
+            .apply()
+        RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, support)
         assertEquals(60, prefs.getInt(RoundVideoPreferences.MAX_DURATION, -1))
+    }
+
+    @Test
+    fun sanitizePreferences_enforcesOversampleEncoderAndAudioFallbacks() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit()
+            .putString(RoundVideoPreferences.QUALITY, "MAX")
+            .putInt(RoundVideoPreferences.FPS, 60)
+            .putBoolean(RoundVideoPreferences.OVERSAMPLE_SOURCE, true)
+            .putString(RoundVideoPreferences.DOWNSCALE_FILTER, "INVALID")
+            .putInt(RoundVideoPreferences.GL_SHARPENING, 33)
+            .putInt(RoundVideoPreferences.I_FRAME_INTERVAL, 4)
+            .putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ")
+            .putBoolean(RoundVideoPreferences.ENCODER_MAX_COMPLEXITY, true)
+            .putInt(RoundVideoPreferences.VIDEO_QP_MAX, 32)
+            .putString(RoundVideoPreferences.AUDIO_SOURCE, "UNPROCESSED")
+            .putInt(RoundVideoPreferences.AUDIO_CHANNELS, 2)
+            .putBoolean(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR, true)
+            .putBoolean(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL, true)
+            .apply()
+
+        val restrictedSupport = FakeCameraSupportQuery(
+            defaultOptionAvailable = true,
+            supportedOptions = mapOf(
+                RoundVideoPreferences.VIDEO_BITRATE_MODE to setOf("VBR", "CBR"),
+                RoundVideoPreferences.AUDIO_SOURCE to setOf("MIC", "CAMCORDER"),
+                RoundVideoPreferences.AUDIO_CHANNELS to setOf("1"),
+            ),
+            unavailableRows = setOf(
+                RoundVideoPreferences.ENCODER_MAX_COMPLEXITY,
+                RoundVideoPreferences.VIDEO_QP_MAX,
+                RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR,
+                RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL,
+            ),
+            canOversamplePredicate = { _, fps -> fps <= 30 },
+        )
+
+        RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, restrictedSupport)
+
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.OVERSAMPLE_SOURCE, true))
+        assertEquals("SUPERSAMPLED", prefs.getString(RoundVideoPreferences.DOWNSCALE_FILTER, null))
+        assertEquals(30, prefs.getInt(RoundVideoPreferences.GL_SHARPENING, -1))
+        assertEquals(3, prefs.getInt(RoundVideoPreferences.I_FRAME_INTERVAL, -1))
+        assertEquals("VBR", prefs.getString(RoundVideoPreferences.VIDEO_BITRATE_MODE, null))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.ENCODER_MAX_COMPLEXITY, true))
+        assertEquals(0, prefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, -1))
+        assertEquals("MIC", prefs.getString(RoundVideoPreferences.AUDIO_SOURCE, null))
+        assertEquals(1, prefs.getInt(RoundVideoPreferences.AUDIO_CHANNELS, -1))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL, true))
+
+        // UNPROCESSED audio disables NS & AGC even when hardware supports them; CQ disables QP max.
+        val crossPrefs = InMemorySharedPreferences()
+        crossPrefs.edit()
+            .putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ")
+            .putInt(RoundVideoPreferences.VIDEO_QP_MAX, 32)
+            .putString(RoundVideoPreferences.AUDIO_SOURCE, "UNPROCESSED")
+            .putBoolean(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR, true)
+            .putBoolean(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL, true)
+            .apply()
+
+        RoundVideoPreferenceSanitizer.sanitizePreferences(
+            crossPrefs,
+            FakeCameraSupportQuery(defaultOptionAvailable = true),
+        )
+
+        assertEquals(0, crossPrefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, -1))
+        assertFalse(crossPrefs.getBoolean(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR, true))
+        assertFalse(crossPrefs.getBoolean(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL, true))
+
+        // Legacy aggressive QP=28 migrates cleanly to the nearest safe preset (36).
+        val legacyQpPrefs = InMemorySharedPreferences()
+        legacyQpPrefs.edit()
+            .putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "VBR")
+            .putInt(RoundVideoPreferences.VIDEO_QP_MAX, 28)
+            .apply()
+        val safeQpSupport = FakeCameraSupportQuery(
+            defaultOptionAvailable = true,
+            supportedOptions = mapOf(
+                RoundVideoPreferences.VIDEO_QP_MAX to setOf("0", "36", "40", "44"),
+            ),
+        )
+        RoundVideoPreferenceSanitizer.sanitizePreferences(legacyQpPrefs, safeQpSupport)
+        assertEquals(36, legacyQpPrefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, -1))
     }
 
     private class FakeCameraSupportQuery(
@@ -409,6 +534,7 @@ class RoundVideoPreferenceSanitizerTest {
         private val unavailableRows: Set<String> = emptySet(),
         private val defaultOptionAvailable: Boolean = false,
         private val canHoldFpsPredicate: (Int) -> Boolean = { true },
+        private val canOversamplePredicate: (String?, Int) -> Boolean = { _, _ -> true },
         private val prewarmAvailable: Boolean = true,
         private val multipleCameras: Boolean = true,
         private val faceMeteringAvailable: Boolean = true,
@@ -429,6 +555,7 @@ class RoundVideoPreferenceSanitizerTest {
         }
 
         override fun canHoldFps(fps: Int): Boolean = canHoldFpsPredicate(fps)
+        override fun canOversampleSource(quality: String?, fps: Int): Boolean = canOversamplePredicate(quality, fps)
         override fun isPrewarmAvailable(): Boolean = prewarmAvailable
         override fun hasMultipleCameras(): Boolean = multipleCameras
         override fun isFaceMeteringAvailable(): Boolean = faceMeteringAvailable

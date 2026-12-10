@@ -6,7 +6,7 @@
 
 ## English
 
-**Effective date:** November 27, 2026  
+**Effective date:** December 10, 2026  
 **Application:** Easygram (`io.github.webarmour.easygram.store`, `io.github.webarmour.easygram`)  
 **Developer:** webarmour
 
@@ -20,12 +20,14 @@ Easygram connects directly to Telegram's official servers using the Telegram API
 All data transmitted to and stored by Telegram is governed by Telegram's own Privacy Policy:  
 https://telegram.org/privacy
 
-### 2. Analytics (Firebase Analytics)
-Release builds of Easygram distributed via Google Play (`io.github.webarmour.easygram.store`) and GitHub Releases (`io.github.webarmour.easygram`) include **Google Firebase Analytics** solely to understand basic app usage and stability (such as first opens, session counts, engagement, app updates, and top-level activity views).
+### 2. Diagnostics, Crash Reports, and Analytics (Firebase)
+Release builds of Easygram distributed via Google Play (`io.github.webarmour.easygram.store`) and GitHub Releases (`io.github.webarmour.easygram`) include **Google Firebase Analytics**, **Firebase Crashlytics** (including native NDK crash reports), and **Firebase Performance Monitoring** solely to measure stability, diagnose crashes/freezes, and improve technical performance (including video-message recording frame rate, startup latency, and camera/encoder reliability).
 
 - Collection of the Android Advertising ID (`AD_ID`) is **disabled**.
-- Easygram does **not** send custom events, Telegram user IDs, phone numbers, usernames, chat names, or message contents to Firebase Analytics.
-- Firebase Analytics is provided by Google LLC and processed under Google's Privacy Policy: https://policies.google.com/privacy
+- Easygram **never** sends Telegram user IDs, phone numbers, usernames, contacts, chat IDs/names, message contents, media files, or on-device speech transcriptions to Firebase.
+- Technical telemetry is limited to anonymous device/SoC metadata, crash stack traces, process exit reasons, and aggregated performance counters.
+- You can disable all crash reports and diagnostics at any time in **Easygram Settings → Advanced → Send crash reports and diagnostics**.
+- Firebase services are provided by Google LLC and processed under Google's Privacy Policy: https://policies.google.com/privacy
 
 ### 3. Push Notifications and Google Play Services
 - **Firebase Cloud Messaging (FCM)** is used solely to deliver push notifications when new Telegram messages arrive.
@@ -59,7 +61,7 @@ If you have any questions or privacy requests regarding Easygram, please contact
 
 ## Русский
 
-**Дата вступления в силу:** 27 ноября 2026 г.  
+**Дата вступления в силу:** 10 декабря 2026 г.  
 **Приложение:** Easygram (`io.github.webarmour.easygram.store`, `io.github.webarmour.easygram`)  
 **Разработчик:** webarmour
 
@@ -73,12 +75,14 @@ Easygram подключается напрямую к официальным с�
 Обработка данных, передаваемых и хранимых на серверах Telegram, регулируется Политикой конфиденциальности Telegram:  
 https://telegram.org/privacy
 
-### 2. Аналитика (Firebase Analytics)
-Релизные сборки Easygram для Google Play (`io.github.webarmour.easygram.store`) и GitHub Releases (`io.github.webarmour.easygram`) включают **Google Firebase Analytics** исключительно для базовой оценки стабильности и использования приложения (первый запуск, сессии, обновления приложения и верхнеуровневые экраны).
+### 2. Диагностика, отчёты о сбоях и аналитика (Firebase)
+Релизные сборки Easygram для Google Play (`io.github.webarmour.easygram.store`) и GitHub Releases (`io.github.webarmour.easygram`) включают **Google Firebase Analytics**, **Firebase Crashlytics** (включая нативные NDK-отчёты) и **Firebase Performance Monitoring** исключительно для оценки стабильности, диагностики сбоев и зависаний, а также анализа технической производительности (включая FPS, время запуска и надёжность камеры/кодека при записи видеосообщений).
 
 - Сбор рекламного идентификатора Android (`AD_ID`) **отключён**.
-- Easygram **не передаёт** в Firebase Analytics пользовательские события, Telegram ID, номера телефонов, имена пользователей, названия чатов или содержимое сообщений.
-- Сервис предоставляется Google LLC и регулируется Политикой конфиденциальности Google: https://policies.google.com/privacy
+- Easygram **никогда не передаёт** в Firebase Telegram ID, номера телефонов, имена пользователей, контакты, ID или названия чатов, содержимое сообщений, медиафайлы или тексты локальных расшифровок.
+- Техническая диагностика ограничена анонимными параметрами устройства/SoC, стектрейсами сбоев, причинами завершения процесса и агрегированными счётчиками производительности.
+- Вы можете в любой момент отключить отправку отчётов о сбоях и диагностики в **Настройки Easygram → Дополнительно → Отправлять отчёты о сбоях и диагностику**.
+- Сервисы Firebase предоставляются Google LLC и регулируются Политикой конфиденциальности Google: https://policies.google.com/privacy
 
 ### 3. Push-уведомления и сервисы Google Play
 - **Firebase Cloud Messaging (FCM)** используется только для доставки push-уведомлений о новых сообщениях Telegram.

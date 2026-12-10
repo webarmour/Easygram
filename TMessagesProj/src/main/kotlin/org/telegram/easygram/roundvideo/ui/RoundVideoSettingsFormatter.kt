@@ -12,11 +12,18 @@ import android.content.SharedPreferences
 import io.github.webarmour.videomessagerecorder.camera.RecordingConfig
 import org.telegram.easygram.roundvideo.RoundVideoCameraSupportQuery
 import org.telegram.easygram.roundvideo.RoundVideoPreferences
+import org.telegram.easygram.roundvideo.SizeLimitRiskAssessment
+import org.telegram.easygram.roundvideo.SizeLimitRiskLevel
+import org.telegram.easygram.roundvideo.SizeLimitRiskReason
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ABERRATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_LOCK
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_PRIORITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ANTIBANDING
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_BITRATE
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_CHANNELS
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_SOURCE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AWB
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AWB_LOCK
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.BITRATE
@@ -24,16 +31,22 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.COLOR_CORRECTION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.COLOR_TEMPERATURE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.CONCURRENT_PREWARM_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.DISTORTION
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.DOWNSCALE_FILTER
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.EDGE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENABLE_CONCURRENT_PREWARM
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENCODER_MAX_COMPLEXITY
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENCODER_OPERATING_RATE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.EXPOSURE_MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.EXPOSURE_STEPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FACE_AWARE_EXPOSURE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FACE_AWARE_METERING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FOCUS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FPS
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.GL_SHARPENING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOLD_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOT_PIXEL
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.I_FRAME_INTERVAL
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.LIVE_PREVIEW
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LOW_LIGHT_BOOST
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MANUAL_EXPOSURE_US
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MANUAL_FOCUS_DISTANCE
@@ -42,6 +55,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.MAX_DURATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.NOISE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OPTICAL_STABILIZATION
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.OVERSAMPLE_SOURCE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
@@ -49,6 +63,8 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAME
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TONEMAP
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_BITRATE_MODE
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_QP_MAX
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ZOOM
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
@@ -88,6 +104,7 @@ internal object RoundVideoSettingsFormatter {
     )
 
     fun descriptionResFor(key: String?): Int = when (key) {
+        LIVE_PREVIEW -> R.string.RVDescLivePreview
         MODE -> R.string.RVDescMode
         REMEMBER_LAST_CAMERA -> R.string.RVDescRememberCamera
         ENABLE_CONCURRENT_PREWARM -> R.string.RVDescEnableConcurrentPrewarm
@@ -124,7 +141,19 @@ internal object RoundVideoSettingsFormatter {
         DISTORTION -> R.string.RVDescDistortion
         ABERRATION -> R.string.RVDescAberration
         COLOR_TEMPERATURE -> R.string.RVDescColorTemperature
+        OVERSAMPLE_SOURCE -> R.string.RVDescOversampleSource
+        DOWNSCALE_FILTER -> R.string.RVDescDownscaleFilter
+        GL_SHARPENING -> R.string.RVDescGlSharpening
+        I_FRAME_INTERVAL -> R.string.RVDescIFrameInterval
+        VIDEO_BITRATE_MODE -> R.string.RVDescVideoBitrateMode
+        ENCODER_MAX_COMPLEXITY -> R.string.RVDescEncoderMaxComplexity
+        ENCODER_OPERATING_RATE -> R.string.RVDescEncoderOperatingRate
+        VIDEO_QP_MAX -> R.string.RVDescVideoQpMax
+        AUDIO_SOURCE -> R.string.RVDescAudioSource
+        AUDIO_CHANNELS -> R.string.RVDescAudioChannels
         AUDIO_BITRATE -> R.string.RVDescAudioBitrate
+        AUDIO_NOISE_SUPPRESSOR -> R.string.RVDescAudioNoiseSuppressor
+        AUDIO_AUTO_GAIN_CONTROL -> R.string.RVDescAudioAutoGainControl
         RECORDING_START_DELAY -> R.string.RVDescStartDelay
         else -> 0
     }
@@ -153,6 +182,16 @@ internal object RoundVideoSettingsFormatter {
         "TWILIGHT" -> R.string.RVTwilight
         "SHADE" -> R.string.RVShade
         "CCT" -> R.string.RVColorTemperature
+        "BILINEAR" -> R.string.RVDownscaleBilinear
+        "SUPERSAMPLED" -> R.string.RVDownscaleSupersampled
+        "VBR" -> R.string.RVBitrateModeVbr
+        "CBR" -> R.string.RVBitrateModeCbr
+        "CQ" -> R.string.RVBitrateModeCq
+        "MIC" -> R.string.RVAudioSourceMic
+        "CAMCORDER" -> R.string.RVAudioSourceCamcorder
+        "VOICE_RECOGNITION" -> R.string.RVAudioSourceVoiceRecognition
+        "VOICE_COMMUNICATION" -> R.string.RVAudioSourceVoiceCommunication
+        "UNPROCESSED" -> R.string.RVAudioSourceUnprocessed
         else -> 0
     }
 
@@ -223,18 +262,124 @@ internal object RoundVideoSettingsFormatter {
     fun formatDurationLimitInfo(
         isThirtySecondProfile: Boolean,
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String = formatDurationLimitInfo(
+        maxAllowedSeconds = if (isThirtySecondProfile) 30 else 60,
+        strings = strings,
+    )
+
+    fun formatDurationLimitInfo(
+        maxAllowedSeconds: Int,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
     ): String {
-        val base = if (isThirtySecondProfile) {
-            strings.getString(R.string.RVDurationCapInfo)
-        } else {
-            strings.getString(R.string.RVDurationDefaultInfo)
+        val base = when {
+            maxAllowedSeconds <= 30 -> strings.getString(R.string.RVDurationCapInfo)
+            maxAllowedSeconds <= 45 -> strings.getString(R.string.RVDurationCap45Info)
+            else -> strings.getString(R.string.RVDurationDefaultInfo)
         }
         return base + strings.getString(R.string.RVDurationSizeInfo)
     }
 
+    fun formatSizeLimitRiskTitle(
+        assessment: SizeLimitRiskAssessment,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String = when (assessment.level) {
+        SizeLimitRiskLevel.HIGH -> strings.formatString(
+            R.string.RVSizeRiskTitleHigh,
+            assessment.targetDurationSeconds,
+        )
+        SizeLimitRiskLevel.MODERATE -> strings.formatString(
+            R.string.RVSizeRiskTitleModerate,
+            assessment.targetDurationSeconds,
+        )
+        SizeLimitRiskLevel.NONE -> ""
+    }
+
+    fun formatSizeLimitRiskReason(
+        reason: SizeLimitRiskReason,
+        targetDurationSeconds: Int,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String = when (reason) {
+        SizeLimitRiskReason.CQ_IGNORES_BITRATE -> strings.getString(R.string.RVSizeRiskReasonCq)
+        SizeLimitRiskReason.QP_MAX_STRICT_HIGH_LOAD -> strings.getString(R.string.RVSizeRiskReasonQpStrict)
+        SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS -> strings.getString(R.string.RVSizeRiskReasonQpEntropy)
+        SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE -> strings.getString(R.string.RVSizeRiskReasonVbrSharpening)
+        SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE -> strings.getString(R.string.RVSizeRiskReasonHighIso)
+        SizeLimitRiskReason.TIGHT_LONG_DURATION_BUDGET -> strings.formatString(
+            R.string.RVSizeRiskReasonLongDuration,
+            targetDurationSeconds,
+        )
+    }
+
+    fun formatSizeLimitRiskTip(
+        assessment: SizeLimitRiskAssessment,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String {
+        val primary = assessment.reasons.firstOrNull() ?: return ""
+        return when (primary) {
+            SizeLimitRiskReason.CQ_IGNORES_BITRATE -> strings.getString(R.string.RVSizeRiskTipCq)
+            SizeLimitRiskReason.QP_MAX_STRICT_HIGH_LOAD,
+            SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS,
+            -> strings.getString(R.string.RVSizeRiskTipQp)
+            SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE -> strings.getString(R.string.RVSizeRiskTipVbr)
+            SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE -> strings.getString(R.string.RVSizeRiskTipIso)
+            SizeLimitRiskReason.TIGHT_LONG_DURATION_BUDGET -> strings.getString(R.string.RVSizeRiskTipLong)
+        }
+    }
+
+    fun formatSizeLimitRiskBody(
+        assessment: SizeLimitRiskAssessment,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String {
+        if (!assessment.hasWarning) return ""
+        val lines = ArrayList<String>(assessment.reasons.size + 1)
+        for (reason in assessment.reasons) {
+            lines.add(formatSizeLimitRiskReason(reason, assessment.targetDurationSeconds, strings))
+        }
+        val tip = formatSizeLimitRiskTip(assessment, strings)
+        if (tip.isNotEmpty()) {
+            lines.add(tip)
+        }
+        return lines.joinToString("\n")
+    }
+
+    fun formatSizeLimitRiskBulletinSubtitle(
+        assessment: SizeLimitRiskAssessment,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String {
+        val primary = assessment.reasons.firstOrNull() ?: return ""
+        return formatSizeLimitRiskReason(primary, assessment.targetDurationSeconds, strings)
+    }
+
+    fun sharpeningLabel(
+        percent: Int,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String = if (percent <= 0) {
+        strings.getString(R.string.RVOff)
+    } else {
+        strings.formatString(R.string.RVPercent, percent)
+    }
+
+    fun qpMaxLabel(
+        qp: Int,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String = if (qp <= 0) {
+        strings.getString(R.string.RVAutomatic)
+    } else {
+        strings.formatString(R.string.RVQpLimit, qp)
+    }
+
+    fun audioChannelsLabel(
+        channels: Int,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String = if (channels >= 2) {
+        strings.getString(R.string.RVAudioStereo)
+    } else {
+        strings.getString(R.string.RVAudioMono)
+    }
+
     fun checkFallbackFor(key: String?): Boolean {
         if (FACE_AWARE_EXPOSURE == key) return false
-        return HOLD_FPS == key || FACE_AWARE_METERING == key
+        return HOLD_FPS == key || FACE_AWARE_METERING == key || ENCODER_OPERATING_RATE == key
     }
 
     fun isRowEditable(
@@ -246,6 +391,9 @@ internal object RoundVideoSettingsFormatter {
         support: RoundVideoCameraSupportQuery?,
     ): Boolean {
         if (sdkInt < 28) return false
+        if (LIVE_PREVIEW == key) {
+            return support != null && support.rowAvailable(LIVE_PREVIEW)
+        }
         if (isActionRow || MODE == key) return true
         if (isAutomatic) return false
         if (REMEMBER_LAST_CAMERA == key) {
@@ -262,6 +410,19 @@ internal object RoundVideoSettingsFormatter {
         val currentFps = prefs.getInt(FPS, 30)
         if (HOLD_FPS == key) {
             return support != null && support.canHoldFps(currentFps)
+        }
+        if (OVERSAMPLE_SOURCE == key) {
+            val currentQuality = prefs.getString(QUALITY, RoundVideoPreferences.DEFAULT_QUALITY)
+            return support != null && support.canOversampleSource(currentQuality, currentFps)
+        }
+        if (VIDEO_QP_MAX == key) {
+            if (sdkInt < 31) return false
+            val bitrateMode = prefs.getString(VIDEO_BITRATE_MODE, RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name)
+            if ("CQ" == bitrateMode) return false
+        }
+        if (AUDIO_NOISE_SUPPRESSOR == key || AUDIO_AUTO_GAIN_CONTROL == key) {
+            val audioSource = prefs.getString(AUDIO_SOURCE, RoundVideoPreferences.DEFAULT_AUDIO_SOURCE.name)
+            if ("UNPROCESSED" == audioSource) return false
         }
         val manualExposure = "MANUAL" == prefs.getString(EXPOSURE_MODE, "AUTO")
         if (manualExposure && (
@@ -317,6 +478,25 @@ internal object RoundVideoSettingsFormatter {
             if (HOLD_FPS == key && (support == null || !support.canHoldFps(prefs.getInt(FPS, 30)))) {
                 return false
             }
+            if (OVERSAMPLE_SOURCE == key && (
+                    support == null || !support.canOversampleSource(
+                        prefs.getString(QUALITY, RoundVideoPreferences.DEFAULT_QUALITY),
+                        prefs.getInt(FPS, 30),
+                    )
+                    )
+            ) {
+                return false
+            }
+            if (ENCODER_MAX_COMPLEXITY == key && (support == null || !support.rowAvailable(ENCODER_MAX_COMPLEXITY))) {
+                return false
+            }
+            if ((AUDIO_NOISE_SUPPRESSOR == key || AUDIO_AUTO_GAIN_CONTROL == key) && (
+                    support == null || !support.rowAvailable(key) ||
+                        "UNPROCESSED" == prefs.getString(AUDIO_SOURCE, RoundVideoPreferences.DEFAULT_AUDIO_SOURCE.name)
+                    )
+            ) {
+                return false
+            }
             if (LOW_LIGHT_BOOST == key && (
                     support == null || !support.optionAvailable(LOW_LIGHT_BOOST, "true") ||
                         prefs.getInt(FPS, 30) > 30
@@ -330,7 +510,7 @@ internal object RoundVideoSettingsFormatter {
             if (REAR_GL_ZOOM == key && (support == null || !support.rowAvailable(REAR_GL_ZOOM))) {
                 return false
             }
-            val fallback = HOLD_FPS == key || FACE_AWARE_METERING == key
+            val fallback = checkFallbackFor(key)
             return prefs.getBoolean(key, fallback)
         }
         return when (key) {
@@ -341,6 +521,11 @@ internal object RoundVideoSettingsFormatter {
             ENABLE_CONCURRENT_PREWARM -> automaticConfig.enableConcurrentPrewarm
             FACE_AWARE_METERING -> automaticConfig.faceAwareMetering
             FACE_AWARE_EXPOSURE -> automaticConfig.faceAwareExposure
+            OVERSAMPLE_SOURCE -> automaticConfig.oversampleSource
+            ENCODER_MAX_COMPLEXITY -> automaticConfig.encoderMaxComplexity
+            ENCODER_OPERATING_RATE -> automaticConfig.encoderOperatingRate
+            AUDIO_NOISE_SUPPRESSOR -> automaticConfig.audioNoiseSuppressor
+            AUDIO_AUTO_GAIN_CONTROL -> automaticConfig.audioAutoGainControl
             REMEMBER_LAST_CAMERA -> prefs.getBoolean(REMEMBER_LAST_CAMERA, false)
             else -> false
         }
@@ -381,6 +566,13 @@ internal object RoundVideoSettingsFormatter {
         DISTORTION -> readableEnum(automaticConfig.distortionCorrection.name, strings)
         ABERRATION -> readableEnum(automaticConfig.aberrationCorrection.name, strings)
         COLOR_TEMPERATURE -> "${automaticConfig.colorTemperatureKelvin} K"
+        DOWNSCALE_FILTER -> readableEnum(automaticConfig.downscaleFilter.name, strings)
+        GL_SHARPENING -> sharpeningLabel((automaticConfig.glSharpening * 100f).toInt(), strings)
+        I_FRAME_INTERVAL -> strings.formatString(R.string.RVSeconds, automaticConfig.iFrameIntervalSeconds)
+        VIDEO_BITRATE_MODE -> readableEnum(automaticConfig.videoBitrateMode.name, strings)
+        VIDEO_QP_MAX -> qpMaxLabel(automaticConfig.videoQpMax, strings)
+        AUDIO_SOURCE -> readableEnum(automaticConfig.audioSource.name, strings)
+        AUDIO_CHANNELS -> audioChannelsLabel(automaticConfig.audioChannels, strings)
         AUDIO_BITRATE -> audioBitrateLabel(automaticConfig.audioBitrate / 1000, strings)
         RECORDING_START_DELAY -> strings.formatString(R.string.RVMilliseconds, startDelayMs)
         MAX_DURATION -> strings.formatString(R.string.RVSeconds, maxDurationSec)
@@ -450,6 +642,34 @@ internal object RoundVideoSettingsFormatter {
         DISTORTION -> readableEnum(p.getString(DISTORTION, "FAST"), strings)
         ABERRATION -> readableEnum(p.getString(ABERRATION, "FAST"), strings)
         COLOR_TEMPERATURE -> "${p.getInt(COLOR_TEMPERATURE, 5000)} K"
+        DOWNSCALE_FILTER -> readableEnum(
+            p.getString(DOWNSCALE_FILTER, RoundVideoPreferences.DEFAULT_DOWNSCALE_FILTER.name),
+            strings,
+        )
+        GL_SHARPENING -> sharpeningLabel(
+            p.getInt(GL_SHARPENING, RoundVideoPreferences.DEFAULT_GL_SHARPENING),
+            strings,
+        )
+        I_FRAME_INTERVAL -> strings.formatString(
+            R.string.RVSeconds,
+            p.getInt(I_FRAME_INTERVAL, RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL),
+        )
+        VIDEO_BITRATE_MODE -> readableEnum(
+            p.getString(VIDEO_BITRATE_MODE, RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name),
+            strings,
+        )
+        VIDEO_QP_MAX -> qpMaxLabel(
+            p.getInt(VIDEO_QP_MAX, RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX),
+            strings,
+        )
+        AUDIO_SOURCE -> readableEnum(
+            p.getString(AUDIO_SOURCE, RoundVideoPreferences.DEFAULT_AUDIO_SOURCE.name),
+            strings,
+        )
+        AUDIO_CHANNELS -> audioChannelsLabel(
+            p.getInt(AUDIO_CHANNELS, RoundVideoPreferences.DEFAULT_AUDIO_CHANNELS),
+            strings,
+        )
         AUDIO_BITRATE -> audioBitrateLabel(p.getInt(AUDIO_BITRATE, 128_000) / 1000, strings)
         RECORDING_START_DELAY -> strings.formatString(R.string.RVMilliseconds, startDelayMs)
         MAX_DURATION -> strings.formatString(R.string.RVSeconds, maxDurationSec)
@@ -480,10 +700,79 @@ internal object RoundVideoSettingsFormatter {
             MODE -> edit.putBoolean(key, selected.toBoolean())
             FPS, CONCURRENT_PREWARM_FPS, BITRATE, MAX_DURATION, EXPOSURE_STEPS,
             MANUAL_ISO, MANUAL_EXPOSURE_US, COLOR_TEMPERATURE, AUDIO_BITRATE,
+            GL_SHARPENING, I_FRAME_INTERVAL, VIDEO_QP_MAX, AUDIO_CHANNELS,
             -> edit.putInt(key, selected.toInt())
             ZOOM, MANUAL_FOCUS_DISTANCE -> edit.putInt(key, java.lang.Float.floatToIntBits(selected.toFloat()))
             else -> edit.putString(key, selected)
         }
         edit.apply()
+    }
+
+    fun selectedChoiceIndex(
+        key: String,
+        values: Array<String>,
+        prefs: SharedPreferences,
+        maxDurationSec: Int = RoundVideoPreferences.DEFAULT_MAX_DURATION_SECONDS,
+    ): Int {
+        if (values.isEmpty()) return -1
+        if (key == ZOOM || key == MANUAL_FOCUS_DISTANCE) {
+            val defaultFloat = if (key == ZOOM) RoundVideoPreferences.DEFAULT_ZOOM else 0f
+            val storedFloat = java.lang.Float.intBitsToFloat(
+                prefs.getInt(key, java.lang.Float.floatToIntBits(defaultFloat)),
+            )
+            return values.indexOfFirst { candidate ->
+                val parsed = candidate.toFloatOrNull()
+                parsed != null && kotlin.math.abs(parsed - storedFloat) < 0.01f
+            }
+        }
+        val current = when (key) {
+            MODE -> prefs.getBoolean(MODE, RoundVideoPreferences.DEFAULT_MANUAL_MODE).toString()
+            QUALITY -> when (val raw = prefs.getString(QUALITY, RoundVideoPreferences.DEFAULT_QUALITY)) {
+                "TELEGRAM" -> "DEFAULT_TELEGRAM"
+                "IPHONE_LIKE" -> "MEDIUM"
+                "TELEGRAM_NOTE_MAX", "QHD" -> "MAX"
+                else -> raw ?: RoundVideoPreferences.DEFAULT_QUALITY
+            }
+            FPS -> prefs.getInt(FPS, RoundVideoPreferences.DEFAULT_FPS).toString()
+            CONCURRENT_PREWARM_FPS -> {
+                try {
+                    prefs.getInt(CONCURRENT_PREWARM_FPS, RoundVideoPreferences.DEFAULT_CONCURRENT_PREWARM_FPS).toString()
+                } catch (_: Exception) {
+                    prefs.getString(CONCURRENT_PREWARM_FPS, RoundVideoPreferences.DEFAULT_CONCURRENT_PREWARM_FPS.toString())
+                        ?: RoundVideoPreferences.DEFAULT_CONCURRENT_PREWARM_FPS.toString()
+                }
+            }
+            BITRATE -> min(RoundVideoPreferences.MAX_BITRATE, prefs.getInt(BITRATE, RoundVideoPreferences.DEFAULT_BITRATE)).toString()
+            MAX_DURATION -> maxDurationSec.toString()
+            EXPOSURE_STEPS -> prefs.getInt(EXPOSURE_STEPS, RoundVideoPreferences.DEFAULT_EXPOSURE_STEPS).toString()
+            MANUAL_ISO -> prefs.getInt(MANUAL_ISO, 400).toString()
+            MANUAL_EXPOSURE_US -> prefs.getInt(MANUAL_EXPOSURE_US, 10_000).toString()
+            COLOR_TEMPERATURE -> prefs.getInt(COLOR_TEMPERATURE, 5000).toString()
+            GL_SHARPENING -> prefs.getInt(GL_SHARPENING, RoundVideoPreferences.DEFAULT_GL_SHARPENING).toString()
+            I_FRAME_INTERVAL -> prefs.getInt(I_FRAME_INTERVAL, RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL).toString()
+            VIDEO_QP_MAX -> prefs.getInt(VIDEO_QP_MAX, RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX).toString()
+            AUDIO_CHANNELS -> prefs.getInt(AUDIO_CHANNELS, RoundVideoPreferences.DEFAULT_AUDIO_CHANNELS).toString()
+            AUDIO_BITRATE -> prefs.getInt(AUDIO_BITRATE, RoundVideoPreferences.DEFAULT_AUDIO_BITRATE).toString()
+            AE_PRIORITY -> prefs.getString(AE_PRIORITY, RoundVideoPreferences.DEFAULT_AE_PRIORITY.name)
+            EXPOSURE_MODE -> prefs.getString(EXPOSURE_MODE, "AUTO")
+            AWB -> prefs.getString(AWB, RoundVideoPreferences.DEFAULT_AWB.name)
+            FOCUS -> prefs.getString(FOCUS, RoundVideoPreferences.DEFAULT_FOCUS.name)
+            ANTIBANDING -> prefs.getString(ANTIBANDING, RoundVideoPreferences.DEFAULT_ANTIBANDING.name)
+            NOISE -> prefs.getString(NOISE, RoundVideoPreferences.DEFAULT_NOISE.name)
+            STABILIZATION -> prefs.getString(STABILIZATION, RoundVideoPreferences.DEFAULT_STABILIZATION.name)
+            OPTICAL_STABILIZATION -> prefs.getString(OPTICAL_STABILIZATION, RoundVideoPreferences.DEFAULT_OPTICAL_STABILIZATION.name)
+            EDGE -> prefs.getString(EDGE, RoundVideoPreferences.DEFAULT_EDGE.name)
+            COLOR_CORRECTION -> prefs.getString(COLOR_CORRECTION, RoundVideoPreferences.DEFAULT_COLOR_CORRECTION.name)
+            TONEMAP -> prefs.getString(TONEMAP, RoundVideoPreferences.DEFAULT_TONEMAP.name)
+            HOT_PIXEL -> prefs.getString(HOT_PIXEL, "FAST")
+            SHADING -> prefs.getString(SHADING, "FAST")
+            DISTORTION -> prefs.getString(DISTORTION, "FAST")
+            ABERRATION -> prefs.getString(ABERRATION, "FAST")
+            DOWNSCALE_FILTER -> prefs.getString(DOWNSCALE_FILTER, RoundVideoPreferences.DEFAULT_DOWNSCALE_FILTER.name)
+            VIDEO_BITRATE_MODE -> prefs.getString(VIDEO_BITRATE_MODE, RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name)
+            AUDIO_SOURCE -> prefs.getString(AUDIO_SOURCE, RoundVideoPreferences.DEFAULT_AUDIO_SOURCE.name)
+            else -> prefs.getString(key, null)
+        }
+        return values.indexOfFirst { it == current }
     }
 }

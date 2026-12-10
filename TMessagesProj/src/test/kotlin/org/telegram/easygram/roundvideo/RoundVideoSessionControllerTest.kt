@@ -93,4 +93,19 @@ class RoundVideoSessionControllerTest {
         assertEquals(1L, zeroFallbacks.estimatedDuration)
         assertEquals(1L, zeroFallbacks.estimatedSize)
     }
+
+    @Test
+    fun remainingFileSizeBudget_staysBelowTelegram12MiBLimit() {
+        assertTrue(RoundVideoSessionController.SAFE_ROUND_VIDEO_MAX_BYTES < RoundVideoSessionController.TELEGRAM_ROUND_VIDEO_MAX_BYTES)
+        assertEquals(
+            RoundVideoSessionController.SAFE_ROUND_VIDEO_MAX_BYTES,
+            RoundVideoSessionController.computeRemainingFileSizeBudget(0L),
+        )
+        val afterFirstSegment = RoundVideoSessionController.computeRemainingFileSizeBudget(6_000_000L)
+        assertEquals(
+            RoundVideoSessionController.SAFE_ROUND_VIDEO_MAX_BYTES - 6_000_000L - RoundVideoSessionController.MERGE_OVERHEAD_RESERVE_BYTES,
+            afterFirstSegment,
+        )
+        assertEquals(0L, RoundVideoSessionController.computeRemainingFileSizeBudget(12_000_000L))
+    }
 }

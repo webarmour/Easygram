@@ -66,6 +66,9 @@ class OtherSettingsActivity : BaseFragment() {
     private var photoMenuStartRow = 0
     private var photoMenuEndRow = 0
     private var photoMenuInfoRow = 0
+    private var diagnosticsHeaderRow = 0
+    private var diagnosticsEnabledRow = 0
+    private var diagnosticsInfoRow = 0
     private var rowCount = 0
 
     private val navItems = ArrayList<Int>()
@@ -112,6 +115,9 @@ class OtherSettingsActivity : BaseFragment() {
         rowCount += photoMenuItems.size
         photoMenuEndRow = rowCount
         photoMenuInfoRow = rowCount++
+        diagnosticsHeaderRow = rowCount++
+        diagnosticsEnabledRow = rowCount++
+        diagnosticsInfoRow = rowCount++
     }
 
     override fun onFragmentCreate(): Boolean {
@@ -214,6 +220,13 @@ class OtherSettingsActivity : BaseFragment() {
                         val next = !current
                         EasygramPreferences.setPhotoMenuItemEnabled(index, next, preferences())
                         view.setChecked(next)
+                    }
+                }
+                position == diagnosticsEnabledRow -> {
+                    val next = !EasygramPreferences.isDiagnosticsEnabled()
+                    EasygramPreferences.setDiagnosticsEnabled(next)
+                    if (view is TextCheckCell) {
+                        view.isChecked = next
                     }
                 }
             }
@@ -333,7 +346,9 @@ class OtherSettingsActivity : BaseFragment() {
         override fun getItemCount(): Int = rowCount
 
         override fun getItemViewType(position: Int): Int {
-            if (position == headerRow || position == navHeaderRow || position == photoMenuHeaderRow) {
+            if (position == headerRow || position == navHeaderRow ||
+                position == photoMenuHeaderRow || position == diagnosticsHeaderRow
+            ) {
                 return VIEW_TYPE_HEADER
             }
             if (position == galleryRow) {
@@ -341,12 +356,13 @@ class OtherSettingsActivity : BaseFragment() {
             }
             if (position == galleryInfoRow || position == sendMediaHdInfoRow || position == galleryCameraInfoRow ||
                 position == hideKeyboardOnScrollInfoRow || position == storiesInfoRow ||
-                position == navInfoRow || position == photoMenuInfoRow
+                position == navInfoRow || position == photoMenuInfoRow || position == diagnosticsInfoRow
             ) {
                 return VIEW_TYPE_INFO
             }
             if (position == sendMediaHdRow || position == galleryCameraRow ||
-                position == hideKeyboardOnScrollRow || position == disableStoriesRow || position == navLabelsRow
+                position == hideKeyboardOnScrollRow || position == disableStoriesRow ||
+                position == navLabelsRow || position == diagnosticsEnabledRow
             ) {
                 return VIEW_TYPE_CHECK
             }
@@ -390,6 +406,7 @@ class OtherSettingsActivity : BaseFragment() {
                         headerRow -> headerCell.setText(LocaleController.getString(R.string.EasygramOther))
                         navHeaderRow -> headerCell.setText(LocaleController.getString(R.string.EasygramNavigationBar))
                         photoMenuHeaderRow -> headerCell.setText(LocaleController.getString(R.string.EasygramPhotoMenu))
+                        diagnosticsHeaderRow -> headerCell.setText(LocaleController.getString(R.string.EasygramDiagnosticsHeader))
                     }
                 }
                 VIEW_TYPE_SETTINGS -> {
@@ -410,6 +427,7 @@ class OtherSettingsActivity : BaseFragment() {
                         storiesInfoRow -> infoCell.setText(LocaleController.getString(R.string.EasygramDisableStoriesInfo))
                         navInfoRow -> infoCell.setText(LocaleController.getString(R.string.EasygramNavigationBarInfo))
                         photoMenuInfoRow -> infoCell.setText(LocaleController.getString(R.string.EasygramPhotoMenuInfo))
+                        diagnosticsInfoRow -> infoCell.setText(LocaleController.getString(R.string.EasygramDiagnosticsInfo))
                     }
                 }
                 VIEW_TYPE_CHECK -> {
@@ -448,6 +466,11 @@ class OtherSettingsActivity : BaseFragment() {
                             LocaleController.getString(R.string.EasygramHideNavLabels),
                             EasygramPreferences.isHideNavLabelsEnabled(),
                             true
+                        )
+                        diagnosticsEnabledRow -> checkCell.setTextAndCheck(
+                            LocaleController.getString(R.string.EasygramDiagnosticsEnabled),
+                            EasygramPreferences.isDiagnosticsEnabled(),
+                            false
                         )
                     }
                 }

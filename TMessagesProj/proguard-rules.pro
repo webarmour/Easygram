@@ -51,6 +51,8 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.easygram.asr.* {
     native <methods>;
 }
+# easygram telemetry: preserve custom non-fatal exception class names for Crashlytics grouping.
+-keepnames class org.telegram.easygram.telemetry.*Exception
 -keep class org.telegram.SQLite.** { *; }
 -keep class org.telegram.tgnet.ConnectionsManager { *; }
 -keep class org.telegram.tgnet.NativeByteBuffer { *; }

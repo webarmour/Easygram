@@ -73,4 +73,18 @@ class RoundVideoCameraSupportTest {
         assertNotNull(RoundVideoCameraSupport.allModes("noise"))
         assertNull(RoundVideoCameraSupport.allModes("software_only_setting"))
     }
+
+    @Test
+    fun supportsOversampleFromSizes_checksRateCompatibleLargerShortSide() {
+        val widths = intArrayOf(640, 1280, 1920)
+        val heights = intArrayOf(480, 720, 1080)
+        val durations = longArrayOf(16_666_666L, 16_666_666L, 33_333_333L)
+
+        // At 30fps, 1920x1080 (short=1080) is rate-compatible -> oversampling 640 -> 1080 supported.
+        assertTrue(RoundVideoCameraSupport.supportsOversampleFromSizes(640, 30, widths, heights, durations))
+        // At 60fps, 1920x1080 has 33.3ms min duration (>16.6ms) -> only 1280x720 is rate-compatible (<1080) -> false.
+        assertFalse(RoundVideoCameraSupport.supportsOversampleFromSizes(640, 60, widths, heights, durations))
+        // For 320x320 at 60fps, target oversample short side is 640 -> 1280x720 (short=720 > 480) is rate-compatible -> true.
+        assertTrue(RoundVideoCameraSupport.supportsOversampleFromSizes(320, 60, widths, heights, durations))
+    }
 }

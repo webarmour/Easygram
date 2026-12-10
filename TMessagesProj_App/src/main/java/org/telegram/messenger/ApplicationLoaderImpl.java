@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.view.ViewGroup;
 
 import org.telegram.easygram.core.EasygramBuild;
+import org.telegram.easygram.telemetry.EasygramFirebaseTelemetry;
 import org.telegram.messenger.regular.BuildConfig;
 import org.telegram.ui.IUpdateLayout;
 
@@ -16,6 +17,7 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
     @Override
     public void onCreate() {
         super.onCreate();
+        EasygramFirebaseTelemetry.init(this);
         EasygramChannel.onAppCreate(this);
     }
 

@@ -16,9 +16,11 @@ import io.github.webarmour.videomessagerecorder.RecordingMode
 import io.github.webarmour.videomessagerecorder.camera.AberrationCorrectionSetting
 import io.github.webarmour.videomessagerecorder.camera.AePrioritySetting
 import io.github.webarmour.videomessagerecorder.camera.AntibandingSetting
+import io.github.webarmour.videomessagerecorder.camera.AudioSourceSetting
 import io.github.webarmour.videomessagerecorder.camera.AwbSetting
 import io.github.webarmour.videomessagerecorder.camera.ColorCorrectionSetting
 import io.github.webarmour.videomessagerecorder.camera.DistortionCorrectionSetting
+import io.github.webarmour.videomessagerecorder.camera.DownscaleFilterSetting
 import io.github.webarmour.videomessagerecorder.camera.EdgeSetting
 import io.github.webarmour.videomessagerecorder.camera.ExposureMode
 import io.github.webarmour.videomessagerecorder.camera.FocusSetting
@@ -29,6 +31,7 @@ import io.github.webarmour.videomessagerecorder.camera.RecordingConfig
 import io.github.webarmour.videomessagerecorder.camera.ShadingSetting
 import io.github.webarmour.videomessagerecorder.camera.StabilizationSetting
 import io.github.webarmour.videomessagerecorder.camera.TonemapSetting
+import io.github.webarmour.videomessagerecorder.camera.VideoBitrateModeSetting
 import io.github.webarmour.videomessagerecorder.camera.VideoQuality
 import java.util.Locale
 import kotlin.math.max
@@ -43,6 +46,7 @@ object RoundVideoPreferences {
     private const val KEY_DEFAULTS_INITIALIZED = "easygram_native_defaults_initialized_v1"
 
     const val RECORDER = "recorder"
+    const val LIVE_PREVIEW = "live_preview"
     const val REMEMBER_LAST_CAMERA = "remember_last_camera"
     const val LAST_CAMERA_REAR = "last_camera_rear"
     const val MODE = "mode"
@@ -84,6 +88,18 @@ object RoundVideoPreferences {
     const val CONCURRENT_PREWARM_FPS = "concurrent_prewarm_fps"
     const val FACE_AWARE_METERING = "face_aware_metering"
     const val FACE_AWARE_EXPOSURE = "face_aware_exposure"
+    const val OVERSAMPLE_SOURCE = "oversample_source"
+    const val DOWNSCALE_FILTER = "downscale_filter"
+    const val GL_SHARPENING = "gl_sharpening"
+    const val I_FRAME_INTERVAL = "i_frame_interval"
+    const val VIDEO_BITRATE_MODE = "video_bitrate_mode"
+    const val ENCODER_MAX_COMPLEXITY = "encoder_max_complexity"
+    const val ENCODER_OPERATING_RATE = "encoder_operating_rate"
+    const val VIDEO_QP_MAX = "video_qp_max"
+    const val AUDIO_SOURCE = "audio_source"
+    const val AUDIO_CHANNELS = "audio_channels"
+    const val AUDIO_NOISE_SUPPRESSOR = "audio_noise_suppressor"
+    const val AUDIO_AUTO_GAIN_CONTROL = "audio_auto_gain_control"
 
     const val DEFAULT_MAX_DURATION_SECONDS = 60
     const val DEFAULT_RECORDING_START_DELAY_MS = 200
@@ -95,6 +111,15 @@ object RoundVideoPreferences {
     const val DEFAULT_CONCURRENT_PREWARM_FPS = 30
     const val DEFAULT_FACE_AWARE_METERING = true
     const val DEFAULT_FACE_AWARE_EXPOSURE = false
+    const val DEFAULT_OVERSAMPLE_SOURCE = false
+    const val DEFAULT_GL_SHARPENING = 0
+    const val DEFAULT_I_FRAME_INTERVAL = 1
+    const val DEFAULT_ENCODER_MAX_COMPLEXITY = false
+    const val DEFAULT_ENCODER_OPERATING_RATE = true
+    const val DEFAULT_VIDEO_QP_MAX = 0
+    const val DEFAULT_AUDIO_CHANNELS = 1
+    const val DEFAULT_AUDIO_NOISE_SUPPRESSOR = false
+    const val DEFAULT_AUDIO_AUTO_GAIN_CONTROL = false
 
     // Defaults for new Easygram installs (existing SharedPreferences always take precedence).
     // Resetting CustomRecorder options also returns to these defaults.
@@ -119,6 +144,9 @@ object RoundVideoPreferences {
     @JvmField val DEFAULT_EDGE: EdgeSetting = EdgeSetting.HIGH_QUALITY
     @JvmField val DEFAULT_COLOR_CORRECTION: ColorCorrectionSetting = ColorCorrectionSetting.HIGH_QUALITY
     @JvmField val DEFAULT_TONEMAP: TonemapSetting = TonemapSetting.HIGH_QUALITY
+    @JvmField val DEFAULT_DOWNSCALE_FILTER: DownscaleFilterSetting = DownscaleFilterSetting.SUPERSAMPLED
+    @JvmField val DEFAULT_VIDEO_BITRATE_MODE: VideoBitrateModeSetting = VideoBitrateModeSetting.VBR
+    @JvmField val DEFAULT_AUDIO_SOURCE: AudioSourceSetting = AudioSourceSetting.MIC
 
     @JvmStatic
     fun isAutomatic(context: Context): Boolean = !prefs(context).getBoolean(MODE, DEFAULT_MANUAL_MODE)
@@ -238,6 +266,44 @@ object RoundVideoPreferences {
         val faceExposure = p.getBoolean(FACE_AWARE_EXPOSURE, DEFAULT_FACE_AWARE_EXPOSURE) &&
             faceMetering && support.isFaceExposureAvailable()
 
+        val oversampleSource = p.getBoolean(OVERSAMPLE_SOURCE, DEFAULT_OVERSAMPLE_SOURCE) &&
+            support.canOversampleSource(storedQuality, requestedFps)
+        val downscaleFilter = fromPref(p, DOWNSCALE_FILTER, DownscaleFilterSetting::class.java, DEFAULT_DOWNSCALE_FILTER)
+        val glSharpeningPercent = p.getInt(GL_SHARPENING, DEFAULT_GL_SHARPENING).coerceIn(0, 100)
+        val iFrameIntervalSeconds = p.getInt(I_FRAME_INTERVAL, DEFAULT_I_FRAME_INTERVAL).coerceIn(1, 5)
+        val rawBitrateMode = fromPref(p, VIDEO_BITRATE_MODE, VideoBitrateModeSetting::class.java, DEFAULT_VIDEO_BITRATE_MODE)
+        val videoBitrateMode = if (support.optionAvailable(VIDEO_BITRATE_MODE, rawBitrateMode.name)) {
+            rawBitrateMode
+        } else {
+            safeEnum(
+                VideoBitrateModeSetting::class.java,
+                support.firstSupported(VIDEO_BITRATE_MODE, DEFAULT_VIDEO_BITRATE_MODE.name, "VBR", "CBR", "CQ"),
+                DEFAULT_VIDEO_BITRATE_MODE,
+            )
+        }
+        val encoderMaxComplexity = p.getBoolean(ENCODER_MAX_COMPLEXITY, DEFAULT_ENCODER_MAX_COMPLEXITY) &&
+            support.rowAvailable(ENCODER_MAX_COMPLEXITY)
+        val encoderOperatingRate = p.getBoolean(ENCODER_OPERATING_RATE, DEFAULT_ENCODER_OPERATING_RATE)
+        val videoQpMax = if (videoBitrateMode != VideoBitrateModeSetting.CQ && support.rowAvailable(VIDEO_QP_MAX)) {
+            p.getInt(VIDEO_QP_MAX, DEFAULT_VIDEO_QP_MAX).coerceIn(0, 51)
+        } else {
+            0
+        }
+        val rawAudioSource = fromPref(p, AUDIO_SOURCE, AudioSourceSetting::class.java, DEFAULT_AUDIO_SOURCE)
+        val audioSource = if (support.optionAvailable(AUDIO_SOURCE, rawAudioSource.name)) {
+            rawAudioSource
+        } else {
+            DEFAULT_AUDIO_SOURCE
+        }
+        val requestedAudioChannels = p.getInt(AUDIO_CHANNELS, DEFAULT_AUDIO_CHANNELS)
+        val audioChannels = if (requestedAudioChannels == 2 && support.optionAvailable(AUDIO_CHANNELS, "2")) 2 else 1
+        val audioNoiseSuppressor = p.getBoolean(AUDIO_NOISE_SUPPRESSOR, DEFAULT_AUDIO_NOISE_SUPPRESSOR) &&
+            audioSource != AudioSourceSetting.UNPROCESSED &&
+            support.rowAvailable(AUDIO_NOISE_SUPPRESSOR)
+        val audioAutoGainControl = p.getBoolean(AUDIO_AUTO_GAIN_CONTROL, DEFAULT_AUDIO_AUTO_GAIN_CONTROL) &&
+            audioSource != AudioSourceSetting.UNPROCESSED &&
+            support.rowAvailable(AUDIO_AUTO_GAIN_CONTROL)
+
         Log.i(
             "RoundVideoDiag",
             "recordingMode=CUSTOM check vs hardware:" +
@@ -249,53 +315,70 @@ object RoundVideoPreferences {
                 " stab=$stabilization (supported=${support.optionAvailable(STABILIZATION, stabilization.name)})" +
                 " noise=$noise (supported=${support.optionAvailable(NOISE, noise.name)})" +
                 " faceMetering=$faceMetering (avail=${support.isFaceMeteringAvailable()})" +
-                " faceExposure=$faceExposure (avail=${support.isFaceExposureAvailable()})",
+                " faceExposure=$faceExposure (avail=${support.isFaceExposureAvailable()})" +
+                " oversample=$oversampleSource (avail=${support.canOversampleSource(storedQuality, requestedFps)})" +
+                " downscale=$downscaleFilter glSharp=$glSharpeningPercent%" +
+                " iFrame=${iFrameIntervalSeconds}s bitrateMode=$videoBitrateMode" +
+                " maxComplexity=$encoderMaxComplexity opRate=$encoderOperatingRate qpMax=$videoQpMax" +
+                " audioSource=$audioSource ch=$audioChannels ns=$audioNoiseSuppressor agc=$audioAutoGainControl",
         )
 
         val customConfig = RecordingConfig(
-            quality,
-            clampBitrate(p.getInt(BITRATE, DEFAULT_BITRATE)),
-            requestedFps,
-            enablePrewarm,
-            prewarmFps,
-            d.iFrameIntervalSeconds,
-            d.maxBFrames,
-            requestedHoldFps,
-            p.getBoolean(LOW_LIGHT_BOOST, DEFAULT_LOW_LIGHT_BOOST) && support.optionAvailable(LOW_LIGHT_BOOST, "true"),
-            aePriority,
-            antibanding,
-            noise,
-            hotPixel,
-            shading,
-            colorCorrection,
-            p.getInt(COLOR_TEMPERATURE, d.colorTemperatureKelvin),
-            d.colorTint,
-            stabilization,
-            opticalStabilization,
-            edge,
-            distortion,
-            aberration,
-            tonemap,
-            awb,
-            p.getBoolean(AE_LOCK, d.aeLock) && support.optionAvailable(AE_LOCK, "true"),
-            p.getBoolean(AWB_LOCK, d.awbLock) && support.optionAvailable(AWB_LOCK, "true"),
-            p.getInt(EXPOSURE_STEPS, DEFAULT_EXPOSURE_STEPS),
-            exposureMode,
-            p.getInt(MANUAL_EXPOSURE_US, d.manualExposureTimeUs.toInt()).toLong(),
-            p.getInt(MANUAL_ISO, d.manualIso),
-            focus,
-            java.lang.Float.intBitsToFloat(
+            quality = quality,
+            videoBitrate = clampBitrate(p.getInt(BITRATE, DEFAULT_BITRATE)),
+            frameRate = requestedFps,
+            enableConcurrentPrewarm = enablePrewarm,
+            concurrentPrewarmFps = prewarmFps,
+            iFrameIntervalSeconds = iFrameIntervalSeconds,
+            maxBFrames = d.maxBFrames,
+            holdFpsInLowLight = requestedHoldFps,
+            lowLightBoost = p.getBoolean(LOW_LIGHT_BOOST, DEFAULT_LOW_LIGHT_BOOST) &&
+                support.optionAvailable(LOW_LIGHT_BOOST, "true"),
+            aePriority = aePriority,
+            antibanding = antibanding,
+            noiseReduction = noise,
+            hotPixelCorrection = hotPixel,
+            lensShading = shading,
+            colorCorrection = colorCorrection,
+            colorTemperatureKelvin = p.getInt(COLOR_TEMPERATURE, d.colorTemperatureKelvin),
+            colorTint = d.colorTint,
+            stabilization = stabilization,
+            opticalStabilization = opticalStabilization,
+            edgeEnhancement = edge,
+            distortionCorrection = distortion,
+            aberrationCorrection = aberration,
+            tonemap = tonemap,
+            awb = awb,
+            aeLock = p.getBoolean(AE_LOCK, d.aeLock) && support.optionAvailable(AE_LOCK, "true"),
+            awbLock = p.getBoolean(AWB_LOCK, d.awbLock) && support.optionAvailable(AWB_LOCK, "true"),
+            exposureCompensationSteps = p.getInt(EXPOSURE_STEPS, DEFAULT_EXPOSURE_STEPS),
+            exposureMode = exposureMode,
+            manualExposureTimeUs = p.getInt(MANUAL_EXPOSURE_US, d.manualExposureTimeUs.toInt()).toLong(),
+            manualIso = p.getInt(MANUAL_ISO, d.manualIso),
+            focus = focus,
+            manualFocusDistance = java.lang.Float.intBitsToFloat(
                 p.getInt(MANUAL_FOCUS_DISTANCE, java.lang.Float.floatToIntBits(d.manualFocusDistance)),
             ),
-            requestedZoom,
-            p.getBoolean(REAR_GL_ZOOM, false) && support.rowAvailable(REAR_GL_ZOOM),
-            d.aperture,
-            false, // Never bake a circular mask into the MP4: Telegram clips the preview itself.
-            d.hidePreviewUntilRecording,
-            d.audioSampleRate,
-            p.getInt(AUDIO_BITRATE, DEFAULT_AUDIO_BITRATE),
-            faceMetering,
-            faceExposure,
+            zoomRatio = requestedZoom,
+            enableRearGlZoom = p.getBoolean(REAR_GL_ZOOM, false) && support.rowAvailable(REAR_GL_ZOOM),
+            aperture = d.aperture,
+            circleMaskInSavedVideo = false, // Never bake a circular mask into the MP4: Telegram clips the preview itself.
+            hidePreviewUntilRecording = d.hidePreviewUntilRecording,
+            audioSampleRate = d.audioSampleRate,
+            audioBitrate = p.getInt(AUDIO_BITRATE, DEFAULT_AUDIO_BITRATE),
+            faceAwareMetering = faceMetering,
+            faceAwareExposure = faceExposure,
+            oversampleSource = oversampleSource,
+            downscaleFilter = downscaleFilter,
+            glSharpening = glSharpeningPercent / 100f,
+            videoBitrateMode = videoBitrateMode,
+            encoderMaxComplexity = encoderMaxComplexity,
+            encoderOperatingRate = encoderOperatingRate,
+            videoQpMax = videoQpMax,
+            audioSource = audioSource,
+            audioChannels = audioChannels,
+            audioNoiseSuppressor = audioNoiseSuppressor,
+            audioAutoGainControl = audioAutoGainControl,
         )
         Log.i("RoundVideoDiag", "Built RecordingConfig=$customConfig")
         return RecordingMode.Custom(customConfig)
@@ -346,6 +429,18 @@ object RoundVideoPreferences {
         if (!p.contains(CONCURRENT_PREWARM_FPS)) e.putInt(CONCURRENT_PREWARM_FPS, DEFAULT_CONCURRENT_PREWARM_FPS)
         if (!p.contains(FACE_AWARE_METERING)) e.putBoolean(FACE_AWARE_METERING, DEFAULT_FACE_AWARE_METERING)
         if (!p.contains(FACE_AWARE_EXPOSURE)) e.putBoolean(FACE_AWARE_EXPOSURE, DEFAULT_FACE_AWARE_EXPOSURE)
+        if (!p.contains(OVERSAMPLE_SOURCE)) e.putBoolean(OVERSAMPLE_SOURCE, DEFAULT_OVERSAMPLE_SOURCE)
+        if (!p.contains(DOWNSCALE_FILTER)) e.putString(DOWNSCALE_FILTER, DEFAULT_DOWNSCALE_FILTER.name)
+        if (!p.contains(GL_SHARPENING)) e.putInt(GL_SHARPENING, DEFAULT_GL_SHARPENING)
+        if (!p.contains(I_FRAME_INTERVAL)) e.putInt(I_FRAME_INTERVAL, DEFAULT_I_FRAME_INTERVAL)
+        if (!p.contains(VIDEO_BITRATE_MODE)) e.putString(VIDEO_BITRATE_MODE, DEFAULT_VIDEO_BITRATE_MODE.name)
+        if (!p.contains(ENCODER_MAX_COMPLEXITY)) e.putBoolean(ENCODER_MAX_COMPLEXITY, DEFAULT_ENCODER_MAX_COMPLEXITY)
+        if (!p.contains(ENCODER_OPERATING_RATE)) e.putBoolean(ENCODER_OPERATING_RATE, DEFAULT_ENCODER_OPERATING_RATE)
+        if (!p.contains(VIDEO_QP_MAX)) e.putInt(VIDEO_QP_MAX, DEFAULT_VIDEO_QP_MAX)
+        if (!p.contains(AUDIO_SOURCE)) e.putString(AUDIO_SOURCE, DEFAULT_AUDIO_SOURCE.name)
+        if (!p.contains(AUDIO_CHANNELS)) e.putInt(AUDIO_CHANNELS, DEFAULT_AUDIO_CHANNELS)
+        if (!p.contains(AUDIO_NOISE_SUPPRESSOR)) e.putBoolean(AUDIO_NOISE_SUPPRESSOR, DEFAULT_AUDIO_NOISE_SUPPRESSOR)
+        if (!p.contains(AUDIO_AUTO_GAIN_CONTROL)) e.putBoolean(AUDIO_AUTO_GAIN_CONTROL, DEFAULT_AUDIO_AUTO_GAIN_CONTROL)
         e.putBoolean(KEY_DEFAULTS_INITIALIZED, true).apply()
     }
 
@@ -353,18 +448,31 @@ object RoundVideoPreferences {
         val automatic = !p.getBoolean(MODE, DEFAULT_MANUAL_MODE)
         val quality = p.getString(QUALITY, DEFAULT_QUALITY)
         val bitrate = p.getInt(BITRATE, DEFAULT_BITRATE)
-        return isThirtySecondProfile(automatic, quality, bitrate)
+        val bitrateMode = p.getString(VIDEO_BITRATE_MODE, DEFAULT_VIDEO_BITRATE_MODE.name)
+        val qpMax = p.getInt(VIDEO_QP_MAX, DEFAULT_VIDEO_QP_MAX)
+        return isThirtySecondProfile(automatic, quality, bitrate, bitrateMode, qpMax)
     }
 
-    internal fun isThirtySecondProfile(isAutomatic: Boolean, quality: String?, bitrate: Int): Boolean {
+    internal fun isThirtySecondProfile(
+        isAutomatic: Boolean,
+        quality: String?,
+        bitrate: Int,
+        videoBitrateMode: String? = null,
+        videoQpMax: Int = 0,
+    ): Boolean {
         if (isAutomatic) return true
-        val highResolution = quality == "MAX" || quality == "TELEGRAM_NOTE_MAX" || quality == "QHD"
         val effectiveBitrate = min(MAX_BITRATE, bitrate)
-        return highResolution && effectiveBitrate >= MAX_BITRATE
+        if (effectiveBitrate >= MAX_BITRATE) return true
+        if (videoBitrateMode == VideoBitrateModeSetting.CQ.name) return true
+        if (videoQpMax > 0) return true
+        return false
     }
 
-    internal fun maxAllowedDurationSeconds(p: SharedPreferences): Int =
-        if (isThirtySecondProfile(p)) 30 else 60
+    internal fun maxAllowedDurationSeconds(p: SharedPreferences): Int {
+        if (isThirtySecondProfile(p)) return 30
+        val effectiveBitrate = min(MAX_BITRATE, p.getInt(BITRATE, DEFAULT_BITRATE))
+        return if (effectiveBitrate >= 1_500_000) 45 else 60
+    }
 
     internal fun clampRecordingDurationSeconds(
         isAutomatic: Boolean,

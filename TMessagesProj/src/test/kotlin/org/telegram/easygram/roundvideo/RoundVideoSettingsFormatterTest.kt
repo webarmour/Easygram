@@ -20,7 +20,11 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.ABERRATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_LOCK
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_PRIORITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ANTIBANDING
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_BITRATE
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_CHANNELS
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_SOURCE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AWB
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AWB_LOCK
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.BITRATE
@@ -28,16 +32,22 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.COLOR_CORRECTION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.COLOR_TEMPERATURE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.CONCURRENT_PREWARM_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.DISTORTION
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.DOWNSCALE_FILTER
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.EDGE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENABLE_CONCURRENT_PREWARM
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENCODER_MAX_COMPLEXITY
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENCODER_OPERATING_RATE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.EXPOSURE_MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.EXPOSURE_STEPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FACE_AWARE_EXPOSURE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FACE_AWARE_METERING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FOCUS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.FPS
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.GL_SHARPENING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOLD_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOT_PIXEL
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.I_FRAME_INTERVAL
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.LIVE_PREVIEW
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LOW_LIGHT_BOOST
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MANUAL_EXPOSURE_US
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MANUAL_FOCUS_DISTANCE
@@ -46,6 +56,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.MAX_DURATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.NOISE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OPTICAL_STABILIZATION
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.OVERSAMPLE_SOURCE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
@@ -53,6 +64,8 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAME
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TONEMAP
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_BITRATE_MODE
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_QP_MAX
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ZOOM
 import org.telegram.easygram.roundvideo.ui.RoundVideoSettingsFormatter
 import org.telegram.easygram.roundvideo.ui.RoundVideoStringResolver
@@ -66,13 +79,16 @@ class RoundVideoSettingsFormatterTest {
     @Test
     fun descriptionResFor_mapsAllKnownKeysAndReturnsZeroForUnknown() {
         val allKeys = listOf(
-            MODE, REMEMBER_LAST_CAMERA, ENABLE_CONCURRENT_PREWARM, CONCURRENT_PREWARM_FPS,
+            LIVE_PREVIEW, MODE, REMEMBER_LAST_CAMERA, ENABLE_CONCURRENT_PREWARM, CONCURRENT_PREWARM_FPS,
             QUALITY, FPS, BITRATE, MAX_DURATION, LOW_LIGHT_BOOST, HOLD_FPS, AE_PRIORITY,
             EXPOSURE_MODE, AE_LOCK, AWB_LOCK, FACE_AWARE_METERING, FACE_AWARE_EXPOSURE,
             EXPOSURE_STEPS, AWB, FOCUS, MANUAL_ISO, MANUAL_EXPOSURE_US, MANUAL_FOCUS_DISTANCE,
             ANTIBANDING, ZOOM, REAR_GL_ZOOM, NOISE, STABILIZATION, OPTICAL_STABILIZATION,
             EDGE, COLOR_CORRECTION, TONEMAP, HOT_PIXEL, SHADING, DISTORTION, ABERRATION,
-            COLOR_TEMPERATURE, AUDIO_BITRATE, RECORDING_START_DELAY,
+            COLOR_TEMPERATURE, OVERSAMPLE_SOURCE, DOWNSCALE_FILTER, GL_SHARPENING,
+            I_FRAME_INTERVAL, VIDEO_BITRATE_MODE, ENCODER_MAX_COMPLEXITY, ENCODER_OPERATING_RATE,
+            VIDEO_QP_MAX, AUDIO_SOURCE, AUDIO_CHANNELS, AUDIO_BITRATE, AUDIO_NOISE_SUPPRESSOR,
+            AUDIO_AUTO_GAIN_CONTROL, RECORDING_START_DELAY,
         )
         for (key in allKeys) {
             assertNotEquals("Expected non-zero description res for $key", 0, RoundVideoSettingsFormatter.descriptionResFor(key))
@@ -117,13 +133,25 @@ class RoundVideoSettingsFormatterTest {
         val prefs = InMemorySharedPreferences()
         val allSupported = FakeCameraSupportQuery()
 
-        // API < 28 disables every row, even MODE and ACTION.
+        // API < 28 disables every row, even MODE, LIVE_PREVIEW, and ACTION.
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(27, true, "reset", false, prefs, allSupported))
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(27, false, MODE, false, prefs, allSupported))
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(27, false, LIVE_PREVIEW, false, prefs, allSupported))
 
-        // API >= 28 in AUTO mode: only ACTION and MODE remain editable.
+        // API >= 28 in AUTO mode: ACTION, MODE, and LIVE_PREVIEW (when camera available) remain editable.
         assertTrue(RoundVideoSettingsFormatter.isRowEditable(28, true, "reset", true, prefs, allSupported))
         assertTrue(RoundVideoSettingsFormatter.isRowEditable(28, false, MODE, true, prefs, allSupported))
+        assertTrue(RoundVideoSettingsFormatter.isRowEditable(28, false, LIVE_PREVIEW, true, prefs, allSupported))
+        assertFalse(
+            RoundVideoSettingsFormatter.isRowEditable(
+                28,
+                false,
+                LIVE_PREVIEW,
+                true,
+                prefs,
+                FakeCameraSupportQuery(unavailableRows = setOf(LIVE_PREVIEW)),
+            ),
+        )
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, QUALITY, true, prefs, allSupported))
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, MAX_DURATION, true, prefs, allSupported))
 
@@ -181,6 +209,21 @@ class RoundVideoSettingsFormatterTest {
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, FACE_AWARE_EXPOSURE, false, prefs, allSupported))
         prefs.edit().putBoolean(AE_LOCK, false).putBoolean(FACE_AWARE_METERING, false).apply()
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, FACE_AWARE_EXPOSURE, false, prefs, allSupported))
+
+        // VIDEO_QP_MAX requires API 31+ and bitrate mode != CQ.
+        prefs.edit().putString(VIDEO_BITRATE_MODE, "VBR").apply()
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(30, false, VIDEO_QP_MAX, false, prefs, allSupported))
+        assertTrue(RoundVideoSettingsFormatter.isRowEditable(31, false, VIDEO_QP_MAX, false, prefs, allSupported))
+        prefs.edit().putString(VIDEO_BITRATE_MODE, "CQ").apply()
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(31, false, VIDEO_QP_MAX, false, prefs, allSupported))
+
+        // AUDIO_NOISE_SUPPRESSOR and AUDIO_AUTO_GAIN_CONTROL are disabled when AUDIO_SOURCE == UNPROCESSED.
+        prefs.edit().putString(AUDIO_SOURCE, "MIC").apply()
+        assertTrue(RoundVideoSettingsFormatter.isRowEditable(28, false, AUDIO_NOISE_SUPPRESSOR, false, prefs, allSupported))
+        assertTrue(RoundVideoSettingsFormatter.isRowEditable(28, false, AUDIO_AUTO_GAIN_CONTROL, false, prefs, allSupported))
+        prefs.edit().putString(AUDIO_SOURCE, "UNPROCESSED").apply()
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, AUDIO_NOISE_SUPPRESSOR, false, prefs, allSupported))
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, AUDIO_AUTO_GAIN_CONTROL, false, prefs, allSupported))
     }
 
     @Test
@@ -189,11 +232,13 @@ class RoundVideoSettingsFormatterTest {
         val autoConfig = RecordingMode.Auto.preferredConfig
         val allSupported = FakeCameraSupportQuery()
 
-        // Manual defaults: HOLD_FPS and FACE_AWARE_METERING default to true; others false.
+        // Manual defaults: HOLD_FPS, FACE_AWARE_METERING and ENCODER_OPERATING_RATE default to true; others false.
         assertTrue(RoundVideoSettingsFormatter.isRowChecked(HOLD_FPS, false, prefs, allSupported, autoConfig))
         assertTrue(RoundVideoSettingsFormatter.isRowChecked(FACE_AWARE_METERING, false, prefs, allSupported, autoConfig))
+        assertTrue(RoundVideoSettingsFormatter.isRowChecked(ENCODER_OPERATING_RATE, false, prefs, allSupported, autoConfig))
         assertFalse(RoundVideoSettingsFormatter.isRowChecked(FACE_AWARE_EXPOSURE, false, prefs, allSupported, autoConfig))
         assertFalse(RoundVideoSettingsFormatter.isRowChecked(LOW_LIGHT_BOOST, false, prefs, allSupported, autoConfig))
+        assertFalse(RoundVideoSettingsFormatter.isRowChecked(OVERSAMPLE_SOURCE, false, prefs, allSupported, autoConfig))
 
         // Hardware restrictions override stored true values.
         prefs.edit()
@@ -269,6 +314,10 @@ class RoundVideoSettingsFormatterTest {
             RoundVideoSettingsFormatter.formatDurationLimitInfo(true, strings),
         )
         assertEquals(
+            "str:${R.string.RVDurationCap45Info}str:${R.string.RVDurationSizeInfo}",
+            RoundVideoSettingsFormatter.formatDurationLimitInfo(45, strings),
+        )
+        assertEquals(
             "str:${R.string.RVDurationDefaultInfo}str:${R.string.RVDurationSizeInfo}",
             RoundVideoSettingsFormatter.formatDurationLimitInfo(false, strings),
         )
@@ -300,6 +349,14 @@ class RoundVideoSettingsFormatterTest {
         assertEquals(1.2f, java.lang.Float.intBitsToFloat(prefs.getInt(ZOOM, 0)), 0.0001f)
         assertEquals(0.5f, java.lang.Float.intBitsToFloat(prefs.getInt(MANUAL_FOCUS_DISTANCE, 0)), 0.0001f)
         assertEquals("DAYLIGHT", prefs.getString(AWB, null))
+
+        assertEquals(0, RoundVideoSettingsFormatter.selectedChoiceIndex(MODE, arrayOf("false", "true"), prefs))
+        assertEquals(2, RoundVideoSettingsFormatter.selectedChoiceIndex(FPS, arrayOf("24", "30", "60"), prefs))
+        assertEquals(2, RoundVideoSettingsFormatter.selectedChoiceIndex(ZOOM, arrayOf("0.8", "1.0", "1.2", "1.5"), prefs))
+        assertEquals(1, RoundVideoSettingsFormatter.selectedChoiceIndex(MANUAL_FOCUS_DISTANCE, arrayOf("0", "0.5", "1"), prefs))
+        assertEquals(1, RoundVideoSettingsFormatter.selectedChoiceIndex(AWB, arrayOf("AUTO", "DAYLIGHT"), prefs))
+        prefs.edit().putString(QUALITY, "TELEGRAM_NOTE_MAX").apply()
+        assertEquals(4, RoundVideoSettingsFormatter.selectedChoiceIndex(QUALITY, RoundVideoSettingsFormatter.QUALITIES, prefs))
     }
 
     private class FakeStringResolver : RoundVideoStringResolver {
@@ -311,6 +368,7 @@ class RoundVideoSettingsFormatterTest {
         private val supportedOptions: Map<String, Set<String>> = emptyMap(),
         private val unavailableRows: Set<String> = emptySet(),
         private val canHoldFpsPredicate: (Int) -> Boolean = { true },
+        private val canOversamplePredicate: (String?, Int) -> Boolean = { _, _ -> true },
         private val prewarmAvailable: Boolean = true,
         private val multipleCameras: Boolean = true,
         private val faceMeteringAvailable: Boolean = true,
@@ -327,6 +385,7 @@ class RoundVideoSettingsFormatterTest {
             candidates.firstOrNull { optionAvailable(key, it) } ?: fallback
 
         override fun canHoldFps(fps: Int): Boolean = canHoldFpsPredicate(fps)
+        override fun canOversampleSource(quality: String?, fps: Int): Boolean = canOversamplePredicate(quality, fps)
         override fun isPrewarmAvailable(): Boolean = prewarmAvailable
         override fun hasMultipleCameras(): Boolean = multipleCameras
         override fun isFaceMeteringAvailable(): Boolean = faceMeteringAvailable

@@ -15,6 +15,7 @@ import com.android.build.gradle.internal.tasks.FinalizeBundleTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.plugins.ExtensionAware
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.telegram.tasks.TelegramStringsTask
@@ -33,6 +34,8 @@ class EasygramAppPlugin : Plugin<Project> {
             }
         }
 
+        target.pluginManager.apply("com.google.firebase.crashlytics")
+
         val libs = target.extensions.findByType(VersionCatalogsExtension::class.java)?.named("libs")
         @Suppress("NewApi")
         val kotlinStdlib = libs?.findLibrary("kotlin-stdlib")?.orElse(null)
@@ -40,11 +43,23 @@ class EasygramAppPlugin : Plugin<Project> {
         @Suppress("NewApi")
         val firebaseAnalytics = libs?.findLibrary("firebase-analytics")?.orElse(null)
             ?: "com.google.firebase:firebase-analytics"
+        @Suppress("NewApi")
+        val firebaseCrashlytics = libs?.findLibrary("firebase-crashlytics")?.orElse(null)
+            ?: "com.google.firebase:firebase-crashlytics"
+        @Suppress("NewApi")
+        val firebaseCrashlyticsNdk = libs?.findLibrary("firebase-crashlytics-ndk")?.orElse(null)
+            ?: "com.google.firebase:firebase-crashlytics-ndk"
+        @Suppress("NewApi")
+        val firebasePerf = libs?.findLibrary("firebase-perf")?.orElse(null)
+            ?: "com.google.firebase:firebase-perf"
         target.dependencies.apply {
             add("implementation", target.files("../TMessagesProj/libs/video-message-recorder.aar"))
             add("implementation", target.files("../TMessagesProj/libs/sherpa-onnx-static-2.0.1-arm.aar"))
             add("implementation", kotlinStdlib)
             add("implementation", firebaseAnalytics)
+            add("implementation", firebaseCrashlytics)
+            add("implementation", firebaseCrashlyticsNdk)
+            add("implementation", firebasePerf)
         }
 
         val android = target.extensions.findByType(ApplicationExtension::class.java)
@@ -66,8 +81,17 @@ class EasygramAppPlugin : Plugin<Project> {
             }
         }
 
+        android.buildTypes.named("debug") {
+            configureCrashlytics(this, mappingUpload = false, nativeSymbolsUpload = false)
+        }
+
+        android.buildTypes.named("standalone") {
+            configureCrashlytics(this, mappingUpload = false, nativeSymbolsUpload = false)
+        }
+
         android.buildTypes.named("release") {
             ndk.debugSymbolLevel = "SYMBOL_TABLE"
+            configureCrashlytics(this, mappingUpload = true, nativeSymbolsUpload = true)
         }
 
         android.productFlavors.named("bundleAfat") {
@@ -144,5 +168,23 @@ class EasygramAppPlugin : Plugin<Project> {
         }
 
         target.pluginManager.apply(EasygramAbisPlugin::class.java)
+    }
+
+    /**
+     * Configures the `firebaseCrashlytics` build-type extension reflectively so `buildSrc`
+     * does not need `firebase-crashlytics-gradle` on its own classpath (avoiding classloader
+     * splits with the root `buildscript` classpath).
+     */
+    private fun configureCrashlytics(
+        buildType: Any,
+        mappingUpload: Boolean,
+        nativeSymbolsUpload: Boolean,
+    ) {
+        val ext = (buildType as? ExtensionAware)?.extensions?.findByName("firebaseCrashlytics") ?: return
+        val boxedBoolean = Boolean::class.javaObjectType
+        ext.javaClass.getMethod("setMappingFileUploadEnabled", boxedBoolean)
+            .invoke(ext, mappingUpload)
+        ext.javaClass.getMethod("setNativeSymbolUploadEnabled", boxedBoolean)
+            .invoke(ext, nativeSymbolsUpload)
     }
 }

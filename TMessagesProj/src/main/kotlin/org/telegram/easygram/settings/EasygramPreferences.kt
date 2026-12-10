@@ -11,6 +11,7 @@ package org.telegram.easygram.settings
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
+import org.telegram.easygram.telemetry.EasygramTelemetry
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
@@ -37,6 +38,7 @@ object EasygramPreferences {
     const val KEY_MINI_PLAYER_VOICE_DETAILED_WAVE = "easygram_mini_player_voice_detailed_wave"
     const val KEY_SEND_MEDIA_HD = "easygram_send_media_hd"
     const val KEY_DISABLE_STORIES = "easygram_disable_stories"
+    const val KEY_DIAGNOSTICS_ENABLED = "easygram_diagnostics_enabled"
 
     const val KEY_TAB_CHATS = "easygram_tab_chats"
     const val KEY_TAB_CONTACTS = "easygram_tab_contacts"
@@ -98,6 +100,9 @@ object EasygramPreferences {
 
     @Volatile
     private var miniPlayerVoiceDetailedWaveCached: Boolean? = null
+
+    @Volatile
+    private var diagnosticsEnabledCached: Boolean? = null
 
     internal data class DefaultsV2Decision(
         val galleryCameraValue: Boolean?,
@@ -269,6 +274,30 @@ object EasygramPreferences {
         val context = ApplicationLoader.applicationContext ?: return
         context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
             .edit().putBoolean(KEY_HIDE_KEYBOARD_ON_SCROLL, enabled).apply()
+    }
+
+    /** Anonymous crash reports and technical performance diagnostics (zero PII). Enabled by default. */
+    @JvmStatic
+    fun isDiagnosticsEnabled(): Boolean {
+        var cached = diagnosticsEnabledCached
+        if (cached == null) {
+            val context = ApplicationLoader.applicationContext ?: return true
+            cached = context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+                .getBoolean(KEY_DIAGNOSTICS_ENABLED, true)
+            diagnosticsEnabledCached = cached
+        }
+        return cached
+    }
+
+    @JvmStatic
+    fun setDiagnosticsEnabled(enabled: Boolean) {
+        diagnosticsEnabledCached = enabled
+        val context = ApplicationLoader.applicationContext
+        if (context != null) {
+            context.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+                .edit().putBoolean(KEY_DIAGNOSTICS_ENABLED, enabled).apply()
+        }
+        EasygramTelemetry.setEnabled(enabled)
     }
 
     /** M3E look of voice messages in chats (wave, play button); off keeps the stock voice messages while M3E is on. */

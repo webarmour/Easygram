@@ -9,6 +9,7 @@
 package org.telegram.easygram.roundvideo
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.SurfaceTexture
@@ -23,6 +24,7 @@ import io.github.webarmour.videomessagerecorder.DiagnosticsMode
 import io.github.webarmour.videomessagerecorder.VideoMessageRecorder
 import io.github.webarmour.videomessagerecorder.camera.CameraRole
 import io.github.webarmour.videomessagerecorder.camera.CameraUiState
+import org.telegram.easygram.telemetry.RoundVideoSessionMetrics
 import org.telegram.messenger.BuildVars
 import java.io.File
 import kotlin.math.max
@@ -38,10 +40,12 @@ import kotlin.math.min
  *
  * All public control methods must be called on the Android main thread.
  */
-class VideoMessageRecorderAdapter(
+class VideoMessageRecorderAdapter @JvmOverloads constructor(
     context: Context,
     private val preview: TextureView,
-    private val listener: Listener
+    private val listener: Listener,
+    private val sessionMetrics: RoundVideoSessionMetrics? = null,
+    private val hostActivity: Activity? = null,
 ) : TextureView.SurfaceTextureListener {
 
     interface Listener {
@@ -49,6 +53,7 @@ class VideoMessageRecorderAdapter(
         fun onRecordingStarted()
         fun onRecordingPaused(videoFile: File, durationMs: Long)
         fun onVideoNoteReady(videoFile: File, durationMs: Long)
+        fun onMaxFileSizeReached() {}
         fun onCancelled()
         fun onError(exception: Exception)
     }
@@ -70,6 +75,7 @@ class VideoMessageRecorderAdapter(
     // falls back to the library's own temp file so VideoMessageSegmentMerger still has a plain
     // file to merge against. Call setNextOutputFile() again before each first segment.
     private var pendingOutputFile: File? = null
+    private var pendingMaxFileSizeBytes: Long = 0L
     private var pendingStart: Boolean = false
     private var startRequested: Boolean = false
     private var recordStarted: Boolean = false
@@ -80,6 +86,7 @@ class VideoMessageRecorderAdapter(
     private var completion: Completion = Completion.NONE
     private var startedAt: Long = 0L
     private var stoppedDurationMs: Long = 0L
+    private var resumingSegment: Boolean = false
 
     // Coalesce touch events within one main-loop iteration. The recorder then
     // submits the latest zoom on its camera executor without a fixed delay.
@@ -134,8 +141,27 @@ class VideoMessageRecorderAdapter(
         startRequested = true
         val outputFile = pendingOutputFile
         pendingOutputFile = null
-        Log.i(TAG, "Calling recorder.startRecording($outputFile)")
-        activeRecorder.startRecording(outputFile)
+        val maxFileSizeBytes = pendingMaxFileSizeBytes
+        pendingMaxFileSizeBytes = 0L
+        Log.i(TAG, "Calling recorder.startRecording($outputFile, maxBytes=$maxFileSizeBytes)")
+        sessionMetrics?.onRecordingStartRequested()
+        activeRecorder.startRecording(
+            outputFile = outputFile,
+            maxFileSizeBytes = maxFileSizeBytes,
+            onMaxFileSizeReached = if (maxFileSizeBytes > 0L) {
+                { onRecorderMaxFileSizeReached() }
+            } else {
+                null
+            },
+        )
+    }
+
+    private fun onRecorderMaxFileSizeReached() {
+        main.post {
+            if (recorder == null || !recordStarted || completion != Completion.NONE) return@post
+            Log.w(TAG, "Recorder reached maxFileSizeBytes -> notifying listener.onMaxFileSizeReached()")
+            listener.onMaxFileSizeReached()
+        }
     }
 
     private fun scheduleRecordingStartIfReady() {
@@ -174,6 +200,15 @@ class VideoMessageRecorderAdapter(
     }
 
     /**
+     * Sets a hard MP4 file-size ceiling (bytes, 0 = unlimited) for the next `startRecording()`
+     * call (both initial segment and post-pause resumed segments).
+     */
+    fun setNextMaxFileSizeBytes(maxBytes: Long) {
+        requireMainThread()
+        pendingMaxFileSizeBytes = max(0L, maxBytes)
+    }
+
+    /**
      * Call once for each video-note session, after Telegram has obtained permissions.
      */
     fun startSession() {
@@ -181,14 +216,26 @@ class VideoMessageRecorderAdapter(
         Log.i(TAG, "Adapter.startSession() begin, pendingOutputFile=$pendingOutputFile")
         disposeRecorder()
         if (Build.VERSION.SDK_INT < 28) {
-            listener.onError(UnsupportedOperationException("Recorder requires Android 9 (API 28)+"))
+            val ex = UnsupportedOperationException("Recorder requires Android 9 (API 28)+")
+            RoundVideoSessionMetrics.recordPreStartFailure(
+                RoundVideoSessionMetrics.Outcome.ERROR_UNSUPPORTED,
+                "sdk_${Build.VERSION.SDK_INT}",
+                ex,
+            )
+            listener.onError(ex)
             return
         }
         if (applicationContext.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             applicationContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) {
             Log.e(TAG, "Missing CAMERA or RECORD_AUDIO permission!")
-            listener.onError(SecurityException("CAMERA and RECORD_AUDIO permissions are required"))
+            val ex = SecurityException("CAMERA and RECORD_AUDIO permissions are required")
+            RoundVideoSessionMetrics.recordPreStartFailure(
+                RoundVideoSessionMetrics.Outcome.ERROR_PERMISSION,
+                "missing_camera_or_audio_permission",
+                ex,
+            )
+            listener.onError(ex)
             return
         }
         completion = Completion.NONE
@@ -201,12 +248,17 @@ class VideoMessageRecorderAdapter(
         startDelayScheduled = false
         startedAt = 0L
         stoppedDurationMs = 0L
+        resumingSegment = false
         cancelPendingZoom()
         currentZoomRatio = 1f
         minZoomRatio = 1f
         maxZoomRatio = 1f
         lastDispatchedZoomRatio = Float.NaN
         zoomCameraRole = null
+
+        val recordingMode = RoundVideoPreferences.recordingMode(applicationContext)
+        val startDelayMs = RoundVideoPreferences.recordingStartDelayMs(applicationContext)
+        sessionMetrics?.onSessionStart(applicationContext, hostActivity, recordingMode, startDelayMs)
 
         // Per-frame capture telemetry is only collected when Telegram logging is enabled, so
         // release builds pay nothing for it (CaptureTelemetry.onCapture early-returns and no CSV
@@ -218,7 +270,7 @@ class VideoMessageRecorderAdapter(
         }
         val activeRecorder = VideoMessageRecorder(
             applicationContext,
-            RoundVideoPreferences.recordingMode(applicationContext),
+            recordingMode,
             diagnosticsMode,
             { state ->
                 main.post { onRecorderState(state) }
@@ -266,6 +318,7 @@ class VideoMessageRecorderAdapter(
         completion = Completion.SEND
         pendingStart = false
         stoppedDurationMs = SystemClock.elapsedRealtime() - startedAt
+        sessionMetrics?.onStopRequested(RoundVideoSessionMetrics.StopAction.SEND)
         activeRecorder.stopRecording()
     }
 
@@ -277,6 +330,7 @@ class VideoMessageRecorderAdapter(
         completion = Completion.PAUSE
         pendingStart = false
         stoppedDurationMs = SystemClock.elapsedRealtime() - startedAt
+        sessionMetrics?.onStopRequested(RoundVideoSessionMetrics.StopAction.PAUSE)
         activeRecorder.stopRecording()
     }
 
@@ -292,6 +346,7 @@ class VideoMessageRecorderAdapter(
             return
         }
         pendingStart = true
+        resumingSegment = true
         previewHasFrame = preview.isAvailable
         scheduleRecordingStartIfReady()
     }
@@ -311,6 +366,7 @@ class VideoMessageRecorderAdapter(
         completion = Completion.DISCARD
         pendingStart = false
         if (recordStarted) {
+            sessionMetrics?.onStopRequested(RoundVideoSessionMetrics.StopAction.DISCARD)
             activeRecorder.stopRecording()
         } else {
             disposeRecorder()
@@ -323,6 +379,7 @@ class VideoMessageRecorderAdapter(
         val activeRecorder = recorder
         if (activeRecorder == null || completion != Completion.NONE) return
         cancelPendingZoom() // Do not send a zoom meant for the previous camera.
+        sessionMetrics?.onCameraSwitchRequested()
         activeRecorder.switchCamera()
     }
 
@@ -360,6 +417,7 @@ class VideoMessageRecorderAdapter(
     private fun onRecorderState(state: CameraUiState) {
         // The AAR callback may run on a camera or worker thread; this method runs on main.
         if (recorder == null || completion == Completion.SEND || completion == Completion.DISCARD) return
+        sessionMetrics?.onRecorderState(state)
         Log.i(
             TAG,
             "onRecorderState:" +
@@ -388,6 +446,9 @@ class VideoMessageRecorderAdapter(
             if (role != null) {
                 RoundVideoPreferences.setLastCameraWasRear(applicationContext, role == CameraRole.REAR_WIDE)
             }
+            val wasResumed = resumingSegment
+            resumingSegment = false
+            sessionMetrics?.onRecordingStarted(wasResumed)
             Log.i(TAG, "Recording officially started! Notifying listener.onRecordingStarted()")
             listener.onRecordingStarted()
         }
@@ -421,6 +482,7 @@ class VideoMessageRecorderAdapter(
         if (state.cameraReady && !state.isBusy && !state.isSwitchingCamera) {
             if (!cameraReadyNotified) {
                 cameraReadyNotified = true
+                sessionMetrics?.onCameraReady()
                 Log.i(TAG, "Camera ready for first time -> listener.onCameraReady()")
                 listener.onCameraReady()
             }
@@ -440,6 +502,11 @@ class VideoMessageRecorderAdapter(
         }
         val action = completion
         val durationMs = stoppedDurationMs
+        sessionMetrics?.onRecordingFileReceived(
+            fileSizeBytes = if (file.exists()) file.length() else 0L,
+            durationMs = durationMs,
+            isPause = action == Completion.PAUSE,
+        )
         if (action == Completion.PAUSE) {
             completion = Completion.NONE
             recordStarted = false
@@ -469,6 +536,7 @@ class VideoMessageRecorderAdapter(
         surface = newSurface
         val display = preview.display
         val rotation = display?.rotation ?: Surface.ROTATION_0
+        sessionMetrics?.onPreviewAttached(width, height)
         activeRecorder.attachPreview(newSurface, width, height, rotation)
     }
 
@@ -478,6 +546,7 @@ class VideoMessageRecorderAdapter(
         cameraReadyForStart = false
         previewHasFrame = false
         pendingStart = false
+        pendingMaxFileSizeBytes = 0L
         startRequested = false
         recordStarted = false
         val activeRecorder = recorder
@@ -519,6 +588,7 @@ class VideoMessageRecorderAdapter(
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
         if (!previewHasFrame && recorder != null && completion == Completion.NONE) {
             previewHasFrame = true
+            sessionMetrics?.onFirstPreviewFrame()
             Log.i(TAG, "onSurfaceTextureUpdated: first preview frame received!")
             scheduleRecordingStartIfReady()
         }

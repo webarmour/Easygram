@@ -19,12 +19,15 @@ import android.view.MotionEvent
 import android.view.TextureView
 import android.view.View
 import android.widget.Toast
+import org.telegram.easygram.telemetry.RoundVideoSessionMetrics
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.AutoDeleteMediaTask
 import org.telegram.messenger.FileLoader
 import org.telegram.messenger.FileLog
+import org.telegram.messenger.LocaleController
 import org.telegram.messenger.MediaController
 import org.telegram.messenger.NotificationCenter
+import org.telegram.messenger.R
 import org.telegram.messenger.SharedConfig
 import org.telegram.messenger.VideoEditedInfo
 import org.telegram.ui.Components.CubicBezierInterpolator
@@ -75,6 +78,9 @@ class RoundVideoSessionController(
     }
 
     private var recorder: VideoMessageRecorderAdapter? = null
+    private var sessionMetrics: RoundVideoSessionMetrics? = null
+    private var sessionEverRecorded: Boolean = false
+    private var sessionHadPause: Boolean = false
     private var pinchStartZoomRatio: Float = 1f
     private var recordedFile: File? = null
     private var finishing: Boolean = false
@@ -143,9 +149,19 @@ class RoundVideoSessionController(
         if (host.isRecording) {
             send(3, true, 0, 0, 0, 0L, 0L)
         } else if (recordedFile != null) {
+            val remainingBudget = computeRemainingFileSizeBudget(recordedFile?.length() ?: 0L)
+            if (remainingBudget < MIN_RESUME_BUDGET_BYTES) {
+                Toast.makeText(
+                    host.context,
+                    LocaleController.getString(R.string.RVFileSizeLimitReached),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return true
+            }
             resuming = true
             host.releasePreviewPlayer()
             MediaController.getInstance().requestRecordAudioFocus(true)
+            activeRecorder.setNextMaxFileSizeBytes(remainingBudget)
             activeRecorder.resumeRecording()
         }
         return true
@@ -210,6 +226,9 @@ class RoundVideoSessionController(
             activeRecorder.close()
             recorder = null
         }
+        if (!finishing) {
+            finishSessionCancelled()
+        }
     }
 
     fun onDestroy() {
@@ -219,6 +238,9 @@ class RoundVideoSessionController(
             activeRecorder.close()
             recorder = null
         }
+        if (!finishing) {
+            finishSessionCancelled()
+        }
     }
 
     fun onHideCamera() {
@@ -227,6 +249,9 @@ class RoundVideoSessionController(
         if (activeRecorder != null && !finishing) {
             activeRecorder.close()
             recorder = null
+        }
+        if (!finishing) {
+            finishSessionCancelled()
         }
     }
 
@@ -242,6 +267,10 @@ class RoundVideoSessionController(
         recordedFile = null
         resuming = false
         stopState = 0
+        sessionEverRecorded = false
+        sessionHadPause = false
+        val metrics = RoundVideoSessionMetrics()
+        sessionMetrics = metrics
 
         val outputFile = File(
             FileLoader.getDirectory(FileLoader.MEDIA_DIR_DOCUMENT),
@@ -270,6 +299,7 @@ class RoundVideoSessionController(
                         "InstantCameraView.onRecordingStarted() aarFinishing=$finishing cancelled=${host.isCancelled}",
                     )
                     if (finishing || host.isCancelled) return
+                    sessionEverRecorded = true
                     host.recordStartTime = System.currentTimeMillis()
                     host.isRecording = true
                     maxDurationMs = 1_000L * RoundVideoPreferences.maxRecordingDurationSeconds(host.context)
@@ -296,6 +326,7 @@ class RoundVideoSessionController(
 
                 override fun onRecordingPaused(videoFile: File, durationMs: Long) {
                     Log.i(DIAG_TAG, "InstantCameraView.onRecordingPaused() durationMs=$durationMs")
+                    sessionHadPause = true
                     finishRecording(videoFile, host.recordPlusTime)
                 }
 
@@ -305,15 +336,29 @@ class RoundVideoSessionController(
                     finishRecording(videoFile, host.recordPlusTime + durationMs)
                 }
 
+                override fun onMaxFileSizeReached() {
+                    Log.w(AAR_TAG, "Reached Telegram round-video file size budget; auto-stopping")
+                    if (recorder != null && host.isRecording && !finishing) {
+                        send(2, true, 0, 0, 0, 0L, 0L)
+                    }
+                }
+
                 override fun onCancelled() {
                     Log.i(DIAG_TAG, "InstantCameraView.onCancelled()")
                     recorder = null
                     finishing = false
+                    finishSessionCancelled()
                 }
 
                 override fun onError(exception: Exception) {
                     Log.e(DIAG_TAG, "InstantCameraView.onError()", exception)
                     FileLog.e(exception)
+                    sessionMetrics?.onFailure(
+                        RoundVideoSessionMetrics.Outcome.ERROR_RUNTIME,
+                        exception.javaClass.simpleName,
+                        exception,
+                    )
+                    sessionMetrics = null
                     AndroidUtilities.cancelRunOnUIThread(maxDurationStop)
                     finishing = false
                     recorder?.let {
@@ -329,12 +374,15 @@ class RoundVideoSessionController(
                     host.startCameraAnimation(false, false)
                 }
             },
+            metrics,
+            host.parentActivity,
         )
         recorder = adapter
         // First segment only: write straight to the final destination and skip the host-side
         // copy in finishRecording(). A later resume after a pause leaves this unset, so that
         // segment still lands in a plain temp file for VideoMessageSegmentMerger to merge against.
         adapter.setNextOutputFile(outputFile)
+        adapter.setNextMaxFileSizeBytes(SAFE_ROUND_VIDEO_MAX_BYTES)
         adapter.startSession()
     }
 
@@ -380,6 +428,11 @@ class RoundVideoSessionController(
             computeRecordStoppedReason(totalRecordedTime, state),
         )
         if (totalRecordedTime < MIN_RECORDING_DURATION_MS) {
+            sessionMetrics?.onSessionFinished(
+                outcome = RoundVideoSessionMetrics.Outcome.TOO_SHORT,
+                finalDurationMs = totalRecordedTime,
+            )
+            sessionMetrics = null
             activeRecorder.cancel()
             finishing = false
             NotificationCenter.getInstance(host.currentAccount).postNotificationName(
@@ -403,6 +456,7 @@ class RoundVideoSessionController(
         host.isRecording = false
         resuming = false
         stopState = 0
+        finishSessionCancelled()
         recorder?.cancel()
         recordedFile?.let {
             it.delete()
@@ -422,9 +476,21 @@ class RoundVideoSessionController(
     }
 
     private fun finishRecording(original: File?, durationMs: Long) {
-        if (host.isCancelled || stopState == 0 || original == null || !original.isFile || original.length() == 0L) {
+        val metrics = sessionMetrics
+        if (host.isCancelled || stopState == 0) {
             original?.delete()
             finishing = false
+            cancel(false)
+            return
+        }
+        if (original == null || !original.isFile || original.length() == 0L) {
+            original?.delete()
+            finishing = false
+            metrics?.onFailure(
+                RoundVideoSessionMetrics.Outcome.ERROR_EMPTY_FILE,
+                "recorder_returned_empty_or_missing_mp4",
+            )
+            sessionMetrics = null
             cancel(false)
             return
         }
@@ -433,6 +499,7 @@ class RoundVideoSessionController(
         // Join recorded segments and probe video metadata off the UI thread, then update Telegram's preview.
         Thread({
             var failure: Exception? = null
+            var mergeFailed = false
             var merged: File? = null
             var probedInfo: VideoEditedInfo? = null
             try {
@@ -440,12 +507,20 @@ class RoundVideoSessionController(
                     throw IOException("Missing output camera file")
                 }
                 if (append) {
-                    merged = File.createTempFile("round_video_merge_", ".mp4", output.parentFile)
-                    VideoMessageSegmentMerger.merge(output, original, merged)
-                    if (!AndroidUtilities.copyFile(merged, output)) {
-                        throw IOException("Could not save merged video message")
+                    metrics?.onMergeStarted()
+                    try {
+                        merged = File.createTempFile("round_video_merge_", ".mp4", output.parentFile)
+                        VideoMessageSegmentMerger.merge(output, original, merged)
+                        if (!AndroidUtilities.copyFile(merged, output)) {
+                            throw IOException("Could not save merged video message")
+                        }
+                        original.delete()
+                        metrics?.onMergeFinished(success = true)
+                    } catch (e: Exception) {
+                        mergeFailed = true
+                        metrics?.onMergeFinished(success = false, error = e)
+                        throw e
                     }
-                    original.delete()
                 } else if (original != output) {
                     if (!AndroidUtilities.copyFile(original, output)) {
                         throw IOException("Could not save video message")
@@ -467,10 +542,23 @@ class RoundVideoSessionController(
                 if (host.isCancelled || stopState == 0) {
                     original.delete()
                     output?.delete()
+                    finishSessionCancelled()
                     return@runOnUIThread
                 }
                 if (copyFailure != null || output == null || !output.isFile || output.length() == 0L || builtInfo == null) {
                     if (copyFailure != null) FileLog.e(copyFailure)
+                    if (!mergeFailed) {
+                        metrics?.onFailure(
+                            if (copyFailure != null) {
+                                RoundVideoSessionMetrics.Outcome.ERROR_RUNTIME
+                            } else {
+                                RoundVideoSessionMetrics.Outcome.ERROR_EMPTY_FILE
+                            },
+                            copyFailure?.javaClass?.simpleName ?: "finalized_output_empty",
+                            copyFailure,
+                        )
+                    }
+                    sessionMetrics = null
                     original.delete()
                     cancel(false)
                     return@runOnUIThread
@@ -486,6 +574,11 @@ class RoundVideoSessionController(
                 )
                 if (exceedsTelegramRoundVideoLimit(builtInfo.resultWidth, builtInfo.resultHeight)) {
                     Log.e(AAR_TAG, "Video note exceeds Telegram's 1280px round-video limit")
+                    metrics?.onFailure(
+                        RoundVideoSessionMetrics.Outcome.ERROR_LIMIT_1280,
+                        "${builtInfo.resultWidth}x${builtInfo.resultHeight}",
+                    )
+                    sessionMetrics = null
                     recordedFile = null
                     host.videoEditedInfo = null
                     output.delete()
@@ -552,6 +645,19 @@ class RoundVideoSessionController(
         val ready = recordedFile
         val info = host.videoEditedInfo
         if (ready == null || !ready.exists() || info == null) return
+        val outcome = if (sessionHadPause) {
+            RoundVideoSessionMetrics.Outcome.PAUSED_SENT
+        } else {
+            RoundVideoSessionMetrics.Outcome.SENT
+        }
+        sessionMetrics?.onSessionFinished(
+            outcome = outcome,
+            finalFileBytes = ready.length(),
+            finalDurationMs = info.estimatedDuration,
+            outputWidth = info.resultWidth,
+            outputHeight = info.resultHeight,
+        )
+        sessionMetrics = null
         recorder?.let {
             it.close()
             recorder = null
@@ -577,6 +683,18 @@ class RoundVideoSessionController(
         }
     }
 
+    private fun finishSessionCancelled() {
+        val metrics = sessionMetrics ?: return
+        sessionMetrics = null
+        metrics.onSessionFinished(
+            outcome = if (sessionEverRecorded) {
+                RoundVideoSessionMetrics.Outcome.CANCELLED_RECORDING
+            } else {
+                RoundVideoSessionMetrics.Outcome.CANCELLED_EARLY
+            },
+        )
+    }
+
     companion object {
         private const val DIAG_TAG = "RoundVideoDiag"
         private const val AAR_TAG = "RoundVideoAAR"
@@ -586,6 +704,18 @@ class RoundVideoSessionController(
         private const val MAX_TELEGRAM_ROUND_VIDEO_PX = 1280
         private const val DEFAULT_VIDEO_SIZE_PX = 360
         private const val DEFAULT_FRAME_RATE = 30
+        // Telegram's server round_video_encoding.max_size is 12 MiB (12,582,912 bytes); files
+        // above that are stripped of round_message and returned as regular square videos.
+        // Cap recording safely below both 12 MiB and 12 MB decimal.
+        internal const val TELEGRAM_ROUND_VIDEO_MAX_BYTES = 12L * 1024L * 1024L
+        internal const val SAFE_ROUND_VIDEO_MAX_BYTES = 11_600_000L
+        internal const val MERGE_OVERHEAD_RESERVE_BYTES = 256L * 1024L
+        internal const val MIN_RESUME_BUDGET_BYTES = 512L * 1024L
+
+        internal fun computeRemainingFileSizeBudget(existingFileBytes: Long): Long {
+            if (existingFileBytes <= 0L) return SAFE_ROUND_VIDEO_MAX_BYTES
+            return maxOf(0L, SAFE_ROUND_VIDEO_MAX_BYTES - existingFileBytes - MERGE_OVERHEAD_RESERVE_BYTES)
+        }
 
         internal fun computeMaxDurationDelayMs(maxDurationMs: Long, recordPlusTimeMs: Long): Long {
             return maxOf(0L, maxDurationMs - recordPlusTimeMs - FINALIZATION_SAFETY_MARGIN_MS)

@@ -14,6 +14,14 @@ import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.util.Log
 import java.util.Arrays
@@ -36,6 +44,15 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
     // Stricter than faceMeteringAvailable: requires an actual AE region (not just AF), since
     // that is specifically what CONTROL_AE_REGIONS face tracking needs.
     private var faceExposureAvailable: Boolean = false
+
+    // Video encoder & audio capture capabilities (device-global).
+    private var supportedVideoBitrateModes: Set<String> = emptySet()
+    private var videoComplexitySupported: Boolean = false
+    private var videoQpBoundsSupported: Boolean = false
+    private var unprocessedAudioSupported: Boolean = false
+    private var stereoAudioSupported: Boolean = false
+    private var audioNoiseSuppressorAvailable: Boolean = false
+    private var audioAutoGainControlAvailable: Boolean = false
 
     init {
         var canPrewarm = false
@@ -113,19 +130,6 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                     }
                     faceMeteringAvailable = faceMetering
                     faceExposureAvailable = faceExposure
-                    Log.i(
-                        TAG,
-                        "CameraSupport summary: selectedCameras=${cameras.size}" +
-                            " prewarmAvailable=$prewarmAvailable" +
-                            " faceMeteringAvailable=$faceMeteringAvailable" +
-                            " faceExposureAvailable=$faceExposureAvailable" +
-                            " fps24=${optionAvailable("fps", "24")}" +
-                            " fps30=${optionAvailable("fps", "30")}" +
-                            " fps60=${optionAvailable("fps", "60")}" +
-                            " hold_fps=${optionAvailable("hold_fps", "true")}" +
-                            " zoom0.8=${optionAvailable("zoom", "0.8")}" +
-                            " zoom1.0=${optionAvailable("zoom", "1.0")}"
-                    )
                 } catch (error: CameraAccessException) {
                     Log.e(TAG, "CameraSupport init error", error)
                     cameras.clear()
@@ -137,6 +141,107 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                     cameras.clear()
                 }
             }
+            probeVideoEncoderCapabilities()
+            probeAudioCapabilities(context)
+            Log.i(
+                TAG,
+                "CameraSupport summary: selectedCameras=${cameras.size}" +
+                    " prewarmAvailable=$prewarmAvailable" +
+                    " faceMeteringAvailable=$faceMeteringAvailable" +
+                    " faceExposureAvailable=$faceExposureAvailable" +
+                    " fps24=${optionAvailable("fps", "24")}" +
+                    " fps30=${optionAvailable("fps", "30")}" +
+                    " fps60=${optionAvailable("fps", "60")}" +
+                    " hold_fps=${optionAvailable("hold_fps", "true")}" +
+                    " zoom0.8=${optionAvailable("zoom", "0.8")}" +
+                    " zoom1.0=${optionAvailable("zoom", "1.0")}" +
+                    " oversampleMax60=${canOversampleSource("MAX", 60)}" +
+                    " oversampleMax30=${canOversampleSource("MAX", 30)}" +
+                    " bitrateModes=$supportedVideoBitrateModes" +
+                    " videoComplexity=$videoComplexitySupported" +
+                    " videoQpBounds=$videoQpBoundsSupported" +
+                    " unprocessedAudio=$unprocessedAudioSupported" +
+                    " stereoAudio=$stereoAudioSupported" +
+                    " audioNs=$audioNoiseSuppressorAvailable" +
+                    " audioAgc=$audioAutoGainControlAvailable"
+            )
+        }
+    }
+
+    private fun probeVideoEncoderCapabilities() {
+        try {
+            val codecInfos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            val selected = selectPreferredAvcEncoder(codecInfos, 640, 640, 30.0)
+                ?: selectPreferredAvcEncoder(codecInfos, 320, 320, 30.0)
+                ?: selectPreferredAvcEncoder(codecInfos, null, null, null)
+            val encoderCaps = selected
+                ?.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                ?.encoderCapabilities
+            if (encoderCaps != null) {
+                val modes = LinkedHashSet<String>(3)
+                if (encoderCaps.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)) {
+                    modes.add("VBR")
+                }
+                if (encoderCaps.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)) {
+                    modes.add("CBR")
+                }
+                if (encoderCaps.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ)) {
+                    modes.add("CQ")
+                }
+                supportedVideoBitrateModes = modes
+                val complexityRange = encoderCaps.complexityRange
+                videoComplexitySupported = complexityRange != null && complexityRange.upper > complexityRange.lower
+                videoQpBoundsSupported = Build.VERSION.SDK_INT >= 31
+            }
+        } catch (error: Throwable) {
+            Log.e(TAG, "CameraSupport video encoder probe error", error)
+        }
+    }
+
+    private fun probeAudioCapabilities(context: Context) {
+        try {
+            val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
+            unprocessedAudioSupported =
+                audioManager?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        } catch (error: Throwable) {
+            Log.e(TAG, "CameraSupport unprocessed audio probe error", error)
+        }
+        try {
+            val stereoRecordOk = AudioRecord.getMinBufferSize(
+                48_000,
+                AudioFormat.CHANNEL_IN_STEREO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            ) > 0
+            var aacStereoOk = true
+            try {
+                val aacEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
+                    info.isEncoder && info.supportedTypes.any {
+                        it.equals(MediaFormat.MIMETYPE_AUDIO_AAC, ignoreCase = true)
+                    }
+                }
+                if (aacEncoders.isNotEmpty()) {
+                    aacStereoOk = aacEncoders.any { info ->
+                        val maxCh = info.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC)
+                            ?.audioCapabilities
+                            ?.maxInputChannelCount
+                        maxCh == null || maxCh >= 2
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+            stereoAudioSupported = stereoRecordOk && aacStereoOk
+        } catch (error: Throwable) {
+            Log.e(TAG, "CameraSupport stereo audio probe error", error)
+        }
+        try {
+            audioNoiseSuppressorAvailable = NoiseSuppressor.isAvailable()
+        } catch (error: Throwable) {
+            Log.e(TAG, "CameraSupport NoiseSuppressor probe error", error)
+        }
+        try {
+            audioAutoGainControlAvailable = AutomaticGainControl.isAvailable()
+        } catch (error: Throwable) {
+            Log.e(TAG, "CameraSupport AutomaticGainControl probe error", error)
         }
     }
 
@@ -173,6 +278,39 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
         return true
     }
 
+    /**
+     * Returns true if every selected camera has a rate-compatible SurfaceTexture stream with a
+     * short side strictly larger than the base chosen short side (targeting up to 2x the output
+     * short side, capped at 1080p), matching `CameraUtils.cameraSupportsOversampleSource`.
+     */
+    override fun canOversampleSource(quality: String?, fps: Int): Boolean {
+        if (cameras.isEmpty()) return false
+        val targetShortSide = qualityMinSidePx(quality ?: "MAX")
+        if (targetShortSide <= 0) return false
+        for (c in cameras) {
+            val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return false
+            val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: return false
+            if (sizes.isEmpty()) return false
+            val widths = IntArray(sizes.size)
+            val heights = IntArray(sizes.size)
+            val durations = LongArray(sizes.size)
+            for (i in sizes.indices) {
+                val s = sizes[i]
+                widths[i] = s.width
+                heights[i] = s.height
+                durations[i] = try {
+                    map.getOutputMinFrameDuration(SurfaceTexture::class.java, s)
+                } catch (_: Throwable) {
+                    0L
+                }
+            }
+            if (!supportsOversampleFromSizes(targetShortSide, fps, widths, heights, durations)) {
+                return false
+            }
+        }
+        return true
+    }
+
     override fun rowAvailable(key: String): Boolean {
         if (key == "enable_concurrent_prewarm") return isPrewarmAvailable()
         if (key == "concurrent_prewarm_fps") {
@@ -182,6 +320,7 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
         if (key == "face_aware_exposure") return isFaceExposureAvailable()
         if (cameras.isEmpty()) return false
         return when (key) {
+            "live_preview" -> true
             "quality" -> countSupported(key, QUALITY_VALUES) > 1
             "fps" -> countSupported(key, FPS_VALUES) > 1
             "low_light_boost", "hold_fps", "ae_lock", "awb_lock" -> optionAvailable(key, "true")
@@ -194,6 +333,14 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
             "color_temperature_kelvin" -> countSupported(key, COLOR_TEMP_VALUES) > 1
             "ae_priority" -> countSupported(key, AE_PRIORITY_VALUES) > 1
             "exposure_mode" -> countSupported(key, EXPOSURE_MODE_VALUES) > 1
+            "oversample_source" -> canOversampleSource("MAX", 30)
+            "downscale_filter", "gl_sharpening", "i_frame_interval", "encoder_operating_rate", "audio_source" -> true
+            "video_bitrate_mode" -> countSupported(key, VIDEO_BITRATE_MODE_VALUES) > 1
+            "encoder_max_complexity" -> videoComplexitySupported
+            "video_qp_max" -> videoQpBoundsSupported
+            "audio_channels" -> stereoAudioSupported
+            "audio_noise_suppressor" -> audioNoiseSuppressorAvailable
+            "audio_auto_gain_control" -> audioAutoGainControlAvailable
             else -> {
                 val values = allModes(key) ?: return true // Software-only settings.
                 var explicitCount = 0
@@ -224,6 +371,23 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
     /** Unknown/undisclosed hardware capabilities are treated as unsupported. */
     override fun optionAvailable(key: String, value: String): Boolean {
         if (cameras.isEmpty()) return false
+        when (key) {
+            "downscale_filter" -> return value == "BILINEAR" || value == "SUPERSAMPLED"
+            "gl_sharpening" -> return value.toIntOrNull()?.let { it in 0..100 } == true
+            "i_frame_interval" -> return I_FRAME_INTERVAL_VALUES.contains(value)
+            "video_bitrate_mode" -> return supportedVideoBitrateModes.contains(value)
+            "encoder_max_complexity" -> return value == "false" || videoComplexitySupported
+            "encoder_operating_rate" -> return true
+            "video_qp_max" -> return value == "0" || (videoQpBoundsSupported && VIDEO_QP_MAX_VALUES.contains(value))
+            "audio_source" -> return when (value) {
+                "MIC", "CAMCORDER", "VOICE_RECOGNITION", "VOICE_COMMUNICATION" -> true
+                "UNPROCESSED" -> unprocessedAudioSupported
+                else -> false
+            }
+            "audio_channels" -> return value == "1" || (value == "2" && stereoAudioSupported)
+            "audio_noise_suppressor" -> return value == "false" || audioNoiseSuppressorAvailable
+            "audio_auto_gain_control" -> return value == "false" || audioAutoGainControlAvailable
+        }
         if (isPerCameraFeature(key)) {
             for (c in cameras) {
                 if (onCamera(c, key, value)) return true
@@ -250,6 +414,10 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
         private val COLOR_TEMP_VALUES = arrayOf("2700", "3200", "4000", "5000", "5600", "6500", "7500")
         private val AE_PRIORITY_VALUES = arrayOf("OFF", "ISO", "SHUTTER")
         private val EXPOSURE_MODE_VALUES = arrayOf("AUTO", "MANUAL")
+        private val VIDEO_BITRATE_MODE_VALUES = arrayOf("VBR", "CBR", "CQ")
+        private val I_FRAME_INTERVAL_VALUES = arrayOf("1", "2", "3", "5")
+        private val VIDEO_QP_MAX_VALUES = arrayOf("0", "36", "40", "44")
+        private const val OVERSAMPLE_MAX_SHORT_SIDE = 1080
 
         private val NOISE_NAMES = arrayOf("OFF", "MINIMAL", "FAST", "HIGH_QUALITY")
         private val NOISE_CODES = intArrayOf(0, 3, 1, 2)
@@ -338,9 +506,135 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
             "DEFAULT_TELEGRAM", "TELEGRAM" -> 384
             "MEDIUM", "IPHONE_LIKE" -> 400
             "HIGH" -> 480
-            "MAX", "TELEGRAM_NOTE_MAX" -> 640
+            "MAX", "TELEGRAM_NOTE_MAX", "QHD" -> 640
             else -> -1
         }
+
+        internal fun supportsOversampleFromSizes(
+            targetShortSide: Int,
+            targetFps: Int,
+            widths: IntArray,
+            heights: IntArray,
+            minFrameDurationsNs: LongArray,
+        ): Boolean {
+            if (targetShortSide <= 0 || widths.isEmpty()) return false
+            val targetFrameDurationNs = 1_000_000_000L / max(1, targetFps)
+            val rateIndices = ArrayList<Int>(widths.size)
+            for (i in widths.indices) {
+                val dur = if (i < minFrameDurationsNs.size) minFrameDurationsNs[i] else 0L
+                if (dur <= 0L || dur <= targetFrameDurationNs) {
+                    rateIndices.add(i)
+                }
+            }
+            if (rateIndices.isEmpty()) {
+                for (i in widths.indices) rateIndices.add(i)
+            }
+
+            // Determine base chosen short side (mirrors CameraUtils.chooseCameraSourceSize(oversample=false)).
+            var baseBestIdx = -1
+            var baseBestArea = Long.MAX_VALUE
+            var baseBestDiff = Int.MAX_VALUE
+            for (i in rateIndices) {
+                val shortSide = min(widths[i], heights[i])
+                if (shortSide < targetShortSide) continue
+                val area = widths[i].toLong() * heights[i].toLong()
+                val diff = abs(widths[i] - heights[i])
+                if (area < baseBestArea || (area == baseBestArea && diff < baseBestDiff)) {
+                    baseBestArea = area
+                    baseBestDiff = diff
+                    baseBestIdx = i
+                }
+            }
+            if (baseBestIdx < 0) {
+                var bestPenalty = Double.POSITIVE_INFINITY
+                for (i in rateIndices) {
+                    val longSide = max(widths[i], heights[i]).toFloat()
+                    val shortSide = min(widths[i], heights[i]).toFloat()
+                    if (shortSide <= 0f) continue
+                    val aspect = longSide / shortSide
+                    val penalty = abs(shortSide - targetShortSide) / max(1, targetShortSide).toDouble() +
+                        abs(aspect - (4f / 3f)) * 0.35
+                    if (penalty < bestPenalty) {
+                        bestPenalty = penalty
+                        baseBestIdx = i
+                    }
+                }
+            }
+            if (baseBestIdx < 0) return false
+            val baseShortSide = min(widths[baseBestIdx], heights[baseBestIdx])
+
+            val oversampleShortSide = max(
+                targetShortSide,
+                min(targetShortSide * 2, OVERSAMPLE_MAX_SHORT_SIDE),
+            )
+            if (oversampleShortSide <= targetShortSide) return false
+
+            var overBestIdx = -1
+            var overBestArea = Long.MAX_VALUE
+            var overBestDiff = Int.MAX_VALUE
+            for (i in rateIndices) {
+                val shortSide = min(widths[i], heights[i])
+                if (shortSide < oversampleShortSide) continue
+                val area = widths[i].toLong() * heights[i].toLong()
+                val diff = abs(widths[i] - heights[i])
+                if (area < overBestArea || (area == overBestArea && diff < overBestDiff)) {
+                    overBestArea = area
+                    overBestDiff = diff
+                    overBestIdx = i
+                }
+            }
+            if (overBestIdx < 0) return false
+            return min(widths[overBestIdx], heights[overBestIdx]) > baseShortSide
+        }
+
+        private fun selectPreferredAvcEncoder(
+            codecInfos: Array<MediaCodecInfo>,
+            width: Int?,
+            height: Int?,
+            frameRate: Double?,
+        ): MediaCodecInfo? {
+            var selected: MediaCodecInfo? = null
+            var selectedHw = false
+            var selectedSwOnly = true
+            for (info in codecInfos) {
+                if (!info.isEncoder) continue
+                if (info.supportedTypes.none { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) }) {
+                    continue
+                }
+                val caps = try {
+                    info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                } catch (_: Throwable) {
+                    continue
+                }
+                if (width != null && height != null && frameRate != null) {
+                    if (caps.videoCapabilities?.areSizeAndRateSupported(width, height, frameRate) != true) {
+                        continue
+                    }
+                }
+                val hw = isHardwareAcceleratedCompat(info)
+                val swOnly = isSoftwareOnlyCompat(info)
+                if (selected == null ||
+                    (hw && !selectedHw) ||
+                    (hw == selectedHw && !swOnly && selectedSwOnly)
+                ) {
+                    selected = info
+                    selectedHw = hw
+                    selectedSwOnly = swOnly
+                }
+            }
+            return selected
+        }
+
+        private fun isHardwareAcceleratedCompat(info: MediaCodecInfo): Boolean =
+            if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated else !isSoftwareOnlyCompat(info)
+
+        private fun isSoftwareOnlyCompat(info: MediaCodecInfo): Boolean =
+            if (Build.VERSION.SDK_INT >= 29) {
+                info.isSoftwareOnly
+            } else {
+                info.name.startsWith("OMX.google.", ignoreCase = true) ||
+                    info.name.startsWith("c2.android.", ignoreCase = true)
+            }
 
         internal fun fpsSupportedByBounds(requested: Int, lowers: IntArray, uppers: IntArray): Boolean {
             var anyStandardUpper = false

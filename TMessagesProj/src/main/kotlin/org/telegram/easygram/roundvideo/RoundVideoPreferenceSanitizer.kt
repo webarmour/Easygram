@@ -22,6 +22,7 @@ internal interface RoundVideoCameraSupportQuery {
     fun rowAvailable(key: String): Boolean
     fun firstSupported(key: String, fallback: String, vararg candidates: String): String
     fun canHoldFps(fps: Int): Boolean
+    fun canOversampleSource(quality: String?, fps: Int): Boolean
     fun isPrewarmAvailable(): Boolean
     fun hasMultipleCameras(): Boolean
     fun isFaceMeteringAvailable(): Boolean
@@ -40,6 +41,9 @@ object RoundVideoPreferenceSanitizer {
     private val MANUAL_ISO_CANDIDATES = intArrayOf(100, 200, 400, 800, 1600, 3200)
     private val MANUAL_SHUTTER_US_CANDIDATES = intArrayOf(1000, 2000, 4000, 8000, 10000, 16667, 33333)
     private val COLOR_TEMP_KELVIN_CANDIDATES = intArrayOf(2700, 3200, 4000, 5000, 5600, 6500, 7500)
+    private val GL_SHARPENING_CANDIDATES = intArrayOf(0, 10, 20, 30, 40, 50, 70, 100)
+    private val I_FRAME_INTERVAL_CANDIDATES = intArrayOf(1, 2, 3, 5)
+    private val VIDEO_QP_MAX_CANDIDATES = intArrayOf(0, 36, 40, 44)
 
     @JvmStatic
     fun sanitizePreferences(context: Context?, support: RoundVideoCameraSupport?) {
@@ -139,6 +143,133 @@ object RoundVideoPreferenceSanitizer {
         val holdFps = p.getBoolean(RoundVideoPreferences.HOLD_FPS, RoundVideoPreferences.DEFAULT_HOLD_FPS)
         if (holdFps && !support.canHoldFps(fps)) {
             edit.putBoolean(RoundVideoPreferences.HOLD_FPS, false)
+        }
+
+        val oversample = p.getBoolean(
+            RoundVideoPreferences.OVERSAMPLE_SOURCE,
+            RoundVideoPreferences.DEFAULT_OVERSAMPLE_SOURCE,
+        )
+        if (oversample && !support.canOversampleSource(normalizedQuality, fps)) {
+            edit.putBoolean(RoundVideoPreferences.OVERSAMPLE_SOURCE, false)
+        }
+
+        val downscaleFilter = p.getString(
+            RoundVideoPreferences.DOWNSCALE_FILTER,
+            RoundVideoPreferences.DEFAULT_DOWNSCALE_FILTER.name,
+        )
+        if (downscaleFilter != "BILINEAR" && downscaleFilter != "SUPERSAMPLED") {
+            edit.putString(
+                RoundVideoPreferences.DOWNSCALE_FILTER,
+                RoundVideoPreferences.DEFAULT_DOWNSCALE_FILTER.name,
+            )
+        }
+
+        val glSharpening = p.getInt(
+            RoundVideoPreferences.GL_SHARPENING,
+            RoundVideoPreferences.DEFAULT_GL_SHARPENING,
+        )
+        if (!GL_SHARPENING_CANDIDATES.contains(glSharpening)) {
+            val clampedSharp = GL_SHARPENING_CANDIDATES.minByOrNull { abs(it - glSharpening) }
+                ?: RoundVideoPreferences.DEFAULT_GL_SHARPENING
+            edit.putInt(RoundVideoPreferences.GL_SHARPENING, clampedSharp)
+        }
+
+        val iFrameInterval = p.getInt(
+            RoundVideoPreferences.I_FRAME_INTERVAL,
+            RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL,
+        )
+        if (!I_FRAME_INTERVAL_CANDIDATES.contains(iFrameInterval)) {
+            val validIFrame = I_FRAME_INTERVAL_CANDIDATES.minByOrNull { abs(it - iFrameInterval) }
+                ?: RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL
+            edit.putInt(RoundVideoPreferences.I_FRAME_INTERVAL, validIFrame)
+        }
+
+        var videoBitrateMode = p.getString(
+            RoundVideoPreferences.VIDEO_BITRATE_MODE,
+            RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
+        )
+        if (videoBitrateMode == null || !support.optionAvailable(RoundVideoPreferences.VIDEO_BITRATE_MODE, videoBitrateMode)) {
+            videoBitrateMode = support.firstSupported(
+                RoundVideoPreferences.VIDEO_BITRATE_MODE,
+                RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
+                "VBR",
+                "CBR",
+                "CQ",
+            )
+            edit.putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, videoBitrateMode)
+        }
+
+        val maxComplexity = p.getBoolean(
+            RoundVideoPreferences.ENCODER_MAX_COMPLEXITY,
+            RoundVideoPreferences.DEFAULT_ENCODER_MAX_COMPLEXITY,
+        )
+        if (maxComplexity && !support.rowAvailable(RoundVideoPreferences.ENCODER_MAX_COMPLEXITY)) {
+            edit.putBoolean(RoundVideoPreferences.ENCODER_MAX_COMPLEXITY, false)
+        }
+
+        val videoQpMax = p.getInt(
+            RoundVideoPreferences.VIDEO_QP_MAX,
+            RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX,
+        )
+        if (videoQpMax != 0 && (
+                videoBitrateMode == "CQ" ||
+                    !support.rowAvailable(RoundVideoPreferences.VIDEO_QP_MAX) ||
+                    !support.optionAvailable(RoundVideoPreferences.VIDEO_QP_MAX, videoQpMax.toString())
+                )
+        ) {
+            val validQp = if (videoBitrateMode == "CQ" || !support.rowAvailable(RoundVideoPreferences.VIDEO_QP_MAX)) {
+                0
+            } else {
+                nearestSupportedInt(
+                    support,
+                    RoundVideoPreferences.VIDEO_QP_MAX,
+                    videoQpMax,
+                    0,
+                    VIDEO_QP_MAX_CANDIDATES,
+                )
+            }
+            edit.putInt(RoundVideoPreferences.VIDEO_QP_MAX, validQp)
+        }
+
+        var audioSource = p.getString(
+            RoundVideoPreferences.AUDIO_SOURCE,
+            RoundVideoPreferences.DEFAULT_AUDIO_SOURCE.name,
+        )
+        if (audioSource == null || !support.optionAvailable(RoundVideoPreferences.AUDIO_SOURCE, audioSource)) {
+            audioSource = support.firstSupported(
+                RoundVideoPreferences.AUDIO_SOURCE,
+                RoundVideoPreferences.DEFAULT_AUDIO_SOURCE.name,
+                "MIC",
+                "CAMCORDER",
+                "VOICE_RECOGNITION",
+                "VOICE_COMMUNICATION",
+                "UNPROCESSED",
+            )
+            edit.putString(RoundVideoPreferences.AUDIO_SOURCE, audioSource)
+        }
+
+        val audioChannels = p.getInt(
+            RoundVideoPreferences.AUDIO_CHANNELS,
+            RoundVideoPreferences.DEFAULT_AUDIO_CHANNELS,
+        )
+        if (audioChannels != 1 && (audioChannels != 2 || !support.optionAvailable(RoundVideoPreferences.AUDIO_CHANNELS, "2"))) {
+            edit.putInt(RoundVideoPreferences.AUDIO_CHANNELS, 1)
+        }
+
+        val audioNs = p.getBoolean(
+            RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR,
+            RoundVideoPreferences.DEFAULT_AUDIO_NOISE_SUPPRESSOR,
+        )
+        if (audioNs && (audioSource == "UNPROCESSED" || !support.rowAvailable(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR))) {
+            edit.putBoolean(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR, false)
+        }
+
+        val audioAgc = p.getBoolean(
+            RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL,
+            RoundVideoPreferences.DEFAULT_AUDIO_AUTO_GAIN_CONTROL,
+        )
+        if (audioAgc && (audioSource == "UNPROCESSED" || !support.rowAvailable(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL))) {
+            edit.putBoolean(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL, false)
         }
 
         val enablePrewarm = p.getBoolean(
