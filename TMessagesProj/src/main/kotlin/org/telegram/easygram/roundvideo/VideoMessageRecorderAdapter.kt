@@ -160,6 +160,7 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         main.post {
             if (recorder == null || !recordStarted || completion != Completion.NONE) return@post
             Log.w(TAG, "Recorder reached maxFileSizeBytes -> notifying listener.onMaxFileSizeReached()")
+            sessionMetrics?.onMaxFileSizeReached()
             listener.onMaxFileSizeReached()
         }
     }

@@ -50,6 +50,7 @@ class RoundVideoSessionMetrics(
     enum class Outcome(val wireName: String, val isHardError: Boolean = false) {
         SENT("sent"),
         PAUSED_SENT("paused_sent"),
+        SENT_SIZE_CAPPED("sent_size_cap"),
         CANCELLED_EARLY("cancelled_early"),
         CANCELLED_RECORDING("cancelled_recording"),
         TOO_SHORT("too_short"),
@@ -210,6 +211,7 @@ class RoundVideoSessionMetrics(
     private var startTimedOut = false
     private var stopTimedOut = false
     private var stopTimeoutReported = false
+    private var maxFileSizeReached = false
 
     private var lastKeyPhase = ""
     private var lastKeyRole = ""
@@ -288,6 +290,7 @@ class RoundVideoSessionMetrics(
         EasygramTelemetry.setCustomKey("rv_active", true)
         EasygramTelemetry.setCustomKey("rv_profile", profileTag)
         EasygramTelemetry.setCustomKey("rv_target_fps", targetFps)
+        EasygramTelemetry.setCustomKey("rv_size_capped", false)
         configSnapshot.applyCrashlyticsKeys()
         updatePhaseKeyLocked("opening")
         EasygramTelemetry.logBreadcrumb(
@@ -607,6 +610,14 @@ class RoundVideoSessionMetrics(
     }
 
     @Synchronized
+    fun onMaxFileSizeReached() {
+        if (!started || finished) return
+        maxFileSizeReached = true
+        EasygramTelemetry.setCustomKey("rv_size_capped", true)
+        EasygramTelemetry.logBreadcrumb("rv: max_file_size_reached")
+    }
+
+    @Synchronized
     fun onFailure(outcome: Outcome, detail: String, cause: Throwable? = null) {
         if (!started || finished) return
         val (snapshot, _) = finishInternalLocked(
@@ -670,6 +681,9 @@ class RoundVideoSessionMetrics(
 
     private fun resolveFinalOutcome(requested: Outcome): Outcome {
         if (requested.isHardError) return requested
+        if ((requested == Outcome.SENT || requested == Outcome.PAUSED_SENT) && maxFileSizeReached) {
+            return Outcome.SENT_SIZE_CAPPED
+        }
         if (requested == Outcome.CANCELLED_EARLY || requested == Outcome.CANCELLED_RECORDING) {
             if (stopTimedOut) return Outcome.ERROR_STOP_TIMEOUT
             if (startTimedOut && !recordingEverStarted) return Outcome.ERROR_START_TIMEOUT
@@ -705,7 +719,11 @@ class RoundVideoSessionMetrics(
             outputWidth = outputWidth,
             outputHeight = outputHeight,
         )
-        val anomaly = if (snapshot.outcome == Outcome.SENT || snapshot.outcome == Outcome.PAUSED_SENT) {
+        val anomaly = if (
+            snapshot.outcome == Outcome.SENT ||
+            snapshot.outcome == Outcome.PAUSED_SENT ||
+            snapshot.outcome == Outcome.SENT_SIZE_CAPPED
+        ) {
             detectPerformanceAnomaly(snapshot)
         } else {
             null

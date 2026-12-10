@@ -216,6 +216,34 @@ class RoundVideoSessionMetricsTest {
     }
 
     @Test
+    fun maxFileSizeReached_marksOutcomeAsSentSizeCapAndPreservesAnomalyCheck() {
+        val metrics = RoundVideoSessionMetrics(clockMs = { nowMs }, mainPoster = poster)
+        metrics.startSessionForTest(targetFps = 60, soc = "SM8650")
+        nowMs += 200L
+        metrics.onCameraReady()
+        metrics.onFirstPreviewFrame()
+        metrics.onRecordingStartRequested()
+        metrics.onRecordingStarted(resumed = false)
+
+        metrics.onMaxFileSizeReached()
+        metrics.onStopRequested(RoundVideoSessionMetrics.StopAction.SEND)
+        nowMs += 150L
+        metrics.onRecordingFileReceived(fileSizeBytes = 11_600_000L, durationMs = 24_000L, isPause = false)
+        metrics.onSessionFinished(
+            outcome = RoundVideoSessionMetrics.Outcome.SENT,
+            finalFileBytes = 11_600_000L,
+            finalDurationMs = 24_000L,
+            outputWidth = 640,
+            outputHeight = 640,
+        )
+
+        assertEquals(true, sink.customKeys["rv_size_capped"])
+        assertEquals("sent_size_cap", sink.events[0].second["outcome"])
+        assertEquals("sent_size_cap", sink.events[1].second["outcome"])
+        assertTrue(sink.exceptions.isEmpty())
+    }
+
+    @Test
     fun detectPerformanceAnomaly_prioritizesFrozenFramesAndEncoderBackpressure() {
         val base = RoundVideoSessionMetrics.SessionSnapshot(
             outcome = RoundVideoSessionMetrics.Outcome.SENT,

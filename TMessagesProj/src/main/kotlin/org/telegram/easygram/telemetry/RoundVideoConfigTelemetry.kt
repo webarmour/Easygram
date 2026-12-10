@@ -17,17 +17,21 @@ import io.github.webarmour.videomessagerecorder.camera.VideoQuality
 import org.telegram.easygram.roundvideo.RoundVideoPreferences
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Zero-PII snapshot of every effective video-message setting for a round-video session.
  *
- * Designed to pinpoint which exact user setting triggers failures, lags, drops, or OEM bugs:
- * - Emits a dedicated Firebase Analytics event (`round_video_config`, <= 25 params) where each
- *   primary setting is a first-class dimension/metric paired with `outcome` and `anomaly`.
+ * Designed to pinpoint which exact user setting triggers failures, lags, drops, size-cap stops,
+ * or OEM camera/encoder bugs:
+ * - Emits a dedicated Firebase Analytics event (`round_video_config`, <= 25 params) where every
+ *   primary setting (including GL oversampling/filter/sharpening, AVC encoder controls, and audio
+ *   source/channels/NS/AGC) is paired with `outcome` and `anomaly`.
  * - Computes `cfg_diff` (only overrides vs Easygram defaults, `"default"`, or `"auto"`), which is
  *   also attached to `round_video_session`, Crashlytics keys, and non-fatal summaries.
- * - Populates 4 structured Crashlytics custom keys (`rv_cfg_diff`, `rv_cfg_video`, `rv_cfg_light`,
- *   `rv_cfg_isp`) at session start so even fatal native/Java crashes include the full config.
+ * - Populates 5 structured Crashlytics custom keys (`rv_cfg_diff`, `rv_cfg_video`, `rv_cfg_enc_aud`,
+ *   `rv_cfg_light`, `rv_cfg_isp`) at session start so even fatal native/Java crashes include the
+ *   complete active configuration.
  */
 internal data class RoundVideoConfigSnapshot(
     val mode: String,
@@ -68,6 +72,19 @@ internal data class RoundVideoConfigSnapshot(
     val lensShading: String,
     val distortion: String,
     val aberration: String,
+    // GL, AVC encoder, and audio pipeline settings
+    val oversampleSource: Boolean,
+    val downscaleFilter: String,
+    val glSharpeningPct: Int,
+    val iFrameIntervalSeconds: Int,
+    val videoBitrateMode: String,
+    val encoderMaxComplexity: Boolean,
+    val encoderOperatingRate: Boolean,
+    val videoQpMax: Int,
+    val audioSource: String,
+    val audioChannels: Int,
+    val audioNoiseSuppressor: Boolean,
+    val audioAutoGainControl: Boolean,
     val cfgDiffFull: String,
 ) {
     /** Analytics-safe (<= 100 chars) diff against Easygram's default settings. */
@@ -90,11 +107,26 @@ internal data class RoundVideoConfigSnapshot(
             return if (rearGlZoom) "${z}_gl" else z
         }
 
+    val expCfgWire: String
+        get() = "m=${shortToken(exposureMode)},p=${shortToken(aePriority)},s=$exposureSteps"
+
+    val awbAbWire: String
+        get() = "${shortToken(awb)}/${shortToken(antibanding)}"
+
     val ispQualityWire: String
         get() = "e=${shortToken(edge)},c=${shortToken(colorCorrection)},t=${shortToken(tonemap)}"
 
     val ispCorrectionWire: String
         get() = "hp=${shortToken(hotPixel)},sh=${shortToken(lensShading)},d=${shortToken(distortion)},ab=${shortToken(aberration)}"
+
+    val glCfgWire: String
+        get() = "os=${b(oversampleSource)},ds=${shortToken(downscaleFilter)},sh=$glSharpeningPct"
+
+    val encCfgWire: String
+        get() = "if=$iFrameIntervalSeconds,cx=${b(encoderMaxComplexity)},or=${b(encoderOperatingRate)},qp=$videoQpMax"
+
+    val audioCfgWire: String
+        get() = "br=$audioBitrateKbps,src=${shortToken(audioSource)},ch=$audioChannels,ns=${b(audioNoiseSuppressor)},agc=${b(audioAutoGainControl)}"
 
     /** Full Analytics parameter map for `round_video_config` (strictly 25 params). */
     fun buildConfigEventParams(
@@ -110,17 +142,17 @@ internal data class RoundVideoConfigSnapshot(
         params["quality"] = quality
         params["fps"] = fps
         params["bitrate_kbps"] = bitrateKbps
-        params["audio_kbps"] = audioBitrateKbps
+        params["enc_mode"] = videoBitrateMode
+        params["enc_cfg"] = encCfgWire
+        params["gl_cfg"] = glCfgWire
+        params["audio_cfg"] = audioCfgWire
         params["prewarm"] = prewarmWire
         params["hold_fps"] = holdFps
         params["low_light_boost"] = lowLightBoost
         params["face_metering"] = faceMeteringWire
-        params["ae_priority"] = aePriority
-        params["exposure_mode"] = exposureMode
-        params["exposure_steps"] = exposureSteps
-        params["awb"] = awb
+        params["exp_cfg"] = expCfgWire
+        params["awb_ab"] = awbAbWire
         params["focus"] = focus
-        params["antibanding"] = antibanding
         params["stabilization"] = stabilization
         params["optical_stab"] = opticalStabilization
         params["noise_reduction"] = noiseReduction
@@ -131,10 +163,11 @@ internal data class RoundVideoConfigSnapshot(
         return params
     }
 
-    /** 4 compact Crashlytics custom keys covering all 38 settings. */
+    /** 5 compact Crashlytics custom keys covering all 50 settings. */
     fun buildCrashlyticsKeys(): Map<String, String> = mapOf(
         "rv_cfg_diff" to EasygramTelemetry.sanitizeStringValue(cfgDiffFull, 240),
         "rv_cfg_video" to formatVideoKey(),
+        "rv_cfg_enc_aud" to formatEncAudioKey(),
         "rv_cfg_light" to formatLightKey(),
         "rv_cfg_isp" to formatIspKey(),
     )
@@ -147,8 +180,12 @@ internal data class RoundVideoConfigSnapshot(
 
     private fun formatVideoKey(): String {
         return "mode=$mode qual=$quality fps=$fps hold=${b(holdFps)}" +
-            " br=$bitrateKbps abr=$audioBitrateKbps" +
-            " prewarm=$prewarmWire delay=$startDelayMs maxd=$maxDurationSec remcam=${b(rememberLastCamera)}"
+            " br=$bitrateKbps prewarm=$prewarmWire delay=$startDelayMs" +
+            " maxd=$maxDurationSec remcam=${b(rememberLastCamera)} $glCfgWire"
+    }
+
+    private fun formatEncAudioKey(): String {
+        return "bm=$videoBitrateMode $encCfgWire | $audioCfgWire"
     }
 
     private fun formatLightKey(): String {
@@ -199,9 +236,11 @@ internal data class RoundVideoConfigSnapshot(
                 is RecordingMode.Auto -> mode.preferredConfig
                 is RecordingMode.Custom -> mode.config
             }
+            val glSharpPct = (cfg.glSharpening * 100f).roundToInt().coerceIn(0, 100)
             val diff = buildCfgDiff(
                 isAuto = isAuto,
                 cfg = cfg,
+                glSharpeningPct = glSharpPct,
                 startDelayMs = startDelayMs,
                 maxDurationSec = maxDurationSec,
                 rememberLastCamera = rememberLastCamera,
@@ -245,6 +284,18 @@ internal data class RoundVideoConfigSnapshot(
                 lensShading = cfg.lensShading.name.lowercase(Locale.US),
                 distortion = cfg.distortionCorrection.name.lowercase(Locale.US),
                 aberration = cfg.aberrationCorrection.name.lowercase(Locale.US),
+                oversampleSource = cfg.oversampleSource,
+                downscaleFilter = cfg.downscaleFilter.name.lowercase(Locale.US),
+                glSharpeningPct = glSharpPct,
+                iFrameIntervalSeconds = cfg.iFrameIntervalSeconds,
+                videoBitrateMode = cfg.videoBitrateMode.name.lowercase(Locale.US),
+                encoderMaxComplexity = cfg.encoderMaxComplexity,
+                encoderOperatingRate = cfg.encoderOperatingRate,
+                videoQpMax = cfg.videoQpMax,
+                audioSource = cfg.audioSource.name.lowercase(Locale.US),
+                audioChannels = cfg.audioChannels,
+                audioNoiseSuppressor = cfg.audioNoiseSuppressor,
+                audioAutoGainControl = cfg.audioAutoGainControl,
                 cfgDiffFull = diff,
             )
         }
@@ -296,12 +347,25 @@ internal data class RoundVideoConfigSnapshot(
             lensShading = REC_DEFAULTS.lensShading.name.lowercase(Locale.US),
             distortion = REC_DEFAULTS.distortionCorrection.name.lowercase(Locale.US),
             aberration = REC_DEFAULTS.aberrationCorrection.name.lowercase(Locale.US),
+            oversampleSource = RoundVideoPreferences.DEFAULT_OVERSAMPLE_SOURCE,
+            downscaleFilter = RoundVideoPreferences.DEFAULT_DOWNSCALE_FILTER.name.lowercase(Locale.US),
+            glSharpeningPct = RoundVideoPreferences.DEFAULT_GL_SHARPENING,
+            iFrameIntervalSeconds = RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL,
+            videoBitrateMode = RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name.lowercase(Locale.US),
+            encoderMaxComplexity = RoundVideoPreferences.DEFAULT_ENCODER_MAX_COMPLEXITY,
+            encoderOperatingRate = RoundVideoPreferences.DEFAULT_ENCODER_OPERATING_RATE,
+            videoQpMax = RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX,
+            audioSource = RoundVideoPreferences.DEFAULT_AUDIO_SOURCE.name.lowercase(Locale.US),
+            audioChannels = RoundVideoPreferences.DEFAULT_AUDIO_CHANNELS,
+            audioNoiseSuppressor = RoundVideoPreferences.DEFAULT_AUDIO_NOISE_SUPPRESSOR,
+            audioAutoGainControl = RoundVideoPreferences.DEFAULT_AUDIO_AUTO_GAIN_CONTROL,
             cfgDiffFull = cfgDiff,
         )
 
         internal fun buildCfgDiff(
             isAuto: Boolean,
             cfg: RecordingConfig,
+            glSharpeningPct: Int,
             startDelayMs: Long,
             maxDurationSec: Int,
             rememberLastCamera: Boolean,
@@ -320,8 +384,44 @@ internal data class RoundVideoConfigSnapshot(
             if (cfg.videoBitrate != RoundVideoPreferences.DEFAULT_BITRATE) {
                 diffs.add("br=${cfg.videoBitrate / 1000}")
             }
+            if (cfg.oversampleSource != RoundVideoPreferences.DEFAULT_OVERSAMPLE_SOURCE) {
+                diffs.add("os=${b(cfg.oversampleSource)}")
+            }
+            if (cfg.downscaleFilter != RoundVideoPreferences.DEFAULT_DOWNSCALE_FILTER) {
+                diffs.add("ds=${shortToken(cfg.downscaleFilter.name)}")
+            }
+            if (glSharpeningPct != RoundVideoPreferences.DEFAULT_GL_SHARPENING) {
+                diffs.add("sh=$glSharpeningPct")
+            }
+            if (cfg.iFrameIntervalSeconds != RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL) {
+                diffs.add("if=${cfg.iFrameIntervalSeconds}")
+            }
+            if (cfg.videoBitrateMode != RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE) {
+                diffs.add("bm=${shortToken(cfg.videoBitrateMode.name)}")
+            }
+            if (cfg.encoderMaxComplexity != RoundVideoPreferences.DEFAULT_ENCODER_MAX_COMPLEXITY) {
+                diffs.add("cx=${b(cfg.encoderMaxComplexity)}")
+            }
+            if (cfg.encoderOperatingRate != RoundVideoPreferences.DEFAULT_ENCODER_OPERATING_RATE) {
+                diffs.add("or=${b(cfg.encoderOperatingRate)}")
+            }
+            if (cfg.videoQpMax != RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX) {
+                diffs.add("qp=${cfg.videoQpMax}")
+            }
             if (cfg.audioBitrate != RoundVideoPreferences.DEFAULT_AUDIO_BITRATE) {
                 diffs.add("abr=${cfg.audioBitrate / 1000}")
+            }
+            if (cfg.audioSource != RoundVideoPreferences.DEFAULT_AUDIO_SOURCE) {
+                diffs.add("asrc=${shortToken(cfg.audioSource.name)}")
+            }
+            if (cfg.audioChannels != RoundVideoPreferences.DEFAULT_AUDIO_CHANNELS) {
+                diffs.add("ach=${cfg.audioChannels}")
+            }
+            if (cfg.audioNoiseSuppressor != RoundVideoPreferences.DEFAULT_AUDIO_NOISE_SUPPRESSOR) {
+                diffs.add("ans=${b(cfg.audioNoiseSuppressor)}")
+            }
+            if (cfg.audioAutoGainControl != RoundVideoPreferences.DEFAULT_AUDIO_AUTO_GAIN_CONTROL) {
+                diffs.add("aagc=${b(cfg.audioAutoGainControl)}")
             }
             if (cfg.enableConcurrentPrewarm != RoundVideoPreferences.DEFAULT_ENABLE_CONCURRENT_PREWARM) {
                 diffs.add("pw=${cfg.concurrentPrewarmFps}")
@@ -345,7 +445,7 @@ internal data class RoundVideoConfigSnapshot(
                 diffs.add("em=${shortToken(cfg.exposureMode.name)}")
                 if (cfg.exposureMode == ExposureMode.MANUAL) {
                     diffs.add("iso=${cfg.manualIso}")
-                    diffs.add("sh=${cfg.manualExposureTimeUs}")
+                    diffs.add("shut=${cfg.manualExposureTimeUs}")
                 }
             }
             if (cfg.exposureCompensationSteps != RoundVideoPreferences.DEFAULT_EXPOSURE_STEPS) {
@@ -455,6 +555,16 @@ internal data class RoundVideoConfigSnapshot(
             "WARM_FLUORESCENT" -> "wfluor"
             "FLUORESCENT" -> "fluor"
             "INCANDESCENT" -> "incand"
+            "BILINEAR" -> "bl"
+            "SUPERSAMPLED" -> "ss"
+            "VBR" -> "vbr"
+            "CBR" -> "cbr"
+            "CQ" -> "cq"
+            "MIC" -> "mic"
+            "CAMCORDER" -> "cam"
+            "VOICE_RECOGNITION" -> "vrec"
+            "VOICE_COMMUNICATION" -> "vcom"
+            "UNPROCESSED" -> "unp"
             else -> raw.lowercase(Locale.US)
         }
 
