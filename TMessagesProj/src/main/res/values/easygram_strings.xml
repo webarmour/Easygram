@@ -204,6 +204,8 @@
     <string name="EasygramLocalAiSettingsInfo">Speech recognition and dictation</string>
     <string name="EasygramLocalAiVoiceHeader">Speech recognition</string>
     <string name="EasygramLocalAiVoiceInfo">Speech to text right on the phone, and the audio never leaves the device.</string>
+    <string name="EasygramAsrParagraphs">Divide into paragraphs</string>
+    <string name="EasygramAsrParagraphsInfo">Divides transcriptions longer than 300 characters into paragraphs for easier reading (Telegram models).</string>
     <string name="EasygramLocalAiStorageHeader">Storage</string>
     <string name="EasygramLocalAiStorageInfo">Models are downloaded on demand and stored on the device, outside of the cache: clearing the cache keeps them.</string>
     <string name="EasygramLocalAiOff">Off</string>

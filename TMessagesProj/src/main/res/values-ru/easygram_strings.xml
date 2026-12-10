@@ -204,6 +204,8 @@
     <string name="EasygramLocalAiSettingsInfo">Распознавание речи и диктовка</string>
     <string name="EasygramLocalAiVoiceHeader">Распознавание речи</string>
     <string name="EasygramLocalAiVoiceInfo">Распознавание речи прямо на телефоне, а звук не покидает устройство.</string>
+    <string name="EasygramAsrParagraphs">Разбивать на абзацы</string>
+    <string name="EasygramAsrParagraphsInfo">Разбивает длинные расшифровки (более 300 символов) на абзацы для удобства чтения (для моделей Telegram).</string>
     <string name="EasygramLocalAiStorageHeader">Память</string>
     <string name="EasygramLocalAiStorageInfo">Модели скачиваются по требованию и хранятся на устройстве отдельно от кеша: очистка кеша их не удаляет.</string>
     <string name="EasygramLocalAiOff">Выкл.</string>

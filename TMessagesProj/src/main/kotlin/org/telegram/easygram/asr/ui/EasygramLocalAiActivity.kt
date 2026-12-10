@@ -31,6 +31,7 @@ import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.HeaderCell
 import org.telegram.ui.Cells.ShadowSectionCell
 import org.telegram.ui.Cells.TextCell
+import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
 import org.telegram.ui.Components.LayoutHelper
@@ -58,6 +59,8 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
     private var voiceRow = 0
     private var dictationRow = 0
     private var voiceInfoRow = 0
+    private var paragraphsRow = 0
+    private var paragraphsInfoRow = 0
     private var storageHeaderRow = 0
     private var storageRow = 0
     private var deleteAllRow = 0
@@ -69,6 +72,8 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         voiceRow = rowCount++
         dictationRow = rowCount++
         voiceInfoRow = rowCount++
+        paragraphsRow = rowCount++
+        paragraphsInfoRow = rowCount++
         storageHeaderRow = rowCount++
         storageRow = rowCount++
         deleteAllRow = rowCount++
@@ -141,10 +146,15 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         listView = recycler
         root.addView(recycler, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
 
-        recycler.setOnItemClickListener { _, position ->
+        recycler.setOnItemClickListener { view, position ->
             when (position) {
                 voiceRow -> presentFragment(EasygramAsrSettingsActivity())
                 dictationRow -> presentFragment(EasygramAsrSettingsActivity(true))
+                paragraphsRow -> {
+                    val enabled = !DictationAsr.isParagraphs()
+                    DictationAsr.setParagraphs(enabled)
+                    (view as? TextCheckCell)?.setChecked(enabled)
+                }
                 deleteAllRow -> {
                     val totalUsed = EasygramAsrModelManager.getUsedSpace() + DictationAsr.getUsedSpace()
                     if (totalUsed == 0L) {
@@ -180,7 +190,7 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
 
         override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean {
             val position = holder.adapterPosition
-            return position == voiceRow || position == dictationRow || position == deleteAllRow
+            return position == voiceRow || position == dictationRow || position == paragraphsRow || position == deleteAllRow
         }
 
         override fun getItemCount(): Int = rowCount
@@ -188,8 +198,9 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         override fun getItemViewType(position: Int): Int {
             if (position == voiceHeaderRow || position == storageHeaderRow) return TYPE_HEADER
             if (position == voiceRow || position == dictationRow) return TYPE_FEATURE
+            if (position == paragraphsRow) return TYPE_CHECK
             if (position == storageRow || position == deleteAllRow) return TYPE_SETTING
-            if (position == voiceInfoRow || position == storageInfoRow) return TYPE_INFO
+            if (position == voiceInfoRow || position == paragraphsInfoRow || position == storageInfoRow) return TYPE_INFO
             return TYPE_SHADOW
         }
 
@@ -197,6 +208,7 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
             val view: View = when (viewType) {
                 TYPE_HEADER -> HeaderCell(context)
                 TYPE_FEATURE -> TextCell(context)
+                TYPE_CHECK -> TextCheckCell(context)
                 TYPE_SETTING -> TextSettingsCell(context)
                 TYPE_INFO -> TextInfoPrivacyCell(context)
                 else -> ShadowSectionCell(context)
@@ -234,6 +246,13 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                     }
                     cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText)
                 }
+                TYPE_CHECK -> {
+                    (holder.itemView as TextCheckCell).setTextAndCheck(
+                        LocaleController.getString(R.string.EasygramAsrParagraphs),
+                        DictationAsr.isParagraphs(),
+                        false,
+                    )
+                }
                 TYPE_SETTING -> {
                     val cell = holder.itemView as TextSettingsCell
                     if (position == storageRow) {
@@ -249,11 +268,12 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                     }
                 }
                 TYPE_INFO -> {
-                    (holder.itemView as TextInfoPrivacyCell).setText(
-                        LocaleController.getString(
-                            if (position == voiceInfoRow) R.string.EasygramLocalAiVoiceInfo else R.string.EasygramLocalAiStorageInfo,
-                        ),
-                    )
+                    val resId = when (position) {
+                        voiceInfoRow -> R.string.EasygramLocalAiVoiceInfo
+                        paragraphsInfoRow -> R.string.EasygramAsrParagraphsInfo
+                        else -> R.string.EasygramLocalAiStorageInfo
+                    }
+                    (holder.itemView as TextInfoPrivacyCell).setText(LocaleController.getString(resId))
                 }
             }
         }
@@ -265,6 +285,7 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         private const val TYPE_INFO = 2
         private const val TYPE_SHADOW = 3
         private const val TYPE_SETTING = 4
+        private const val TYPE_CHECK = 5
 
         private fun dictationStatus(): String {
             val tgModel = EasygramDictation.getTelegramModel()
