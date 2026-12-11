@@ -35,6 +35,10 @@
     <string name="RVGroupNoteColorIsp">Controls the camera ISP pipeline: noise reduction, hardware edge sharpening, contrast tone mapping, white balance, and fine optical lens corrections.</string>
     <string name="RVGroupNoteAudio">Affects voice clarity, volume consistency, stereo depth, and background noise suppression during video message recording.</string>
     <string name="RVGroupNoteCameraStartup">Controls recording start smoothness, fast camera switching via prewarm, and which camera opens by default.</string>
+    <string name="RVScopeRearOnly">Works on rear camera only.</string>
+    <string name="RVScopeFrontOnly">Works on front camera only.</string>
+    <string name="RVChoiceRearOnly">%1$s (rear camera only)</string>
+    <string name="RVChoiceFrontOnly">%1$s (front camera only)</string>
     <string name="RVMode">Mode</string>
     <string name="RVRememberCamera">Remember last camera</string>
     <string name="RVQuality">Output resolution</string>

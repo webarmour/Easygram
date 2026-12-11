@@ -30,7 +30,13 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** Camera2 capability intersection: settings are shared by front and rear cameras. */
+/**
+ * Camera2 capability probe for front and rear cameras.
+ * Core stream parameters (`quality`, `fps`, `hold_fps`, `concurrent_prewarm_fps`, `zoom`) require
+ * both cameras (`AND`); per-camera tuning, stabilization, low-light, face tracking, and ISP
+ * features are enabled whenever at least one camera supports them (`OR`), with per-camera scope
+ * reporting so the UI can clearly badge single-camera options.
+ */
 class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
 
     private val cameras = ArrayList<CameraCharacteristics>(2)
@@ -119,18 +125,8 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                         rearCamera = rear
                         cameras.add(rear)
                     }
-                    var faceMetering = cameras.isNotEmpty()
-                    var faceExposure = cameras.isNotEmpty()
-                    for (c in cameras) {
-                        if (!faceMeteringSupportedOnCamera(c)) {
-                            faceMetering = false
-                        }
-                        if (!faceExposureSupportedOnCamera(c)) {
-                            faceExposure = false
-                        }
-                    }
-                    faceMeteringAvailable = faceMetering
-                    faceExposureAvailable = faceExposure
+                    faceMeteringAvailable = cameras.any { faceMeteringSupportedOnCamera(it) }
+                    faceExposureAvailable = cameras.any { faceExposureSupportedOnCamera(it) }
                 } catch (error: CameraAccessException) {
                     Log.e(TAG, "CameraSupport init error", error)
                     cameras.clear()
@@ -284,36 +280,15 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
     }
 
     /**
-     * Returns true if every selected camera has a rate-compatible SurfaceTexture stream with a
-     * short side strictly larger than the base chosen short side (targeting up to 2x the output
-     * short side, capped at 1080p), matching `CameraUtils.cameraSupportsOversampleSource`.
+     * Returns true if at least one selected camera has a rate-compatible SurfaceTexture stream
+     * with a short side strictly larger than the base chosen short side (targeting up to 2x the
+     * output short side, capped at 1080p), matching `CameraUtils.cameraSupportsOversampleSource`.
      */
     override fun canOversampleSource(quality: String?, fps: Int): Boolean {
         if (cameras.isEmpty()) return false
         val targetShortSide = qualityMinSidePx(quality ?: "MAX")
         if (targetShortSide <= 0) return false
-        for (c in cameras) {
-            val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return false
-            val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: return false
-            if (sizes.isEmpty()) return false
-            val widths = IntArray(sizes.size)
-            val heights = IntArray(sizes.size)
-            val durations = LongArray(sizes.size)
-            for (i in sizes.indices) {
-                val s = sizes[i]
-                widths[i] = s.width
-                heights[i] = s.height
-                durations[i] = try {
-                    map.getOutputMinFrameDuration(SurfaceTexture::class.java, s)
-                } catch (_: Throwable) {
-                    0L
-                }
-            }
-            if (!supportsOversampleFromSizes(targetShortSide, fps, widths, heights, durations)) {
-                return false
-            }
-        }
-        return true
+        return cameras.any { cameraSupportsOversample(it, targetShortSide, fps) }
     }
 
     /**
@@ -326,38 +301,157 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
         if (Build.VERSION.SDK_INT < 30 || cameras.isEmpty()) return false
         val targetShortSide = qualityMinSidePx(quality ?: "MAX")
         if (targetShortSide <= 0) return false
-        for (c in cameras) {
-            val maxStreaming = continuousBokehMaxStreamingSize(c) ?: continue
-            val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: continue
-            val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: continue
-            if (sizes.isEmpty()) continue
-            val widths = IntArray(sizes.size)
-            val heights = IntArray(sizes.size)
-            val durations = LongArray(sizes.size)
-            for (i in sizes.indices) {
-                val s = sizes[i]
-                widths[i] = s.width
-                heights[i] = s.height
-                durations[i] = try {
-                    map.getOutputMinFrameDuration(SurfaceTexture::class.java, s)
-                } catch (_: Throwable) {
-                    0L
-                }
-            }
-            if (supportsBokehFromSizes(
-                    targetShortSide = targetShortSide,
-                    targetFps = fps,
-                    maxStreamWidth = maxStreaming.width,
-                    maxStreamHeight = maxStreaming.height,
-                    widths = widths,
-                    heights = heights,
-                    minFrameDurationsNs = durations,
+        return cameras.any { cameraSupportsBokeh(it, targetShortSide, fps) }
+    }
+
+    override fun optionCameraScope(key: String, value: String): RoundVideoCameraScope {
+        val front = frontCamera ?: return RoundVideoCameraScope.BOTH
+        val rear = rearCamera ?: return RoundVideoCameraScope.BOTH
+        if (!isPerCameraFeature(key)) return RoundVideoCameraScope.BOTH
+        return combineCameraScope(
+            frontSupported = onCamera(front, key, value),
+            rearSupported = onCamera(rear, key, value),
+        )
+    }
+
+    override fun rowCameraScope(
+        key: String,
+        quality: String?,
+        fps: Int,
+        selectedValue: String?,
+    ): RoundVideoCameraScope {
+        val front = frontCamera ?: return RoundVideoCameraScope.BOTH
+        val rear = rearCamera ?: return RoundVideoCameraScope.BOTH
+        val targetShortSide = qualityMinSidePx(quality ?: "MAX")
+        return when (key) {
+            "rear_gl_zoom" -> RoundVideoCameraScope.REAR_ONLY
+            "face_aware_metering" -> combineCameraScope(
+                frontSupported = faceMeteringSupportedOnCamera(front),
+                rearSupported = faceMeteringSupportedOnCamera(rear),
+            )
+            "face_aware_exposure" -> combineCameraScope(
+                frontSupported = faceExposureSupportedOnCamera(front),
+                rearSupported = faceExposureSupportedOnCamera(rear),
+            )
+            "oversample_source" -> if (targetShortSide > 0) {
+                combineCameraScope(
+                    frontSupported = cameraSupportsOversample(front, targetShortSide, fps),
+                    rearSupported = cameraSupportsOversample(rear, targetShortSide, fps),
                 )
-            ) {
-                return true
+            } else {
+                RoundVideoCameraScope.BOTH
+            }
+            "portrait_bokeh" -> if (Build.VERSION.SDK_INT >= 30 && targetShortSide > 0) {
+                combineCameraScope(
+                    frontSupported = cameraSupportsBokeh(front, targetShortSide, fps),
+                    rearSupported = cameraSupportsBokeh(rear, targetShortSide, fps),
+                )
+            } else {
+                RoundVideoCameraScope.BOTH
+            }
+            "low_light_boost", "ae_lock", "awb_lock", "instant_zoom", "torch_enabled", "tap_to_focus" ->
+                optionCameraScope(key, "true")
+            else -> {
+                if (!isPerCameraFeature(key)) return RoundVideoCameraScope.BOTH
+                if (!selectedValue.isNullOrEmpty()) {
+                    val selectedScope = optionCameraScope(key, selectedValue)
+                    if (selectedScope != RoundVideoCameraScope.BOTH) {
+                        return selectedScope
+                    }
+                }
+                combineCameraScope(
+                    frontSupported = rowAvailableOnCamera(front, key),
+                    rearSupported = rowAvailableOnCamera(rear, key),
+                )
             }
         }
-        return false
+    }
+
+    private fun cameraSupportsOversample(
+        c: CameraCharacteristics,
+        targetShortSide: Int,
+        fps: Int,
+    ): Boolean {
+        val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return false
+        val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: return false
+        if (sizes.isEmpty()) return false
+        val widths = IntArray(sizes.size)
+        val heights = IntArray(sizes.size)
+        val durations = LongArray(sizes.size)
+        for (i in sizes.indices) {
+            val s = sizes[i]
+            widths[i] = s.width
+            heights[i] = s.height
+            durations[i] = try {
+                map.getOutputMinFrameDuration(SurfaceTexture::class.java, s)
+            } catch (_: Throwable) {
+                0L
+            }
+        }
+        return supportsOversampleFromSizes(targetShortSide, fps, widths, heights, durations)
+    }
+
+    private fun cameraSupportsBokeh(
+        c: CameraCharacteristics,
+        targetShortSide: Int,
+        fps: Int,
+    ): Boolean {
+        val maxStreaming = continuousBokehMaxStreamingSize(c) ?: return false
+        val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return false
+        val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: return false
+        if (sizes.isEmpty()) return false
+        val widths = IntArray(sizes.size)
+        val heights = IntArray(sizes.size)
+        val durations = LongArray(sizes.size)
+        for (i in sizes.indices) {
+            val s = sizes[i]
+            widths[i] = s.width
+            heights[i] = s.height
+            durations[i] = try {
+                map.getOutputMinFrameDuration(SurfaceTexture::class.java, s)
+            } catch (_: Throwable) {
+                0L
+            }
+        }
+        return supportsBokehFromSizes(
+            targetShortSide = targetShortSide,
+            targetFps = fps,
+            maxStreamWidth = maxStreaming.width,
+            maxStreamHeight = maxStreaming.height,
+            widths = widths,
+            heights = heights,
+            minFrameDurationsNs = durations,
+        )
+    }
+
+    private fun countSupportedOnCamera(c: CameraCharacteristics, key: String, values: Array<String>): Int {
+        var count = 0
+        for (value in values) {
+            if (onCamera(c, key, value)) count++
+        }
+        return count
+    }
+
+    private fun rowAvailableOnCamera(c: CameraCharacteristics, key: String): Boolean {
+        return when (key) {
+            "exposure_steps" -> countSupportedOnCamera(c, key, EXPOSURE_STEP_VALUES) > 1
+            "zoom" -> countSupportedOnCamera(c, key, ZOOM_VALUES) > 1
+            "manual_iso" -> countSupportedOnCamera(c, key, MANUAL_ISO_VALUES) > 1
+            "manual_exposure_us" -> countSupportedOnCamera(c, key, MANUAL_EXPOSURE_US_VALUES) > 1
+            "manual_focus_distance" -> countSupportedOnCamera(c, key, MANUAL_FOCUS_VALUES) > 1
+            "color_temperature_kelvin" -> countSupportedOnCamera(c, key, COLOR_TEMP_VALUES) > 1
+            "ae_priority" -> countSupportedOnCamera(c, key, AE_PRIORITY_VALUES) > 1
+            "exposure_mode" -> countSupportedOnCamera(c, key, EXPOSURE_MODE_VALUES) > 1
+            else -> {
+                val values = allModes(key) ?: return true
+                var explicitCount = 0
+                for (value in values) {
+                    if (value == "OEM_DEFAULT") continue
+                    if (onCamera(c, key, value) && ++explicitCount >= 2) return true
+                }
+                false
+            }
+        }
     }
 
     override fun rowAvailable(key: String): Boolean {
@@ -544,17 +638,47 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
             return abs(minFocal * 36f / side - 26f)
         }
 
-        internal fun isPerCameraFeature(key: String): Boolean =
-            key == "optical_stabilization" ||
-                key == "focus" ||
-                key == "manual_focus_distance" ||
-                key == "exposure_mode" ||
-                key == "manual_iso" ||
-                key == "manual_exposure_us" ||
-                key == "portrait_bokeh" ||
-                key == "instant_zoom" ||
-                key == "torch_enabled" ||
-                key == "tap_to_focus"
+        internal fun combineCameraScope(
+            frontSupported: Boolean,
+            rearSupported: Boolean,
+        ): RoundVideoCameraScope = when {
+            rearSupported && !frontSupported -> RoundVideoCameraScope.REAR_ONLY
+            frontSupported && !rearSupported -> RoundVideoCameraScope.FRONT_ONLY
+            else -> RoundVideoCameraScope.BOTH
+        }
+
+        internal fun isPerCameraFeature(key: String): Boolean = when (key) {
+            // Core stream / prewarm timing / initial zoom settings must be supported by BOTH cameras (AND).
+            "quality",
+            "fps",
+            "hold_fps",
+            "concurrent_prewarm_fps",
+            "zoom",
+            // Device-global software / encoder / audio settings (not per-camera Camera2 keys).
+            "live_preview",
+            "mode",
+            "bitrate",
+            "max_duration",
+            "downscale_filter",
+            "gl_sharpening",
+            "i_frame_interval",
+            "video_bitrate_mode",
+            "encoder_max_complexity",
+            "encoder_operating_rate",
+            "video_qp_max",
+            "audio_source",
+            "audio_channels",
+            "audio_bitrate",
+            "audio_noise_suppressor",
+            "audio_auto_gain_control",
+            "recording_start_delay",
+            "enable_concurrent_prewarm",
+            "remember_last_camera",
+            -> false
+            // All other Camera2 features (stabilization, oversample, low-light, face tracking,
+            // focus, exposure, OIS, bokeh, instant zoom, torch, tap-to-focus, and ISP modes) use OR.
+            else -> true
+        }
 
         private fun continuousBokehMaxStreamingSize(c: CameraCharacteristics): Size? {
             if (Build.VERSION.SDK_INT < 30) return null

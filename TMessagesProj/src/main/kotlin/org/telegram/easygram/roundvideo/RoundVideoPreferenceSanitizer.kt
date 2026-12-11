@@ -13,6 +13,13 @@ import android.content.SharedPreferences
 import java.util.Locale
 import kotlin.math.abs
 
+/** Indicates whether a camera-specific setting/option applies to both cameras or only one. */
+enum class RoundVideoCameraScope {
+    BOTH,
+    REAR_ONLY,
+    FRONT_ONLY,
+}
+
 /**
  * Capability query abstraction over [RoundVideoCameraSupport] so preference sanitization
  * can be verified exhaustively in JVM unit tests without Camera2 hardware.
@@ -28,6 +35,15 @@ internal interface RoundVideoCameraSupportQuery {
     fun hasMultipleCameras(): Boolean
     fun isFaceMeteringAvailable(): Boolean
     fun isFaceExposureAvailable(): Boolean
+
+    fun optionCameraScope(key: String, value: String): RoundVideoCameraScope = RoundVideoCameraScope.BOTH
+
+    fun rowCameraScope(
+        key: String,
+        quality: String? = null,
+        fps: Int = 30,
+        selectedValue: String? = null,
+    ): RoundVideoCameraScope = RoundVideoCameraScope.BOTH
 }
 
 internal fun RoundVideoCameraSupport.asQuery(): RoundVideoCameraSupportQuery = this

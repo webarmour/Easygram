@@ -47,15 +47,68 @@ class RoundVideoCameraSupportTest {
         assertEquals(640, RoundVideoCameraSupport.qualityMinSidePx("TELEGRAM_NOTE_MAX"))
         assertEquals(-1, RoundVideoCameraSupport.qualityMinSidePx("UNKNOWN"))
 
+        // Per-camera Camera2 features use OR (at least one camera supports the feature/option).
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("optical_stabilization"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("stabilization"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("oversample_source"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("low_light_boost"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("face_aware_metering"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("face_aware_exposure"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("ae_priority"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("exposure_mode"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("exposure_steps"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("ae_lock"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("awb_lock"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("focus"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("manual_iso"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("manual_exposure_us"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("manual_focus_distance"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("noise"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("edge"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("tonemap"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("color_correction"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("color_temperature_kelvin"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("awb"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("distortion"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("shading"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("aberration"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("hot_pixel"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("antibanding"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("portrait_bokeh"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("instant_zoom"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("torch_enabled"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("tap_to_focus"))
+
+        // Core stream/prewarm timing and initial zoom settings stay AND (both cameras must support them),
+        // and device-global software/encoder/audio keys are not per-camera.
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("quality"))
         assertFalse(RoundVideoCameraSupport.isPerCameraFeature("fps"))
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("hold_fps"))
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("concurrent_prewarm_fps"))
         assertFalse(RoundVideoCameraSupport.isPerCameraFeature("zoom"))
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("downscale_filter"))
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("video_bitrate_mode"))
+        assertFalse(RoundVideoCameraSupport.isPerCameraFeature("audio_source"))
+    }
+
+    @Test
+    fun combineCameraScope_classifiesSingleAndDualCameraSupport() {
+        assertEquals(
+            RoundVideoCameraScope.REAR_ONLY,
+            RoundVideoCameraSupport.combineCameraScope(frontSupported = false, rearSupported = true),
+        )
+        assertEquals(
+            RoundVideoCameraScope.FRONT_ONLY,
+            RoundVideoCameraSupport.combineCameraScope(frontSupported = true, rearSupported = false),
+        )
+        assertEquals(
+            RoundVideoCameraScope.BOTH,
+            RoundVideoCameraSupport.combineCameraScope(frontSupported = true, rearSupported = true),
+        )
+        assertEquals(
+            RoundVideoCameraScope.BOTH,
+            RoundVideoCameraSupport.combineCameraScope(frontSupported = false, rearSupported = false),
+        )
     }
 
     @Test

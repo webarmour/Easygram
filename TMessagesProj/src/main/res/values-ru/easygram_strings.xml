@@ -35,6 +35,10 @@
     <string name="RVGroupNoteColorIsp">Управляет аппаратной обработкой процессора камеры (ISP): шумоподавлением, резкостью контуров, контрастом, цветопередачей и тонкой коррекцией оптики.</string>
     <string name="RVGroupNoteAudio">Влияет на чистоту, громкость и объёмность голоса, а также на подавление фонового шума при записи видеосообщения.</string>
     <string name="RVGroupNoteCameraStartup">Управляет плавностью первых кадров при старте записи, скоростью переключения камер за счёт прогрева и выбором камеры по умолчанию.</string>
+    <string name="RVScopeRearOnly">Работает только для основной камеры.</string>
+    <string name="RVScopeFrontOnly">Работает только для фронтальной камеры.</string>
+    <string name="RVChoiceRearOnly">%1$s (только основная камера)</string>
+    <string name="RVChoiceFrontOnly">%1$s (только фронтальная камера)</string>
     <string name="RVMode">Режим</string>
     <string name="RVRememberCamera">Запоминать последнюю выбранную камеру</string>
     <string name="RVQuality">Разрешение выхода</string>

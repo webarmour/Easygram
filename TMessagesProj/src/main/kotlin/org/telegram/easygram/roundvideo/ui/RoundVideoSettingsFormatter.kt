@@ -10,7 +10,9 @@ package org.telegram.easygram.roundvideo.ui
 
 import android.content.SharedPreferences
 import io.github.webarmour.videomessagerecorder.camera.RecordingConfig
+import org.telegram.easygram.roundvideo.RoundVideoCameraScope
 import org.telegram.easygram.roundvideo.RoundVideoCameraSupportQuery
+import org.telegram.easygram.roundvideo.RoundVideoPreferenceSanitizer
 import org.telegram.easygram.roundvideo.RoundVideoPreferences
 import org.telegram.easygram.roundvideo.SizeLimitRiskAssessment
 import org.telegram.easygram.roundvideo.SizeLimitRiskLevel
@@ -164,6 +166,95 @@ internal object RoundVideoSettingsFormatter {
         TAP_TO_FOCUS -> R.string.RVDescTapToFocus
         RECORDING_START_DELAY -> R.string.RVDescStartDelay
         else -> 0
+    }
+
+    fun formatRowDescription(
+        key: String?,
+        isAutomatic: Boolean,
+        prefs: SharedPreferences,
+        support: RoundVideoCameraSupportQuery?,
+        automaticConfig: RecordingConfig,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String {
+        val resId = descriptionResFor(key)
+        if (resId == 0 || key == null) return ""
+        val base = strings.getString(resId)
+        val quality = if (isAutomatic) {
+            null
+        } else {
+            prefs.getString(QUALITY, RoundVideoPreferences.DEFAULT_QUALITY)
+        }
+        val fps = if (isAutomatic) {
+            automaticConfig.frameRate
+        } else {
+            prefs.getInt(FPS, RoundVideoPreferences.DEFAULT_FPS)
+        }
+        val selectedValue = if (isAutomatic) {
+            automaticOptionValueFor(key, automaticConfig)
+        } else {
+            storedOptionValueFor(key, prefs)
+        }
+        return when (support?.rowCameraScope(key, quality, fps, selectedValue)) {
+            RoundVideoCameraScope.REAR_ONLY -> "$base\n${strings.getString(R.string.RVScopeRearOnly)}"
+            RoundVideoCameraScope.FRONT_ONLY -> "$base\n${strings.getString(R.string.RVScopeFrontOnly)}"
+            else -> base
+        }
+    }
+
+    private fun automaticOptionValueFor(key: String, config: RecordingConfig): String? = when (key) {
+        EXPOSURE_MODE -> config.exposureMode.name
+        EXPOSURE_STEPS -> config.exposureCompensationSteps.toString()
+        AE_PRIORITY -> config.aePriority.name
+        MANUAL_ISO -> config.manualIso.toString()
+        MANUAL_EXPOSURE_US -> config.manualExposureTimeUs.toString()
+        ANTIBANDING -> config.antibanding.name
+        FOCUS -> config.focus.name
+        MANUAL_FOCUS_DISTANCE -> RoundVideoPreferenceSanitizer.formatFocusDistanceOption(config.manualFocusDistance)
+        ZOOM -> RoundVideoPreferenceSanitizer.formatZoomOption(config.zoomRatio)
+        OPTICAL_STABILIZATION -> config.opticalStabilization.name
+        STABILIZATION -> config.stabilization.name
+        NOISE -> config.noiseReduction.name
+        EDGE -> config.edgeEnhancement.name
+        TONEMAP -> config.tonemap.name
+        COLOR_CORRECTION -> config.colorCorrection.name
+        AWB -> config.awb.name
+        COLOR_TEMPERATURE -> config.colorTemperatureKelvin.toString()
+        DISTORTION -> config.distortionCorrection.name
+        SHADING -> config.lensShading.name
+        ABERRATION -> config.aberrationCorrection.name
+        HOT_PIXEL -> config.hotPixelCorrection.name
+        else -> null
+    }
+
+    private fun storedOptionValueFor(key: String, prefs: SharedPreferences): String? = when (key) {
+        EXPOSURE_MODE -> prefs.getString(EXPOSURE_MODE, "AUTO")
+        EXPOSURE_STEPS -> prefs.getInt(EXPOSURE_STEPS, RoundVideoPreferences.DEFAULT_EXPOSURE_STEPS).toString()
+        AE_PRIORITY -> prefs.getString(AE_PRIORITY, RoundVideoPreferences.DEFAULT_AE_PRIORITY.name)
+        MANUAL_ISO -> prefs.getInt(MANUAL_ISO, 400).toString()
+        MANUAL_EXPOSURE_US -> prefs.getInt(MANUAL_EXPOSURE_US, 10_000).toString()
+        ANTIBANDING -> prefs.getString(ANTIBANDING, RoundVideoPreferences.DEFAULT_ANTIBANDING.name)
+        FOCUS -> prefs.getString(FOCUS, RoundVideoPreferences.DEFAULT_FOCUS.name)
+        MANUAL_FOCUS_DISTANCE -> RoundVideoPreferenceSanitizer.formatFocusDistanceOption(
+            java.lang.Float.intBitsToFloat(prefs.getInt(MANUAL_FOCUS_DISTANCE, java.lang.Float.floatToIntBits(0f))),
+        )
+        ZOOM -> RoundVideoPreferenceSanitizer.formatZoomOption(
+            java.lang.Float.intBitsToFloat(
+                prefs.getInt(ZOOM, java.lang.Float.floatToIntBits(RoundVideoPreferences.DEFAULT_ZOOM)),
+            ),
+        )
+        OPTICAL_STABILIZATION -> prefs.getString(OPTICAL_STABILIZATION, RoundVideoPreferences.DEFAULT_OPTICAL_STABILIZATION.name)
+        STABILIZATION -> prefs.getString(STABILIZATION, RoundVideoPreferences.DEFAULT_STABILIZATION.name)
+        NOISE -> prefs.getString(NOISE, RoundVideoPreferences.DEFAULT_NOISE.name)
+        EDGE -> prefs.getString(EDGE, RoundVideoPreferences.DEFAULT_EDGE.name)
+        TONEMAP -> prefs.getString(TONEMAP, RoundVideoPreferences.DEFAULT_TONEMAP.name)
+        COLOR_CORRECTION -> prefs.getString(COLOR_CORRECTION, RoundVideoPreferences.DEFAULT_COLOR_CORRECTION.name)
+        AWB -> prefs.getString(AWB, RoundVideoPreferences.DEFAULT_AWB.name)
+        COLOR_TEMPERATURE -> prefs.getInt(COLOR_TEMPERATURE, 5000).toString()
+        DISTORTION -> prefs.getString(DISTORTION, "FAST")
+        SHADING -> prefs.getString(SHADING, "FAST")
+        ABERRATION -> prefs.getString(ABERRATION, "FAST")
+        HOT_PIXEL -> prefs.getString(HOT_PIXEL, "FAST")
+        else -> null
     }
 
     fun enumLabelResFor(value: String?): Int = when (value) {
@@ -700,13 +791,20 @@ internal object RoundVideoSettingsFormatter {
         labels: Array<String>,
         values: Array<String>,
         support: RoundVideoCameraSupportQuery?,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
     ): Pair<Array<String>, Array<String>> {
         require(labels.size == values.size) { "Unequal choices" }
         val availableLabels = ArrayList<String>(labels.size)
         val availableValues = ArrayList<String>(values.size)
         for (i in values.indices) {
             if (support == null || support.optionAvailable(key, values[i])) {
-                availableLabels.add(labels[i])
+                val baseLabel = labels[i]
+                val displayLabel = when (support?.optionCameraScope(key, values[i])) {
+                    RoundVideoCameraScope.REAR_ONLY -> strings.formatString(R.string.RVChoiceRearOnly, baseLabel)
+                    RoundVideoCameraScope.FRONT_ONLY -> strings.formatString(R.string.RVChoiceFrontOnly, baseLabel)
+                    else -> baseLabel
+                }
+                availableLabels.add(displayLabel)
                 availableValues.add(values[i])
             }
         }

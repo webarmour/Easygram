@@ -1042,7 +1042,13 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     cell.setEnabled(rowEditable, null)
                     cell.setTextAndCheck(row.title, checkedFor(row.key), true)
                     val description = container.getChildAt(1) as TextView
-                    description.text = getString(RoundVideoSettingsFormatter.descriptionResFor(row.key))
+                    description.text = RoundVideoSettingsFormatter.formatRowDescription(
+                        key = row.key,
+                        isAutomatic = automatic(),
+                        prefs = prefs(),
+                        support = cameraSupportQuery,
+                        automaticConfig = automaticConfig,
+                    )
                     description.alpha = if (rowEditable) 1f else 0.5f
                 }
                 ACTION -> {
@@ -1057,7 +1063,13 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     cell.isEnabled = rowEditable
                     cell.setTextAndValue(row.title, valueFor(row.key, prefs()), true)
                     val description = container.getChildAt(1) as TextView
-                    description.text = getString(RoundVideoSettingsFormatter.descriptionResFor(row.key))
+                    description.text = RoundVideoSettingsFormatter.formatRowDescription(
+                        key = row.key,
+                        isAutomatic = automatic(),
+                        prefs = prefs(),
+                        support = cameraSupportQuery,
+                        automaticConfig = automaticConfig,
+                    )
                     description.alpha = if (rowEditable) 1f else 0.5f
                 }
             }

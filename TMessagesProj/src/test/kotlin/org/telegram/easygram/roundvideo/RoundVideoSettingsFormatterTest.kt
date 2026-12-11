@@ -490,6 +490,60 @@ class RoundVideoSettingsFormatterTest {
         )
     }
 
+    @Test
+    fun cameraScopeAnnotations_appearInRowDescriptionAndChoiceLabelsOnlyForSingleCamera() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit()
+            .putString(OPTICAL_STABILIZATION, "ON")
+            .putString(STABILIZATION, "VIDEO")
+            .apply()
+        val autoConfig = RecordingMode.Auto.preferredConfig
+        val support = FakeCameraSupportQuery(
+            optionScopes = mapOf(
+                (STABILIZATION to "PREVIEW") to RoundVideoCameraScope.REAR_ONLY,
+                (STABILIZATION to "VIDEO") to RoundVideoCameraScope.BOTH,
+                (STABILIZATION to "OFF") to RoundVideoCameraScope.FRONT_ONLY,
+            ),
+            rowScopes = mapOf(
+                OPTICAL_STABILIZATION to RoundVideoCameraScope.REAR_ONLY,
+                OVERSAMPLE_SOURCE to RoundVideoCameraScope.FRONT_ONLY,
+                STABILIZATION to RoundVideoCameraScope.BOTH,
+            ),
+        )
+
+        // Row descriptions append scope line only when single-camera.
+        assertEquals(
+            "str:${R.string.RVDescOpticalStabilization}\nstr:${R.string.RVScopeRearOnly}",
+            RoundVideoSettingsFormatter.formatRowDescription(OPTICAL_STABILIZATION, false, prefs, support, autoConfig, strings),
+        )
+        assertEquals(
+            "str:${R.string.RVDescOversampleSource}\nstr:${R.string.RVScopeFrontOnly}",
+            RoundVideoSettingsFormatter.formatRowDescription(OVERSAMPLE_SOURCE, false, prefs, support, autoConfig, strings),
+        )
+        assertEquals(
+            "str:${R.string.RVDescStabilization}",
+            RoundVideoSettingsFormatter.formatRowDescription(STABILIZATION, false, prefs, support, autoConfig, strings),
+        )
+
+        // Picker choice labels tag only single-camera options.
+        val (labels, values) = RoundVideoSettingsFormatter.filterAvailableChoices(
+            STABILIZATION,
+            arrayOf("Preview", "Video", "Off"),
+            arrayOf("PREVIEW", "VIDEO", "OFF"),
+            support,
+            strings,
+        )
+        assertArrayEquals(
+            arrayOf(
+                "fmt:${R.string.RVChoiceRearOnly}:[Preview]",
+                "Video",
+                "fmt:${R.string.RVChoiceFrontOnly}:[Off]",
+            ),
+            labels,
+        )
+        assertArrayEquals(arrayOf("PREVIEW", "VIDEO", "OFF"), values)
+    }
+
     private class FakeStringResolver : RoundVideoStringResolver {
         override fun getString(resId: Int): String = "str:$resId"
         override fun formatString(resId: Int, vararg args: Any): String = "fmt:$resId:${args.contentToString()}"
@@ -498,6 +552,8 @@ class RoundVideoSettingsFormatterTest {
     private class FakeCameraSupportQuery(
         private val supportedOptions: Map<String, Set<String>> = emptyMap(),
         private val unavailableRows: Set<String> = emptySet(),
+        private val optionScopes: Map<Pair<String, String>, RoundVideoCameraScope> = emptyMap(),
+        private val rowScopes: Map<String, RoundVideoCameraScope> = emptyMap(),
         private val canHoldFpsPredicate: (Int) -> Boolean = { true },
         private val canOversamplePredicate: (String?, Int) -> Boolean = { _, _ -> true },
         private val canPortraitBokehPredicate: (String?, Int) -> Boolean = { _, _ -> true },
@@ -512,6 +568,16 @@ class RoundVideoSettingsFormatterTest {
         }
 
         override fun rowAvailable(key: String): Boolean = !unavailableRows.contains(key)
+
+        override fun optionCameraScope(key: String, value: String): RoundVideoCameraScope =
+            optionScopes[key to value] ?: RoundVideoCameraScope.BOTH
+
+        override fun rowCameraScope(
+            key: String,
+            quality: String?,
+            fps: Int,
+            selectedValue: String?,
+        ): RoundVideoCameraScope = rowScopes[key] ?: RoundVideoCameraScope.BOTH
 
         override fun firstSupported(key: String, fallback: String, vararg candidates: String): String =
             candidates.firstOrNull { optionAvailable(key, it) } ?: fallback
