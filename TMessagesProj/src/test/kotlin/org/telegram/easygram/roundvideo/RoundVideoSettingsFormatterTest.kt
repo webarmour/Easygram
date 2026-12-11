@@ -46,6 +46,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.GL_SHARPENING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOLD_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOT_PIXEL
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.INSTANT_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.I_FRAME_INTERVAL
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LIVE_PREVIEW
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LOW_LIGHT_BOOST
@@ -57,18 +58,24 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.NOISE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OPTICAL_STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OVERSAMPLE_SOURCE
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.PORTRAIT_BOKEH
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.TAP_TO_FOCUS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TONEMAP
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.TORCH_ENABLED
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_BITRATE_MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_QP_MAX
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ZOOM
+import org.telegram.easygram.roundvideo.ui.RoundVideoSettingRowKind
 import org.telegram.easygram.roundvideo.ui.RoundVideoSettingsFormatter
+import org.telegram.easygram.roundvideo.ui.RoundVideoSettingsSchema
 import org.telegram.easygram.roundvideo.ui.RoundVideoStringResolver
+import org.telegram.easygram.roundvideo.ui.RoundVideoValueClickAction
 import org.telegram.messenger.R
 import java.util.Locale
 
@@ -88,7 +95,8 @@ class RoundVideoSettingsFormatterTest {
             COLOR_TEMPERATURE, OVERSAMPLE_SOURCE, DOWNSCALE_FILTER, GL_SHARPENING,
             I_FRAME_INTERVAL, VIDEO_BITRATE_MODE, ENCODER_MAX_COMPLEXITY, ENCODER_OPERATING_RATE,
             VIDEO_QP_MAX, AUDIO_SOURCE, AUDIO_CHANNELS, AUDIO_BITRATE, AUDIO_NOISE_SUPPRESSOR,
-            AUDIO_AUTO_GAIN_CONTROL, RECORDING_START_DELAY,
+            AUDIO_AUTO_GAIN_CONTROL, PORTRAIT_BOKEH, INSTANT_ZOOM, TORCH_ENABLED, TAP_TO_FOCUS,
+            RECORDING_START_DELAY,
         )
         for (key in allKeys) {
             assertNotEquals("Expected non-zero description res for $key", 0, RoundVideoSettingsFormatter.descriptionResFor(key))
@@ -224,6 +232,16 @@ class RoundVideoSettingsFormatterTest {
         prefs.edit().putString(AUDIO_SOURCE, "UNPROCESSED").apply()
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, AUDIO_NOISE_SUPPRESSOR, false, prefs, allSupported))
         assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, AUDIO_AUTO_GAIN_CONTROL, false, prefs, allSupported))
+
+        // PORTRAIT_BOKEH requires API 30+, INSTANT_ZOOM requires API 34+, TAP_TO_FOCUS disabled in MANUAL focus.
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(29, false, PORTRAIT_BOKEH, false, prefs, allSupported))
+        assertTrue(RoundVideoSettingsFormatter.isRowEditable(30, false, PORTRAIT_BOKEH, false, prefs, allSupported))
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(33, false, INSTANT_ZOOM, false, prefs, allSupported))
+        assertTrue(RoundVideoSettingsFormatter.isRowEditable(34, false, INSTANT_ZOOM, false, prefs, allSupported))
+        prefs.edit().putString(FOCUS, "CONTINUOUS_VIDEO").apply()
+        assertTrue(RoundVideoSettingsFormatter.isRowEditable(28, false, TAP_TO_FOCUS, false, prefs, allSupported))
+        prefs.edit().putString(FOCUS, "MANUAL").apply()
+        assertFalse(RoundVideoSettingsFormatter.isRowEditable(28, false, TAP_TO_FOCUS, false, prefs, allSupported))
     }
 
     @Test
@@ -236,9 +254,13 @@ class RoundVideoSettingsFormatterTest {
         assertTrue(RoundVideoSettingsFormatter.isRowChecked(HOLD_FPS, false, prefs, allSupported, autoConfig))
         assertTrue(RoundVideoSettingsFormatter.isRowChecked(FACE_AWARE_METERING, false, prefs, allSupported, autoConfig))
         assertTrue(RoundVideoSettingsFormatter.isRowChecked(ENCODER_OPERATING_RATE, false, prefs, allSupported, autoConfig))
+        assertTrue(RoundVideoSettingsFormatter.isRowChecked(INSTANT_ZOOM, false, prefs, allSupported, autoConfig))
+        assertTrue(RoundVideoSettingsFormatter.isRowChecked(TAP_TO_FOCUS, false, prefs, allSupported, autoConfig))
         assertFalse(RoundVideoSettingsFormatter.isRowChecked(FACE_AWARE_EXPOSURE, false, prefs, allSupported, autoConfig))
         assertFalse(RoundVideoSettingsFormatter.isRowChecked(LOW_LIGHT_BOOST, false, prefs, allSupported, autoConfig))
         assertFalse(RoundVideoSettingsFormatter.isRowChecked(OVERSAMPLE_SOURCE, false, prefs, allSupported, autoConfig))
+        assertFalse(RoundVideoSettingsFormatter.isRowChecked(PORTRAIT_BOKEH, false, prefs, allSupported, autoConfig))
+        assertFalse(RoundVideoSettingsFormatter.isRowChecked(TORCH_ENABLED, false, prefs, allSupported, autoConfig))
 
         // Hardware restrictions override stored true values.
         prefs.edit()
@@ -359,6 +381,115 @@ class RoundVideoSettingsFormatterTest {
         assertEquals(4, RoundVideoSettingsFormatter.selectedChoiceIndex(QUALITY, RoundVideoSettingsFormatter.QUALITIES, prefs))
     }
 
+    @Test
+    fun settingsSchema_everyGroupHasHeaderAndNoteAndAll55KeysAreUniqueWithMatchingListeners() {
+        val sections = RoundVideoSettingsSchema.sections
+        assertEquals(9, sections.size)
+
+        for (section in sections) {
+            assertNotEquals("Section header must be non-zero", 0, section.headerResId)
+            assertNotEquals("Section explanation note must be non-zero", 0, section.noteResId)
+            assertTrue("Section must contain at least one setting", section.items.isNotEmpty())
+        }
+
+        val items = RoundVideoSettingsSchema.allItems
+        assertEquals(55, items.size)
+
+        val seenKeys = HashSet<String>()
+        val seenValueActions = HashSet<RoundVideoValueClickAction>()
+        val prefs = InMemorySharedPreferences()
+        val allSupported = FakeCameraSupportQuery()
+        val autoConfig = RecordingMode.Auto.preferredConfig
+
+        for (item in items) {
+            assertTrue("Duplicate setting key in schema: ${item.key}", seenKeys.add(item.key))
+            assertNotEquals("Missing title res for ${item.key}", 0, item.titleResId)
+            assertNotEquals(
+                "Missing description res for ${item.key}",
+                0,
+                RoundVideoSettingsFormatter.descriptionResFor(item.key),
+            )
+
+            when (item.kind) {
+                RoundVideoSettingRowKind.VALUE -> {
+                    val action = RoundVideoSettingsSchema.valueClickActionFor(item.key)
+                    assertTrue("Missing click action for VALUE row ${item.key}", action != null)
+                    assertTrue(
+                        "Duplicate click action $action for VALUE row ${item.key}",
+                        seenValueActions.add(action!!),
+                    )
+                    val manualText = RoundVideoSettingsFormatter.formatManualValue(
+                        item.key,
+                        prefs,
+                        200L,
+                        30,
+                        strings,
+                        Locale.US,
+                    )
+                    val autoText = if (item.key == QUALITY) {
+                        // android.util.Size.getWidth()/getHeight() is not mocked in plain JVM unit tests.
+                        RoundVideoSettingsFormatter.formatAutomaticQuality(640, 640)
+                    } else {
+                        RoundVideoSettingsFormatter.formatAutomaticValue(
+                            item.key,
+                            autoConfig,
+                            200L,
+                            30,
+                            strings,
+                            Locale.US,
+                        )
+                    }
+                    assertTrue("Manual value formatter returned empty for ${item.key}", manualText.isNotEmpty())
+                    assertTrue("Automatic value formatter returned empty for ${item.key}", autoText.isNotEmpty())
+                }
+                RoundVideoSettingRowKind.CHECK -> {
+                    assertEquals(
+                        "CHECK row ${item.key} must not map to a VALUE click action",
+                        null,
+                        RoundVideoSettingsSchema.valueClickActionFor(item.key),
+                    )
+                    if (item.key != LIVE_PREVIEW) {
+                        val togglePrefs = InMemorySharedPreferences().apply {
+                            // Ensure dependent switches (e.g. FACE_AWARE_EXPOSURE) have prerequisites met.
+                            edit().putBoolean(FACE_AWARE_METERING, true).apply()
+                        }
+                        val fallback = RoundVideoSettingsFormatter.checkFallbackFor(item.key)
+                        val initial = RoundVideoSettingsFormatter.isRowChecked(
+                            item.key,
+                            false,
+                            togglePrefs,
+                            allSupported,
+                            autoConfig,
+                        )
+                        assertEquals("Initial checked state mismatch for ${item.key}", fallback, initial)
+                        togglePrefs.edit().putBoolean(item.key, !initial).apply()
+                        val toggled = RoundVideoSettingsFormatter.isRowChecked(
+                            item.key,
+                            false,
+                            togglePrefs,
+                            allSupported,
+                            autoConfig,
+                        )
+                        assertEquals("Toggling ${item.key} did not flip checked state", !initial, toggled)
+                    }
+                }
+            }
+        }
+
+        // Bijection check: every RoundVideoValueClickAction enum constant is bound to a VALUE row.
+        assertEquals(
+            "Every RoundVideoValueClickAction must be bound to exactly one VALUE row",
+            RoundVideoValueClickAction.values().toSet(),
+            seenValueActions,
+        )
+
+        // Verify combined Video Quality group note includes both the group summary and duration cap.
+        assertEquals(
+            "str:${R.string.RVGroupNoteVideoQuality}\n\nstr:${R.string.RVDurationCapInfo}str:${R.string.RVDurationSizeInfo}",
+            RoundVideoSettingsFormatter.formatVideoQualityGroupNote(30, strings),
+        )
+    }
+
     private class FakeStringResolver : RoundVideoStringResolver {
         override fun getString(resId: Int): String = "str:$resId"
         override fun formatString(resId: Int, vararg args: Any): String = "fmt:$resId:${args.contentToString()}"
@@ -369,6 +500,7 @@ class RoundVideoSettingsFormatterTest {
         private val unavailableRows: Set<String> = emptySet(),
         private val canHoldFpsPredicate: (Int) -> Boolean = { true },
         private val canOversamplePredicate: (String?, Int) -> Boolean = { _, _ -> true },
+        private val canPortraitBokehPredicate: (String?, Int) -> Boolean = { _, _ -> true },
         private val prewarmAvailable: Boolean = true,
         private val multipleCameras: Boolean = true,
         private val faceMeteringAvailable: Boolean = true,
@@ -386,6 +518,7 @@ class RoundVideoSettingsFormatterTest {
 
         override fun canHoldFps(fps: Int): Boolean = canHoldFpsPredicate(fps)
         override fun canOversampleSource(quality: String?, fps: Int): Boolean = canOversamplePredicate(quality, fps)
+        override fun canPortraitBokeh(quality: String?, fps: Int): Boolean = canPortraitBokehPredicate(quality, fps)
         override fun isPrewarmAvailable(): Boolean = prewarmAvailable
         override fun hasMultipleCameras(): Boolean = multipleCameras
         override fun isFaceMeteringAvailable(): Boolean = faceMeteringAvailable

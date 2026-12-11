@@ -54,6 +54,12 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         fun onRecordingPaused(videoFile: File, durationMs: Long)
         fun onVideoNoteReady(videoFile: File, durationMs: Long)
         fun onMaxFileSizeReached() {}
+        fun onCameraStateChanged(
+            isFront: Boolean,
+            flashAvailable: Boolean,
+            torchActive: Boolean,
+            tapToFocusAvailable: Boolean,
+        ) {}
         fun onCancelled()
         fun onError(exception: Exception)
     }
@@ -96,6 +102,10 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
     private var lastDispatchedZoomRatio: Float = Float.NaN
     private var zoomDispatchPending: Boolean = false
     private var zoomCameraRole: CameraRole? = null
+    private var lastNotifiedIsFront: Boolean? = null
+    private var lastNotifiedFlashAvailable: Boolean? = null
+    private var lastNotifiedTorchActive: Boolean? = null
+    private var lastNotifiedTapToFocusAvailable: Boolean? = null
 
     private val dispatchZoom = Runnable {
         zoomDispatchPending = false
@@ -256,6 +266,10 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         maxZoomRatio = 1f
         lastDispatchedZoomRatio = Float.NaN
         zoomCameraRole = null
+        lastNotifiedIsFront = null
+        lastNotifiedFlashAvailable = null
+        lastNotifiedTorchActive = null
+        lastNotifiedTapToFocusAvailable = null
 
         val recordingMode = RoundVideoPreferences.recordingMode(applicationContext)
         val startDelayMs = RoundVideoPreferences.recordingStartDelayMs(applicationContext)
@@ -384,6 +398,20 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         activeRecorder.switchCamera()
     }
 
+    fun setTorchEnabled(enabled: Boolean) {
+        requireMainThread()
+        val activeRecorder = recorder
+        if (activeRecorder == null || completion != Completion.NONE) return
+        activeRecorder.setTorchEnabled(enabled)
+    }
+
+    fun focusAt(normalizedX: Float, normalizedY: Float) {
+        requireMainThread()
+        val activeRecorder = recorder
+        if (activeRecorder == null || completion != Completion.NONE) return
+        activeRecorder.focusAt(normalizedX, normalizedY)
+    }
+
     /**
      * Absolute zoom ratio. Preserve the latest gesture target while commands are coalesced.
      */
@@ -470,6 +498,26 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
             RoundVideoPreferences.setLastCameraWasRear(
                 applicationContext,
                 state.activeCameraRole == CameraRole.REAR_WIDE
+            )
+        }
+        val isFront = state.activeCameraRole != CameraRole.REAR_WIDE
+        val flashAvailable = state.capabilities.flashAvailable
+        val torchActive = state.torchActive
+        val tapToFocusAvailable = state.capabilities.tapToFocusAvailable
+        if (isFront != lastNotifiedIsFront ||
+            flashAvailable != lastNotifiedFlashAvailable ||
+            torchActive != lastNotifiedTorchActive ||
+            tapToFocusAvailable != lastNotifiedTapToFocusAvailable
+        ) {
+            lastNotifiedIsFront = isFront
+            lastNotifiedFlashAvailable = flashAvailable
+            lastNotifiedTorchActive = torchActive
+            lastNotifiedTapToFocusAvailable = tapToFocusAvailable
+            listener.onCameraStateChanged(
+                isFront = isFront,
+                flashAvailable = flashAvailable,
+                torchActive = torchActive,
+                tapToFocusAvailable = tapToFocusAvailable,
             )
         }
         cameraReadyForStart = state.cameraReady && !state.isBusy &&

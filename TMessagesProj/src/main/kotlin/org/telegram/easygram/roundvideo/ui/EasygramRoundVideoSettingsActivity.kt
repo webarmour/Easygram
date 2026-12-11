@@ -56,57 +56,10 @@ import io.github.webarmour.videomessagerecorder.camera.VideoBitrateModeSetting
 import org.telegram.easygram.roundvideo.RoundVideoCameraSupport
 import org.telegram.easygram.roundvideo.RoundVideoCameraSupportQuery
 import org.telegram.easygram.roundvideo.RoundVideoPreferences
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.ABERRATION
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_LOCK
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_PRIORITY
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.ANTIBANDING
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_BITRATE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_CHANNELS
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AUDIO_SOURCE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AWB
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.AWB_LOCK
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.BITRATE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.COLOR_CORRECTION
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.COLOR_TEMPERATURE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.CONCURRENT_PREWARM_FPS
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.DISTORTION
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.DOWNSCALE_FILTER
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.EDGE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENABLE_CONCURRENT_PREWARM
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENCODER_MAX_COMPLEXITY
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.ENCODER_OPERATING_RATE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.EXPOSURE_MODE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.EXPOSURE_STEPS
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.FACE_AWARE_EXPOSURE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.FACE_AWARE_METERING
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.FOCUS
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.FPS
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.GL_SHARPENING
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOLD_FPS
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOT_PIXEL
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.I_FRAME_INTERVAL
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LIVE_PREVIEW
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.LOW_LIGHT_BOOST
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.MANUAL_EXPOSURE_US
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.MANUAL_FOCUS_DISTANCE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.MANUAL_ISO
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MAX_DURATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.NOISE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.OPTICAL_STABILIZATION
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.OVERSAMPLE_SOURCE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.TONEMAP
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_BITRATE_MODE
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_QP_MAX
-import org.telegram.easygram.roundvideo.RoundVideoPreferences.ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoSizeLimitRiskAnalyzer
 import org.telegram.easygram.roundvideo.SizeLimitRiskAssessment
 import org.telegram.easygram.roundvideo.SizeLimitRiskLevel
@@ -177,72 +130,23 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     private fun createRows() {
         rows.clear()
-        addHeader(getString(R.string.RVHeaderPreview))
-        addCheck(LIVE_PREVIEW, getString(R.string.RVLivePreview))
-        addHeader(getString(R.string.RVHeaderMode))
-        addValue(MODE, getString(R.string.RVMode))
-        if (currentSizeRisk.hasWarning) {
-            rows.add(Row(WARNING, SIZE_RISK_WARNING, ""))
+        for (section in RoundVideoSettingsSchema.sections) {
+            addHeader(getString(section.headerResId))
+            for (item in section.items) {
+                when (item.kind) {
+                    RoundVideoSettingRowKind.CHECK -> addCheck(item.key, getString(item.titleResId))
+                    RoundVideoSettingRowKind.VALUE -> addValue(item.key, getString(item.titleResId))
+                }
+            }
+            if (section.includeSizeRiskBanner && currentSizeRisk.hasWarning) {
+                rows.add(Row(WARNING, SIZE_RISK_WARNING, ""))
+            }
+            if (section.isDurationLimitNote) {
+                rows.add(Row(NOTE, LIMIT_INFO, ""))
+            } else {
+                rows.add(Row(NOTE, null, getString(section.noteResId)))
+            }
         }
-        addHeader(getString(R.string.RVHeaderCamera))
-        addCheck(REMEMBER_LAST_CAMERA, getString(R.string.RVRememberCamera))
-        addHeader(getString(R.string.RVHeaderPrewarm))
-        addCheck(ENABLE_CONCURRENT_PREWARM, getString(R.string.RVEnableConcurrentPrewarm))
-        addValue(CONCURRENT_PREWARM_FPS, getString(R.string.RVConcurrentPrewarmFps))
-        addHeader(getString(R.string.RVHeaderVideoQuality))
-        addValue(QUALITY, getString(R.string.RVQuality))
-        addValue(FPS, getString(R.string.RVFps))
-        addValue(BITRATE, getString(R.string.RVBitrate))
-        addCheck(OVERSAMPLE_SOURCE, getString(R.string.RVOversampleSource))
-        addHeader(getString(R.string.RVHeaderDuration))
-        addValue(MAX_DURATION, getString(R.string.RVDuration))
-        rows.add(Row(NOTE, LIMIT_INFO, ""))
-        addHeader(getString(R.string.RVHeaderLightFocus))
-        addCheck(LOW_LIGHT_BOOST, getString(R.string.RVLowLight))
-        addCheck(HOLD_FPS, getString(R.string.RVHoldFps))
-        addValue(AE_PRIORITY, getString(R.string.RVAePriority))
-        addValue(EXPOSURE_MODE, getString(R.string.RVExposureMode))
-        addCheck(AE_LOCK, getString(R.string.RVAeLock))
-        addCheck(AWB_LOCK, getString(R.string.RVAwbLock))
-        addCheck(FACE_AWARE_METERING, getString(R.string.RVFaceAwareMetering))
-        addCheck(FACE_AWARE_EXPOSURE, getString(R.string.RVFaceAwareExposure))
-        addValue(EXPOSURE_STEPS, getString(R.string.RVExposureSteps))
-        addValue(AWB, getString(R.string.RVAwb))
-        addValue(FOCUS, getString(R.string.RVFocus))
-        addValue(MANUAL_ISO, getString(R.string.RVIso))
-        addValue(MANUAL_EXPOSURE_US, getString(R.string.RVShutter))
-        addValue(MANUAL_FOCUS_DISTANCE, getString(R.string.RVFocusDistance))
-        addValue(ANTIBANDING, getString(R.string.RVAntibanding))
-        addValue(ZOOM, getString(R.string.RVZoom))
-        addHeader(getString(R.string.RVHeaderProcessing))
-        addCheck(REAR_GL_ZOOM, getString(R.string.RVRearGlZoom))
-        addValue(DOWNSCALE_FILTER, getString(R.string.RVDownscaleFilter))
-        addValue(GL_SHARPENING, getString(R.string.RVGlSharpening))
-        addValue(NOISE, getString(R.string.RVNoise))
-        addValue(STABILIZATION, getString(R.string.RVStabilization))
-        addValue(OPTICAL_STABILIZATION, getString(R.string.RVOpticalStabilization))
-        addValue(EDGE, getString(R.string.RVEdge))
-        addValue(COLOR_CORRECTION, getString(R.string.RVColorCorrection))
-        addValue(TONEMAP, getString(R.string.RVTonemap))
-        addValue(HOT_PIXEL, getString(R.string.RVHotPixel))
-        addValue(SHADING, getString(R.string.RVShading))
-        addValue(DISTORTION, getString(R.string.RVDistortion))
-        addValue(ABERRATION, getString(R.string.RVAberration))
-        addValue(COLOR_TEMPERATURE, getString(R.string.RVColorTemperature))
-        addHeader(getString(R.string.RVHeaderEncoder))
-        addValue(I_FRAME_INTERVAL, getString(R.string.RVIFrameInterval))
-        addValue(VIDEO_BITRATE_MODE, getString(R.string.RVVideoBitrateMode))
-        addCheck(ENCODER_MAX_COMPLEXITY, getString(R.string.RVEncoderMaxComplexity))
-        addCheck(ENCODER_OPERATING_RATE, getString(R.string.RVEncoderOperatingRate))
-        addValue(VIDEO_QP_MAX, getString(R.string.RVVideoQpMax))
-        addHeader(getString(R.string.RVHeaderAudio))
-        addValue(AUDIO_SOURCE, getString(R.string.RVAudioSource))
-        addValue(AUDIO_CHANNELS, getString(R.string.RVAudioChannels))
-        addValue(AUDIO_BITRATE, getString(R.string.RVAudioBitrate))
-        addCheck(AUDIO_NOISE_SUPPRESSOR, getString(R.string.RVAudioNoiseSuppressor))
-        addCheck(AUDIO_AUTO_GAIN_CONTROL, getString(R.string.RVAudioAutoGainControl))
-        addHeader(getString(R.string.RVHeaderStart))
-        addValue(RECORDING_START_DELAY, getString(R.string.RVStartDelay))
         rows.add(Row(ACTION, RESET, getString(R.string.RVReset)))
         rows.add(Row(NOTE, INFO, getString(R.string.RVInfo)))
     }
@@ -297,6 +201,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             resourcesProvider = resourceProvider,
             onSwitchCamera = { previewController?.switchCamera() },
             onClose = { setLivePreviewEnabled(false) },
+            onTapFocus = { nx, ny -> previewController?.focusAt(nx, ny) },
         ).apply {
             visibility = View.GONE
             setSwitchCameraState(
@@ -330,6 +235,8 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             (state.cameraSwitchAvailable || !state.cameraReady)
         val switchEnabled = state.cameraReady && !state.isBusy && !state.isSwitchingCamera
         floating.setSwitchCameraState(visible = canSwitch, enabled = switchEnabled)
+        floating.tapToFocusEnabled = state.cameraReady && !state.isBusy &&
+            state.tapToFocusEnabled && state.tapToFocusAvailable
 
         val statusText = when {
             !state.running -> ""
@@ -466,27 +373,13 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         support = cameraSupportQuery,
     )
 
-    private fun refresh(notifyOnRiskIncrease: Boolean = false) {
-        val previousRisk = currentSizeRisk
+    private fun refresh() {
+        val previousHasWarning = currentSizeRisk.hasWarning
         currentSizeRisk = recomputeSizeRisk(parentActivity)
-        if (previousRisk.hasWarning != currentSizeRisk.hasWarning) {
+        if (previousHasWarning != currentSizeRisk.hasWarning) {
             createRows()
         }
         adapter?.notifyDataSetChanged()
-        if (notifyOnRiskIncrease &&
-            RoundVideoSizeLimitRiskAnalyzer.shouldNotifyOnChange(previousRisk, currentSizeRisk)
-        ) {
-            showSizeRiskBulletin(currentSizeRisk)
-        }
-    }
-
-    private fun showSizeRiskBulletin(assessment: SizeLimitRiskAssessment) {
-        val title = RoundVideoSettingsFormatter.formatSizeLimitRiskTitle(assessment)
-        val subtitle = RoundVideoSettingsFormatter.formatSizeLimitRiskBulletinSubtitle(assessment)
-        if (title.isEmpty()) return
-        BulletinFactory.of(this)
-            .createSimpleBulletin(R.raw.info, title, subtitle)
-            .show()
     }
 
     private fun onRowClicked(position: Int) {
@@ -504,36 +397,43 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             val fallback = RoundVideoSettingsFormatter.checkFallbackFor(key)
             p.edit().putBoolean(key, !p.getBoolean(key, fallback)).apply()
             RoundVideoPreferences.sanitizePreferences(context, cameraSupport)
-            refresh(notifyOnRiskIncrease = true)
+            refresh()
             notifyPreviewSettingsChanged(key)
             return
         }
-        when (key) {
-            MODE -> choose(
+        if (row.type == ACTION) {
+            if (key == RESET) {
+                showReset()
+            }
+            return
+        }
+        val action = RoundVideoSettingsSchema.valueClickActionFor(key) ?: return
+        val handled: Unit = when (action) {
+            RoundVideoValueClickAction.MODE -> choose(
                 key,
                 getString(R.string.RVHeaderMode),
                 arrayOf(getString(R.string.RVAutomatic), getString(R.string.RVManualSettings)),
                 arrayOf("false", "true"),
             )
-            QUALITY -> choose(
+            RoundVideoValueClickAction.QUALITY -> choose(
                 key,
                 row.title,
                 RoundVideoSettingsFormatter.QUALITY_LABELS,
                 RoundVideoSettingsFormatter.QUALITIES,
             )
-            FPS -> choose(
+            RoundVideoValueClickAction.FPS -> choose(
                 key,
                 row.title,
                 arrayOf("24 FPS", "30 FPS", "60 FPS"),
                 arrayOf("24", "30", "60"),
             )
-            CONCURRENT_PREWARM_FPS -> choose(
+            RoundVideoValueClickAction.CONCURRENT_PREWARM_FPS -> choose(
                 key,
                 row.title,
                 arrayOf("15 FPS", "30 FPS", "60 FPS"),
                 arrayOf("15", "30", "60"),
             )
-            BITRATE -> choose(
+            RoundVideoValueClickAction.BITRATE -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -544,7 +444,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("500000", "1000000", "1500000", "2000000"),
             )
-            MAX_DURATION -> {
+            RoundVideoValueClickAction.MAX_DURATION -> {
                 val maximum = RoundVideoPreferences.maxAllowedDurationSeconds(context)
                 val allowedSeconds = intArrayOf(5, 10, 15, 20, 25, 30, 45, 60)
                     .filter { it <= maximum }
@@ -556,15 +456,15 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     Array(allowedSeconds.size) { allowedSeconds[it].toString() },
                 )
             }
-            AE_PRIORITY -> chooseEnums(key, row.title, AePrioritySetting.values())
-            EXPOSURE_MODE -> chooseEnums(key, row.title, ExposureMode.values())
-            MANUAL_ISO -> choose(
+            RoundVideoValueClickAction.AE_PRIORITY -> chooseEnums(key, row.title, AePrioritySetting.values())
+            RoundVideoValueClickAction.EXPOSURE_MODE -> chooseEnums(key, row.title, ExposureMode.values())
+            RoundVideoValueClickAction.MANUAL_ISO -> choose(
                 key,
                 row.title,
                 arrayOf("ISO 100", "ISO 200", "ISO 400", "ISO 800", "ISO 1600", "ISO 3200"),
                 arrayOf("100", "200", "400", "800", "1600", "3200"),
             )
-            MANUAL_EXPOSURE_US -> choose(
+            RoundVideoValueClickAction.MANUAL_EXPOSURE_US -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -578,15 +478,15 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("1000", "2000", "4000", "8000", "10000", "16667", "33333"),
             )
-            EXPOSURE_STEPS -> choose(
+            RoundVideoValueClickAction.EXPOSURE_STEPS -> choose(
                 key,
                 row.title,
                 arrayOf("−7", "−6", "−5", "−4", "−3", "−2", "−1", "0", "+1", "+2", "+3"),
                 arrayOf("-7", "-6", "-5", "-4", "-3", "-2", "-1", "0", "1", "2", "3"),
             )
-            AWB -> chooseEnums(key, row.title, AwbSetting.values())
-            FOCUS -> chooseEnums(key, row.title, FocusSetting.values())
-            MANUAL_FOCUS_DISTANCE -> choose(
+            RoundVideoValueClickAction.AWB -> chooseEnums(key, row.title, AwbSetting.values())
+            RoundVideoValueClickAction.FOCUS -> chooseEnums(key, row.title, FocusSetting.values())
+            RoundVideoValueClickAction.MANUAL_FOCUS_DISTANCE -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -599,8 +499,8 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("0", "0.5", "1", "2", "5", "10"),
             )
-            ANTIBANDING -> chooseEnums(key, row.title, AntibandingSetting.values())
-            ZOOM -> choose(
+            RoundVideoValueClickAction.ANTIBANDING -> chooseEnums(key, row.title, AntibandingSetting.values())
+            RoundVideoValueClickAction.ZOOM -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -612,24 +512,24 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("0.8", "1.0", "1.2", "1.5", "2.0"),
             )
-            NOISE -> chooseEnums(key, row.title, NoiseReductionSetting.values())
-            STABILIZATION -> chooseEnums(key, row.title, StabilizationSetting.values())
-            OPTICAL_STABILIZATION -> chooseEnums(key, row.title, OpticalStabilizationSetting.values())
-            EDGE -> chooseEnums(key, row.title, EdgeSetting.values())
-            COLOR_CORRECTION -> chooseEnums(key, row.title, ColorCorrectionSetting.values())
-            TONEMAP -> chooseEnums(key, row.title, TonemapSetting.values())
-            HOT_PIXEL -> chooseEnums(key, row.title, HotPixelSetting.values())
-            SHADING -> chooseEnums(key, row.title, ShadingSetting.values())
-            DISTORTION -> chooseEnums(key, row.title, DistortionCorrectionSetting.values())
-            ABERRATION -> chooseEnums(key, row.title, AberrationCorrectionSetting.values())
-            COLOR_TEMPERATURE -> choose(
+            RoundVideoValueClickAction.NOISE -> chooseEnums(key, row.title, NoiseReductionSetting.values())
+            RoundVideoValueClickAction.STABILIZATION -> chooseEnums(key, row.title, StabilizationSetting.values())
+            RoundVideoValueClickAction.OPTICAL_STABILIZATION -> chooseEnums(key, row.title, OpticalStabilizationSetting.values())
+            RoundVideoValueClickAction.EDGE -> chooseEnums(key, row.title, EdgeSetting.values())
+            RoundVideoValueClickAction.COLOR_CORRECTION -> chooseEnums(key, row.title, ColorCorrectionSetting.values())
+            RoundVideoValueClickAction.TONEMAP -> chooseEnums(key, row.title, TonemapSetting.values())
+            RoundVideoValueClickAction.HOT_PIXEL -> chooseEnums(key, row.title, HotPixelSetting.values())
+            RoundVideoValueClickAction.SHADING -> chooseEnums(key, row.title, ShadingSetting.values())
+            RoundVideoValueClickAction.DISTORTION -> chooseEnums(key, row.title, DistortionCorrectionSetting.values())
+            RoundVideoValueClickAction.ABERRATION -> chooseEnums(key, row.title, AberrationCorrectionSetting.values())
+            RoundVideoValueClickAction.COLOR_TEMPERATURE -> choose(
                 key,
                 row.title,
                 arrayOf("2700 K", "3200 K", "4000 K", "5000 K", "5600 K", "6500 K", "7500 K"),
                 arrayOf("2700", "3200", "4000", "5000", "5600", "6500", "7500"),
             )
-            DOWNSCALE_FILTER -> chooseEnums(key, row.title, DownscaleFilterSetting.values())
-            GL_SHARPENING -> choose(
+            RoundVideoValueClickAction.DOWNSCALE_FILTER -> chooseEnums(key, row.title, DownscaleFilterSetting.values())
+            RoundVideoValueClickAction.GL_SHARPENING -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -644,14 +544,14 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("0", "10", "20", "30", "40", "50", "70", "100"),
             )
-            I_FRAME_INTERVAL -> choose(
+            RoundVideoValueClickAction.I_FRAME_INTERVAL -> choose(
                 key,
                 row.title,
                 RoundVideoSettingsFormatter.secondsLabels(1, 2, 3, 5),
                 arrayOf("1", "2", "3", "5"),
             )
-            VIDEO_BITRATE_MODE -> chooseEnums(key, row.title, VideoBitrateModeSetting.values())
-            VIDEO_QP_MAX -> choose(
+            RoundVideoValueClickAction.VIDEO_BITRATE_MODE -> chooseEnums(key, row.title, VideoBitrateModeSetting.values())
+            RoundVideoValueClickAction.VIDEO_QP_MAX -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -662,8 +562,8 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("0", "36", "40", "44"),
             )
-            AUDIO_SOURCE -> chooseEnums(key, row.title, AudioSourceSetting.values())
-            AUDIO_CHANNELS -> choose(
+            RoundVideoValueClickAction.AUDIO_SOURCE -> chooseEnums(key, row.title, AudioSourceSetting.values())
+            RoundVideoValueClickAction.AUDIO_CHANNELS -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -672,7 +572,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("1", "2"),
             )
-            AUDIO_BITRATE -> choose(
+            RoundVideoValueClickAction.AUDIO_BITRATE -> choose(
                 key,
                 row.title,
                 arrayOf(
@@ -683,9 +583,9 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 ),
                 arrayOf("64000", "96000", "128000", "192000"),
             )
-            RECORDING_START_DELAY -> showDelay()
-            RESET -> showReset()
+            RoundVideoValueClickAction.RECORDING_START_DELAY -> showDelay()
         }
+        return handled
     }
 
     private fun <T : Enum<T>> chooseEnums(key: String, title: String, choices: Array<T>) {
@@ -715,7 +615,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             if (index < 0 || index >= selectableValues.size) return@setItems
             RoundVideoSettingsFormatter.saveChoice(prefs(), key, selectableValues[index])
             RoundVideoPreferences.sanitizePreferences(parentActivity, cameraSupport)
-            refresh(notifyOnRiskIncrease = true)
+            refresh()
         }
         showDialog(builder.create())
     }
@@ -803,17 +703,6 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1),
         )
 
-        val liveWarningBanner = SizeRiskBannerView(context, inDialog = true).apply {
-            bind(currentSizeRisk)
-        }
-        root.addView(
-            liveWarningBanner,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-
         val maxListHeightPx = (context.resources.displayMetrics.heightPixels * 0.36f)
             .toInt()
             .coerceAtLeast(AndroidUtilities.dp(180f))
@@ -837,8 +726,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     }
                     RoundVideoSettingsFormatter.saveChoice(prefs(), key, selectableValues[i])
                     RoundVideoPreferences.sanitizePreferences(parentActivity, cameraSupport)
-                    refresh(notifyOnRiskIncrease = false)
-                    liveWarningBanner.bind(currentSizeRisk)
+                    refresh()
                     notifyPreviewSettingsChanged(key)
                 }
             }
@@ -975,7 +863,6 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     private inner class SizeRiskBannerView(
         context: Context,
-        private val inDialog: Boolean,
     ) : FrameLayout(context) {
 
         private val card: LinearLayout
@@ -985,9 +872,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
         init {
             val horizontalPad = AndroidUtilities.dp(16f)
-            val topPad = AndroidUtilities.dp(if (inDialog) 10f else 4f)
-            val bottomPad = AndroidUtilities.dp(if (inDialog) 4f else 12f)
-            setPadding(horizontalPad, topPad, horizontalPad, bottomPad)
+            setPadding(horizontalPad, AndroidUtilities.dp(4f), horizontalPad, AndroidUtilities.dp(12f))
 
             card = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1057,11 +942,6 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 SizeLimitRiskLevel.HIGH -> Theme.getColor(Theme.key_text_RedRegular, resourceProvider)
                 else -> Theme.getColor(Theme.key_color_orange, resourceProvider)
             }
-            val bodyColorKey = if (inDialog) {
-                Theme.key_dialogTextBlack
-            } else {
-                Theme.key_windowBackgroundWhiteBlackText
-            }
             card.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = AndroidUtilities.dp(12f).toFloat()
@@ -1070,7 +950,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             }
             iconView.colorFilter = PorterDuffColorFilter(accentColor, PorterDuff.Mode.MULTIPLY)
             titleView.setTextColor(accentColor)
-            bodyView.setTextColor(Theme.getColor(bodyColorKey, resourceProvider))
+            bodyView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider))
             titleView.text = RoundVideoSettingsFormatter.formatSizeLimitRiskTitle(assessment)
             bodyView.text = RoundVideoSettingsFormatter.formatSizeLimitRiskBody(assessment)
         }
@@ -1093,7 +973,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             val view: View = when (type) {
                 HEADER -> HeaderCell(context)
                 NOTE -> TextInfoPrivacyCell(context)
-                WARNING -> SizeRiskBannerView(context, inDialog = false)
+                WARNING -> SizeRiskBannerView(context)
                 else -> {
                     val cell: View = if (type == CHECK) {
                         TextCheckCell(context)
@@ -1148,7 +1028,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     if (LIMIT_INFO == row.key) {
                         val maxSec = RoundVideoPreferences.maxAllowedDurationSeconds(parentActivity)
                         (holder.itemView as TextInfoPrivacyCell).setText(
-                            RoundVideoSettingsFormatter.formatDurationLimitInfo(maxSec),
+                            RoundVideoSettingsFormatter.formatVideoQualityGroupNote(maxSec),
                         )
                     } else {
                         (holder.itemView as TextInfoPrivacyCell).setText(row.title)

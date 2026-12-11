@@ -14,7 +14,7 @@ import org.telegram.easygram.roundvideo.RoundVideoCameraSupportQuery
 import org.telegram.easygram.roundvideo.RoundVideoPreferences
 import org.telegram.easygram.roundvideo.SizeLimitRiskAssessment
 import org.telegram.easygram.roundvideo.SizeLimitRiskLevel
-import org.telegram.easygram.roundvideo.SizeLimitRiskReason
+import org.telegram.easygram.roundvideo.SizeLimitSensitiveSetting
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ABERRATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_LOCK
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.AE_PRIORITY
@@ -45,6 +45,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.GL_SHARPENING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOLD_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.HOT_PIXEL
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.INSTANT_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.I_FRAME_INTERVAL
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LIVE_PREVIEW
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LOW_LIGHT_BOOST
@@ -56,13 +57,16 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.NOISE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OPTICAL_STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OVERSAMPLE_SOURCE
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.PORTRAIT_BOKEH
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.TAP_TO_FOCUS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TONEMAP
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.TORCH_ENABLED
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_BITRATE_MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_QP_MAX
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ZOOM
@@ -154,6 +158,10 @@ internal object RoundVideoSettingsFormatter {
         AUDIO_BITRATE -> R.string.RVDescAudioBitrate
         AUDIO_NOISE_SUPPRESSOR -> R.string.RVDescAudioNoiseSuppressor
         AUDIO_AUTO_GAIN_CONTROL -> R.string.RVDescAudioAutoGainControl
+        PORTRAIT_BOKEH -> R.string.RVDescPortraitBokeh
+        INSTANT_ZOOM -> R.string.RVDescInstantZoom
+        TORCH_ENABLED -> R.string.RVDescTorchEnabled
+        TAP_TO_FOCUS -> R.string.RVDescTapToFocus
         RECORDING_START_DELAY -> R.string.RVDescStartDelay
         else -> 0
     }
@@ -279,51 +287,40 @@ internal object RoundVideoSettingsFormatter {
         return base + strings.getString(R.string.RVDurationSizeInfo)
     }
 
+    fun formatVideoQualityGroupNote(
+        maxAllowedSeconds: Int,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String {
+        val groupSummary = strings.getString(R.string.RVGroupNoteVideoQuality)
+        val limitInfo = formatDurationLimitInfo(maxAllowedSeconds, strings)
+        return "$groupSummary\n\n$limitInfo"
+    }
+
     fun formatSizeLimitRiskTitle(
         assessment: SizeLimitRiskAssessment,
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
     ): String = when (assessment.level) {
-        SizeLimitRiskLevel.HIGH -> strings.formatString(
-            R.string.RVSizeRiskTitleHigh,
-            assessment.targetDurationSeconds,
-        )
-        SizeLimitRiskLevel.MODERATE -> strings.formatString(
-            R.string.RVSizeRiskTitleModerate,
-            assessment.targetDurationSeconds,
-        )
+        SizeLimitRiskLevel.HIGH -> strings.getString(R.string.RVSizeRiskTitleHigh)
+        SizeLimitRiskLevel.MODERATE -> strings.getString(R.string.RVSizeRiskTitleModerate)
         SizeLimitRiskLevel.NONE -> ""
     }
 
-    fun formatSizeLimitRiskReason(
-        reason: SizeLimitRiskReason,
-        targetDurationSeconds: Int,
+    fun formatSizeLimitSensitiveSetting(
+        setting: SizeLimitSensitiveSetting,
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
-    ): String = when (reason) {
-        SizeLimitRiskReason.CQ_IGNORES_BITRATE -> strings.getString(R.string.RVSizeRiskReasonCq)
-        SizeLimitRiskReason.QP_MAX_STRICT_HIGH_LOAD -> strings.getString(R.string.RVSizeRiskReasonQpStrict)
-        SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS -> strings.getString(R.string.RVSizeRiskReasonQpEntropy)
-        SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE -> strings.getString(R.string.RVSizeRiskReasonVbrSharpening)
-        SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE -> strings.getString(R.string.RVSizeRiskReasonHighIso)
-        SizeLimitRiskReason.TIGHT_LONG_DURATION_BUDGET -> strings.formatString(
-            R.string.RVSizeRiskReasonLongDuration,
-            targetDurationSeconds,
-        )
-    }
-
-    fun formatSizeLimitRiskTip(
-        assessment: SizeLimitRiskAssessment,
-        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
-    ): String {
-        val primary = assessment.reasons.firstOrNull() ?: return ""
-        return when (primary) {
-            SizeLimitRiskReason.CQ_IGNORES_BITRATE -> strings.getString(R.string.RVSizeRiskTipCq)
-            SizeLimitRiskReason.QP_MAX_STRICT_HIGH_LOAD,
-            SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS,
-            -> strings.getString(R.string.RVSizeRiskTipQp)
-            SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE -> strings.getString(R.string.RVSizeRiskTipVbr)
-            SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE -> strings.getString(R.string.RVSizeRiskTipIso)
-            SizeLimitRiskReason.TIGHT_LONG_DURATION_BUDGET -> strings.getString(R.string.RVSizeRiskTipLong)
-        }
+    ): String = when (setting) {
+        SizeLimitSensitiveSetting.BITRATE_MODE -> strings.getString(R.string.RVSizeRiskSettingBitrateMode)
+        SizeLimitSensitiveSetting.VIDEO_QP_MAX -> strings.getString(R.string.RVSizeRiskSettingQpMax)
+        SizeLimitSensitiveSetting.GL_SHARPENING -> strings.getString(R.string.RVSizeRiskSettingGlSharpening)
+        SizeLimitSensitiveSetting.NOISE_REDUCTION -> strings.getString(R.string.RVSizeRiskSettingNoise)
+        SizeLimitSensitiveSetting.EDGE_ENHANCEMENT -> strings.getString(R.string.RVSizeRiskSettingEdge)
+        SizeLimitSensitiveSetting.VIDEO_BITRATE -> strings.getString(R.string.RVSizeRiskSettingBitrate)
+        SizeLimitSensitiveSetting.FPS -> strings.getString(R.string.RVSizeRiskSettingFps)
+        SizeLimitSensitiveSetting.QUALITY -> strings.getString(R.string.RVSizeRiskSettingQuality)
+        SizeLimitSensitiveSetting.MANUAL_ISO -> strings.getString(R.string.RVSizeRiskSettingIso)
+        SizeLimitSensitiveSetting.I_FRAME_INTERVAL -> strings.getString(R.string.RVSizeRiskSettingIFrame)
+        SizeLimitSensitiveSetting.AUDIO_BITRATE -> strings.getString(R.string.RVSizeRiskSettingAudioBitrate)
+        SizeLimitSensitiveSetting.MAX_DURATION -> strings.getString(R.string.RVSizeRiskSettingDuration)
     }
 
     fun formatSizeLimitRiskBody(
@@ -331,23 +328,10 @@ internal object RoundVideoSettingsFormatter {
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
     ): String {
         if (!assessment.hasWarning) return ""
-        val lines = ArrayList<String>(assessment.reasons.size + 1)
-        for (reason in assessment.reasons) {
-            lines.add(formatSizeLimitRiskReason(reason, assessment.targetDurationSeconds, strings))
+        val items = assessment.sensitiveSettings.joinToString(", ") { setting ->
+            formatSizeLimitSensitiveSetting(setting, strings)
         }
-        val tip = formatSizeLimitRiskTip(assessment, strings)
-        if (tip.isNotEmpty()) {
-            lines.add(tip)
-        }
-        return lines.joinToString("\n")
-    }
-
-    fun formatSizeLimitRiskBulletinSubtitle(
-        assessment: SizeLimitRiskAssessment,
-        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
-    ): String {
-        val primary = assessment.reasons.firstOrNull() ?: return ""
-        return formatSizeLimitRiskReason(primary, assessment.targetDurationSeconds, strings)
+        return strings.formatString(R.string.RVSizeRiskBody, items)
     }
 
     fun sharpeningLabel(
@@ -379,7 +363,11 @@ internal object RoundVideoSettingsFormatter {
 
     fun checkFallbackFor(key: String?): Boolean {
         if (FACE_AWARE_EXPOSURE == key) return false
-        return HOLD_FPS == key || FACE_AWARE_METERING == key || ENCODER_OPERATING_RATE == key
+        return HOLD_FPS == key ||
+            FACE_AWARE_METERING == key ||
+            ENCODER_OPERATING_RATE == key ||
+            INSTANT_ZOOM == key ||
+            TAP_TO_FOCUS == key
     }
 
     fun isRowEditable(
@@ -415,6 +403,13 @@ internal object RoundVideoSettingsFormatter {
             val currentQuality = prefs.getString(QUALITY, RoundVideoPreferences.DEFAULT_QUALITY)
             return support != null && support.canOversampleSource(currentQuality, currentFps)
         }
+        if (PORTRAIT_BOKEH == key) {
+            if (sdkInt < 30) return false
+            val currentQuality = prefs.getString(QUALITY, RoundVideoPreferences.DEFAULT_QUALITY)
+            return support != null && support.canPortraitBokeh(currentQuality, currentFps)
+        }
+        if (INSTANT_ZOOM == key && sdkInt < 34) return false
+        if (TAP_TO_FOCUS == key && "MANUAL" == prefs.getString(FOCUS, "CONTINUOUS_VIDEO")) return false
         if (VIDEO_QP_MAX == key) {
             if (sdkInt < 31) return false
             val bitrateMode = prefs.getString(VIDEO_BITRATE_MODE, RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name)
@@ -510,6 +505,25 @@ internal object RoundVideoSettingsFormatter {
             if (REAR_GL_ZOOM == key && (support == null || !support.rowAvailable(REAR_GL_ZOOM))) {
                 return false
             }
+            if (PORTRAIT_BOKEH == key && (
+                    support == null || !support.canPortraitBokeh(
+                        prefs.getString(QUALITY, RoundVideoPreferences.DEFAULT_QUALITY),
+                        prefs.getInt(FPS, 30),
+                    )
+                    )
+            ) {
+                return false
+            }
+            if ((INSTANT_ZOOM == key || TORCH_ENABLED == key) && (support == null || !support.rowAvailable(key))) {
+                return false
+            }
+            if (TAP_TO_FOCUS == key && (
+                    support == null || !support.rowAvailable(TAP_TO_FOCUS) ||
+                        "MANUAL" == prefs.getString(FOCUS, "CONTINUOUS_VIDEO")
+                    )
+            ) {
+                return false
+            }
             val fallback = checkFallbackFor(key)
             return prefs.getBoolean(key, fallback)
         }
@@ -526,6 +540,11 @@ internal object RoundVideoSettingsFormatter {
             ENCODER_OPERATING_RATE -> automaticConfig.encoderOperatingRate
             AUDIO_NOISE_SUPPRESSOR -> automaticConfig.audioNoiseSuppressor
             AUDIO_AUTO_GAIN_CONTROL -> automaticConfig.audioAutoGainControl
+            PORTRAIT_BOKEH -> automaticConfig.portraitBokeh
+            INSTANT_ZOOM -> automaticConfig.instantZoom
+            TORCH_ENABLED -> automaticConfig.torchEnabled
+            TAP_TO_FOCUS -> automaticConfig.tapToFocusEnabled
+            REAR_GL_ZOOM -> automaticConfig.enableRearGlZoom
             REMEMBER_LAST_CAMERA -> prefs.getBoolean(REMEMBER_LAST_CAMERA, false)
             else -> false
         }

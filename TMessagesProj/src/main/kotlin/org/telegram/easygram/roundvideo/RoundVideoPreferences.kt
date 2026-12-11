@@ -100,6 +100,10 @@ object RoundVideoPreferences {
     const val AUDIO_CHANNELS = "audio_channels"
     const val AUDIO_NOISE_SUPPRESSOR = "audio_noise_suppressor"
     const val AUDIO_AUTO_GAIN_CONTROL = "audio_auto_gain_control"
+    const val PORTRAIT_BOKEH = "portrait_bokeh"
+    const val INSTANT_ZOOM = "instant_zoom"
+    const val TORCH_ENABLED = "torch_enabled"
+    const val TAP_TO_FOCUS = "tap_to_focus"
 
     const val DEFAULT_MAX_DURATION_SECONDS = 60
     const val DEFAULT_RECORDING_START_DELAY_MS = 200
@@ -120,6 +124,10 @@ object RoundVideoPreferences {
     const val DEFAULT_AUDIO_CHANNELS = 1
     const val DEFAULT_AUDIO_NOISE_SUPPRESSOR = false
     const val DEFAULT_AUDIO_AUTO_GAIN_CONTROL = false
+    const val DEFAULT_PORTRAIT_BOKEH = false
+    const val DEFAULT_INSTANT_ZOOM = true
+    const val DEFAULT_TORCH_ENABLED = false
+    const val DEFAULT_TAP_TO_FOCUS = true
 
     // Defaults for new Easygram installs (existing SharedPreferences always take precedence).
     // Resetting CustomRecorder options also returns to these defaults.
@@ -160,6 +168,14 @@ object RoundVideoPreferences {
     @JvmStatic
     fun setLastCameraWasRear(context: Context, rear: Boolean) {
         prefs(context).edit().putBoolean(LAST_CAMERA_REAR, rear).apply()
+    }
+
+    @JvmStatic
+    fun isTapToFocusEnabled(context: Context): Boolean {
+        if (isAutomatic(context)) return DEFAULT_TAP_TO_FOCUS
+        val p = prefs(context)
+        val focus = fromPref(p, FOCUS, FocusSetting::class.java, DEFAULT_FOCUS)
+        return focus != FocusSetting.MANUAL && p.getBoolean(TAP_TO_FOCUS, DEFAULT_TAP_TO_FOCUS)
     }
 
     @JvmStatic
@@ -303,6 +319,15 @@ object RoundVideoPreferences {
         val audioAutoGainControl = p.getBoolean(AUDIO_AUTO_GAIN_CONTROL, DEFAULT_AUDIO_AUTO_GAIN_CONTROL) &&
             audioSource != AudioSourceSetting.UNPROCESSED &&
             support.rowAvailable(AUDIO_AUTO_GAIN_CONTROL)
+        val portraitBokeh = p.getBoolean(PORTRAIT_BOKEH, DEFAULT_PORTRAIT_BOKEH) &&
+            support.canPortraitBokeh(storedQuality, requestedFps)
+        val instantZoom = p.getBoolean(INSTANT_ZOOM, DEFAULT_INSTANT_ZOOM) &&
+            support.rowAvailable(INSTANT_ZOOM)
+        val torchEnabled = p.getBoolean(TORCH_ENABLED, DEFAULT_TORCH_ENABLED) &&
+            support.rowAvailable(TORCH_ENABLED)
+        val tapToFocusEnabled = p.getBoolean(TAP_TO_FOCUS, DEFAULT_TAP_TO_FOCUS) &&
+            focus != FocusSetting.MANUAL &&
+            support.rowAvailable(TAP_TO_FOCUS)
 
         Log.i(
             "RoundVideoDiag",
@@ -320,7 +345,9 @@ object RoundVideoPreferences {
                 " downscale=$downscaleFilter glSharp=$glSharpeningPercent%" +
                 " iFrame=${iFrameIntervalSeconds}s bitrateMode=$videoBitrateMode" +
                 " maxComplexity=$encoderMaxComplexity opRate=$encoderOperatingRate qpMax=$videoQpMax" +
-                " audioSource=$audioSource ch=$audioChannels ns=$audioNoiseSuppressor agc=$audioAutoGainControl",
+                " audioSource=$audioSource ch=$audioChannels ns=$audioNoiseSuppressor agc=$audioAutoGainControl" +
+                " bokeh=$portraitBokeh (avail=${support.canPortraitBokeh(storedQuality, requestedFps)})" +
+                " instantZoom=$instantZoom torch=$torchEnabled tapToFocus=$tapToFocusEnabled",
         )
 
         val customConfig = RecordingConfig(
@@ -379,6 +406,10 @@ object RoundVideoPreferences {
             audioChannels = audioChannels,
             audioNoiseSuppressor = audioNoiseSuppressor,
             audioAutoGainControl = audioAutoGainControl,
+            portraitBokeh = portraitBokeh,
+            instantZoom = instantZoom,
+            torchEnabled = torchEnabled,
+            tapToFocusEnabled = tapToFocusEnabled,
         )
         Log.i("RoundVideoDiag", "Built RecordingConfig=$customConfig")
         return RecordingMode.Custom(customConfig)
@@ -441,6 +472,10 @@ object RoundVideoPreferences {
         if (!p.contains(AUDIO_CHANNELS)) e.putInt(AUDIO_CHANNELS, DEFAULT_AUDIO_CHANNELS)
         if (!p.contains(AUDIO_NOISE_SUPPRESSOR)) e.putBoolean(AUDIO_NOISE_SUPPRESSOR, DEFAULT_AUDIO_NOISE_SUPPRESSOR)
         if (!p.contains(AUDIO_AUTO_GAIN_CONTROL)) e.putBoolean(AUDIO_AUTO_GAIN_CONTROL, DEFAULT_AUDIO_AUTO_GAIN_CONTROL)
+        if (!p.contains(PORTRAIT_BOKEH)) e.putBoolean(PORTRAIT_BOKEH, DEFAULT_PORTRAIT_BOKEH)
+        if (!p.contains(INSTANT_ZOOM)) e.putBoolean(INSTANT_ZOOM, DEFAULT_INSTANT_ZOOM)
+        if (!p.contains(TORCH_ENABLED)) e.putBoolean(TORCH_ENABLED, DEFAULT_TORCH_ENABLED)
+        if (!p.contains(TAP_TO_FOCUS)) e.putBoolean(TAP_TO_FOCUS, DEFAULT_TAP_TO_FOCUS)
         e.putBoolean(KEY_DEFAULTS_INITIALIZED, true).apply()
     }
 

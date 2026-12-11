@@ -85,6 +85,10 @@ internal data class RoundVideoConfigSnapshot(
     val audioChannels: Int,
     val audioNoiseSuppressor: Boolean,
     val audioAutoGainControl: Boolean,
+    val portraitBokeh: Boolean = RoundVideoPreferences.DEFAULT_PORTRAIT_BOKEH,
+    val instantZoom: Boolean = RoundVideoPreferences.DEFAULT_INSTANT_ZOOM,
+    val torchEnabled: Boolean = RoundVideoPreferences.DEFAULT_TORCH_ENABLED,
+    val tapToFocusEnabled: Boolean = RoundVideoPreferences.DEFAULT_TAP_TO_FOCUS,
     val cfgDiffFull: String,
 ) {
     /** Analytics-safe (<= 100 chars) diff against Easygram's default settings. */
@@ -201,6 +205,10 @@ internal data class RoundVideoConfigSnapshot(
             .append(" foc=").append(shortToken(focus))
             .append(" ab=").append(shortToken(antibanding))
             .append(" z=").append(zoomWire)
+            .append(" iz=").append(b(instantZoom))
+            .append(" tr=").append(b(torchEnabled))
+            .append(" ttf=").append(b(tapToFocusEnabled))
+            .append(" bk=").append(b(portraitBokeh))
         if (exposureMode == "manual") {
             sb.append(" iso=").append(manualIso)
                 .append(" sh=").append(manualExposureUs)
@@ -296,6 +304,10 @@ internal data class RoundVideoConfigSnapshot(
                 audioChannels = cfg.audioChannels,
                 audioNoiseSuppressor = cfg.audioNoiseSuppressor,
                 audioAutoGainControl = cfg.audioAutoGainControl,
+                portraitBokeh = cfg.portraitBokeh,
+                instantZoom = cfg.instantZoom,
+                torchEnabled = cfg.torchEnabled,
+                tapToFocusEnabled = cfg.tapToFocusEnabled,
                 cfgDiffFull = diff,
             )
         }
@@ -477,6 +489,18 @@ internal data class RoundVideoConfigSnapshot(
             }
             if (cfg.enableRearGlZoom) {
                 diffs.add("glz=1")
+            }
+            if (cfg.portraitBokeh != RoundVideoPreferences.DEFAULT_PORTRAIT_BOKEH) {
+                diffs.add("bokeh=${b(cfg.portraitBokeh)}")
+            }
+            if (cfg.instantZoom != RoundVideoPreferences.DEFAULT_INSTANT_ZOOM) {
+                diffs.add("iz=${b(cfg.instantZoom)}")
+            }
+            if (cfg.torchEnabled != RoundVideoPreferences.DEFAULT_TORCH_ENABLED) {
+                diffs.add("torch=${b(cfg.torchEnabled)}")
+            }
+            if (cfg.tapToFocusEnabled != RoundVideoPreferences.DEFAULT_TAP_TO_FOCUS) {
+                diffs.add("ttf=${b(cfg.tapToFocusEnabled)}")
             }
             if (cfg.noiseReduction != RoundVideoPreferences.DEFAULT_NOISE) {
                 diffs.add("nr=${shortToken(cfg.noiseReduction.name)}")

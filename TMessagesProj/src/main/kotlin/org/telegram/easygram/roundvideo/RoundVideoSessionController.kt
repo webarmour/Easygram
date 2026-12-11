@@ -18,6 +18,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.Toast
 import org.telegram.easygram.telemetry.RoundVideoSessionMetrics
 import org.telegram.messenger.AndroidUtilities
@@ -34,6 +35,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Coordinates Easygram's custom round-video recording session (`video-message-recorder.aar`)
@@ -60,6 +62,9 @@ class RoundVideoSessionController(
 
         fun prepareUiForCustomCamera(fromPaused: Boolean, cameraFile: File): TextureView
         fun onCustomCameraReady()
+        fun onCustomCameraFlashState(isFront: Boolean, flashAvailable: Boolean, torchActive: Boolean) {}
+        fun onTapToFocusVisual(normalizedX: Float, normalizedY: Float) {}
+        fun onClearTapToFocusVisual() {}
         fun releasePreviewPlayer()
         fun cancelZoomTransition()
         fun cancelZoomAndResetPinchState()
@@ -93,6 +98,12 @@ class RoundVideoSessionController(
     private var effectId: Long = 0L
     private var stars: Long = 0L
     private var maxDurationMs: Long = DEFAULT_MAX_DURATION_MS
+    private var activeFlashAvailable: Boolean = false
+    private var activeTapToFocusAvailable: Boolean = false
+    private var tapCandidate: Boolean = false
+    private var tapDownX: Float = 0f
+    private var tapDownY: Float = 0f
+    private val touchSlopPx: Int = ViewConfiguration.get(host.context).scaledTouchSlop
 
     private val maxDurationStop = Runnable {
         if (recorder != null && host.isRecording && !finishing) {
@@ -105,6 +116,16 @@ class RoundVideoSessionController(
 
     val hasActiveSession: Boolean
         get() = recorder != null || recordedFile != null || finishing
+
+    val isActiveFlashAvailable: Boolean
+        get() = recorder != null && activeFlashAvailable
+
+    fun setTorchEnabled(enabled: Boolean): Boolean {
+        val activeRecorder = recorder ?: return false
+        if (!activeFlashAvailable) return false
+        activeRecorder.setTorchEnabled(enabled)
+        return true
+    }
 
     /** Hot-path helper for `InstantCameraView.onDraw` — zero allocations. */
     fun progressDenominatorMs(): Float {
@@ -133,12 +154,14 @@ class RoundVideoSessionController(
     fun onSwitchCameraClicked(): Boolean {
         val activeRecorder = recorder ?: return false
         host.cancelZoomAndResetPinchState()
+        host.onClearTapToFocusVisual()
         activeRecorder.switchCamera()
         return true
     }
 
     fun switchCameraIfActive(): Boolean {
         val activeRecorder = recorder ?: return false
+        host.onClearTapToFocusVisual()
         activeRecorder.switchCamera()
         return true
     }
@@ -172,6 +195,60 @@ class RoundVideoSessionController(
             // Any touch down interrupts an in-progress release animation.
             host.cancelZoomTransition()
         }
+    }
+
+    fun onTouchDown(ev: MotionEvent, cameraContainer: View) {
+        onTouchDown()
+        if (recorder == null) {
+            tapCandidate = false
+            return
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            tapCandidate = shouldInterceptTouchCoords(
+                x = ev.x,
+                y = ev.y,
+                containerX = cameraContainer.x,
+                containerY = cameraContainer.y,
+                containerWidth = cameraContainer.width,
+                containerHeight = cameraContainer.height,
+            )
+            tapDownX = ev.x
+            tapDownY = ev.y
+        } else {
+            // Multi-touch (e.g. pinch-to-zoom) cancels single-tap focus.
+            tapCandidate = false
+        }
+    }
+
+    fun onTouchMove(ev: MotionEvent) {
+        if (!tapCandidate) return
+        if (ev.pointerCount > 1 ||
+            hypot((ev.x - tapDownX).toDouble(), (ev.y - tapDownY).toDouble()) > touchSlopPx
+        ) {
+            tapCandidate = false
+        }
+    }
+
+    fun onTouchUp(ev: MotionEvent, cameraContainer: View): Boolean {
+        val wasTap = tapCandidate
+        tapCandidate = false
+        if (!wasTap || ev.actionMasked != MotionEvent.ACTION_UP) return false
+        val activeRecorder = recorder ?: return false
+        if (!host.isRecording || !activeTapToFocusAvailable ||
+            !RoundVideoPreferences.isTapToFocusEnabled(host.context)
+        ) {
+            return false
+        }
+        val width = cameraContainer.width.toFloat()
+        val height = cameraContainer.height.toFloat()
+        if (width <= 0f || height <= 0f) return false
+        val nx = ((ev.x - cameraContainer.x) / width).coerceIn(0f, 1f)
+        val ny = ((ev.y - cameraContainer.y) / height).coerceIn(0f, 1f)
+        val distSq = (nx - 0.5f) * (nx - 0.5f) + (ny - 0.5f) * (ny - 0.5f)
+        if (distSq > 0.25f) return false
+        activeRecorder.focusAt(nx, ny)
+        host.onTapToFocusVisual(nx, ny)
+        return true
     }
 
     /**
@@ -269,6 +346,9 @@ class RoundVideoSessionController(
         stopState = 0
         sessionEverRecorded = false
         sessionHadPause = false
+        activeFlashAvailable = false
+        activeTapToFocusAvailable = false
+        tapCandidate = false
         val metrics = RoundVideoSessionMetrics()
         sessionMetrics = metrics
 
@@ -341,6 +421,17 @@ class RoundVideoSessionController(
                     if (recorder != null && host.isRecording && !finishing) {
                         send(2, true, 0, 0, 0, 0L, 0L)
                     }
+                }
+
+                override fun onCameraStateChanged(
+                    isFront: Boolean,
+                    flashAvailable: Boolean,
+                    torchActive: Boolean,
+                    tapToFocusAvailable: Boolean,
+                ) {
+                    activeFlashAvailable = flashAvailable
+                    activeTapToFocusAvailable = tapToFocusAvailable
+                    host.onCustomCameraFlashState(isFront, flashAvailable, torchActive)
                 }
 
                 override fun onCancelled() {

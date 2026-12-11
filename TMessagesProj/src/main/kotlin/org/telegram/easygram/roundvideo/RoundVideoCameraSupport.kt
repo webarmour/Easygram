@@ -24,6 +24,7 @@ import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.util.Log
+import android.util.Size
 import java.util.Arrays
 import kotlin.math.abs
 import kotlin.math.max
@@ -163,7 +164,11 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                     " unprocessedAudio=$unprocessedAudioSupported" +
                     " stereoAudio=$stereoAudioSupported" +
                     " audioNs=$audioNoiseSuppressorAvailable" +
-                    " audioAgc=$audioAutoGainControlAvailable"
+                    " audioAgc=$audioAutoGainControlAvailable" +
+                    " bokehMax30=${canPortraitBokeh("MAX", 30)}" +
+                    " instantZoom=${optionAvailable("instant_zoom", "true")}" +
+                    " torch=${optionAvailable("torch_enabled", "true")}" +
+                    " tapToFocus=${optionAvailable("tap_to_focus", "true")}"
             )
         }
     }
@@ -311,6 +316,50 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
         return true
     }
 
+    /**
+     * Returns true if at least one selected camera advertises
+     * `CONTROL_EXTENDED_SCENE_MODE_BOKEH_CONTINUOUS` (API 30+) and exposes a `SurfaceTexture`
+     * size fitting the capability's `maxStreamingSize` at [fps], matching the library's
+     * `CameraUtils.cameraSupportsPortraitBokeh`.
+     */
+    override fun canPortraitBokeh(quality: String?, fps: Int): Boolean {
+        if (Build.VERSION.SDK_INT < 30 || cameras.isEmpty()) return false
+        val targetShortSide = qualityMinSidePx(quality ?: "MAX")
+        if (targetShortSide <= 0) return false
+        for (c in cameras) {
+            val maxStreaming = continuousBokehMaxStreamingSize(c) ?: continue
+            val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: continue
+            val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: continue
+            if (sizes.isEmpty()) continue
+            val widths = IntArray(sizes.size)
+            val heights = IntArray(sizes.size)
+            val durations = LongArray(sizes.size)
+            for (i in sizes.indices) {
+                val s = sizes[i]
+                widths[i] = s.width
+                heights[i] = s.height
+                durations[i] = try {
+                    map.getOutputMinFrameDuration(SurfaceTexture::class.java, s)
+                } catch (_: Throwable) {
+                    0L
+                }
+            }
+            if (supportsBokehFromSizes(
+                    targetShortSide = targetShortSide,
+                    targetFps = fps,
+                    maxStreamWidth = maxStreaming.width,
+                    maxStreamHeight = maxStreaming.height,
+                    widths = widths,
+                    heights = heights,
+                    minFrameDurationsNs = durations,
+                )
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
     override fun rowAvailable(key: String): Boolean {
         if (key == "enable_concurrent_prewarm") return isPrewarmAvailable()
         if (key == "concurrent_prewarm_fps") {
@@ -341,6 +390,8 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
             "audio_channels" -> stereoAudioSupported
             "audio_noise_suppressor" -> audioNoiseSuppressorAvailable
             "audio_auto_gain_control" -> audioAutoGainControlAvailable
+            "portrait_bokeh" -> canPortraitBokeh("MAX", 30)
+            "instant_zoom", "torch_enabled", "tap_to_focus" -> optionAvailable(key, "true")
             else -> {
                 val values = allModes(key) ?: return true // Software-only settings.
                 var explicitCount = 0
@@ -499,7 +550,49 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                 key == "manual_focus_distance" ||
                 key == "exposure_mode" ||
                 key == "manual_iso" ||
-                key == "manual_exposure_us"
+                key == "manual_exposure_us" ||
+                key == "portrait_bokeh" ||
+                key == "instant_zoom" ||
+                key == "torch_enabled" ||
+                key == "tap_to_focus"
+
+        private fun continuousBokehMaxStreamingSize(c: CameraCharacteristics): Size? {
+            if (Build.VERSION.SDK_INT < 30) return null
+            val caps = c.get(CameraCharacteristics.CONTROL_AVAILABLE_EXTENDED_SCENE_MODE_CAPABILITIES)
+                ?: return null
+            for (cap in caps) {
+                if (cap.mode == CameraMetadata.CONTROL_EXTENDED_SCENE_MODE_BOKEH_CONTINUOUS) {
+                    return cap.maxStreamingSize
+                }
+            }
+            return null
+        }
+
+        internal fun supportsBokehFromSizes(
+            targetShortSide: Int,
+            targetFps: Int,
+            maxStreamWidth: Int,
+            maxStreamHeight: Int,
+            widths: IntArray,
+            heights: IntArray,
+            minFrameDurationsNs: LongArray,
+        ): Boolean {
+            if (targetShortSide <= 0 || widths.isEmpty()) return false
+            val targetFrameDurationNs = 1_000_000_000L / max(1, targetFps)
+            val maxW = max(maxStreamWidth, maxStreamHeight)
+            val maxH = min(maxStreamWidth, maxStreamHeight)
+            for (i in widths.indices) {
+                val w = widths[i]
+                val h = heights[i]
+                val fitsCap = maxW <= 0 || maxH <= 0 || (max(w, h) <= maxW && min(w, h) <= maxH)
+                if (!fitsCap) continue
+                val dur = if (i < minFrameDurationsNs.size) minFrameDurationsNs[i] else 0L
+                if (dur <= 0L || dur <= targetFrameDurationNs) {
+                    return true
+                }
+            }
+            return false
+        }
 
         internal fun qualityMinSidePx(value: String): Int = when (value) {
             "COMPACT" -> 320
@@ -836,6 +929,22 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                         if (maxFocus == null || maxFocus <= 0f) return false
                     }
                     has(c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES), mode)
+                }
+                "portrait_bokeh" -> Build.VERSION.SDK_INT >= 30 && continuousBokehMaxStreamingSize(c) != null
+                "instant_zoom" -> Build.VERSION.SDK_INT >= 34 && has(
+                    c.get(CameraCharacteristics.CONTROL_AVAILABLE_SETTINGS_OVERRIDES),
+                    CameraMetadata.CONTROL_SETTINGS_OVERRIDE_ZOOM,
+                )
+                "torch_enabled" -> c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                "tap_to_focus" -> {
+                    val maxAf = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
+                    val maxAe = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
+                    val afModes = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+                    val hasAfTap = maxAf > 0 && (
+                        has(afModes, CameraMetadata.CONTROL_AF_MODE_AUTO) ||
+                            has(afModes, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                        )
+                    hasAfTap || maxAe > 0
                 }
                 else -> true
             }

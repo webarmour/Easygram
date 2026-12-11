@@ -77,6 +77,10 @@ class RoundVideoPreferenceSanitizerTest {
         assertEquals(1, prefs.getInt(RoundVideoPreferences.AUDIO_CHANNELS, -1))
         assertFalse(prefs.getBoolean(RoundVideoPreferences.AUDIO_NOISE_SUPPRESSOR, true))
         assertFalse(prefs.getBoolean(RoundVideoPreferences.AUDIO_AUTO_GAIN_CONTROL, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.PORTRAIT_BOKEH, true))
+        assertTrue(prefs.getBoolean(RoundVideoPreferences.INSTANT_ZOOM, false))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.TORCH_ENABLED, true))
+        assertTrue(prefs.getBoolean(RoundVideoPreferences.TAP_TO_FOCUS, false))
     }
 
     @Test
@@ -529,12 +533,60 @@ class RoundVideoPreferenceSanitizerTest {
         assertEquals(36, legacyQpPrefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, -1))
     }
 
+    @Test
+    fun sanitizePreferences_enforcesCamera2BokehInstantZoomTorchAndTapFocusFallbacks() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit()
+            .putString(RoundVideoPreferences.QUALITY, "MAX")
+            .putInt(RoundVideoPreferences.FPS, 60)
+            .putString(RoundVideoPreferences.FOCUS, "CONTINUOUS_VIDEO")
+            .putBoolean(RoundVideoPreferences.PORTRAIT_BOKEH, true)
+            .putBoolean(RoundVideoPreferences.INSTANT_ZOOM, true)
+            .putBoolean(RoundVideoPreferences.TORCH_ENABLED, true)
+            .putBoolean(RoundVideoPreferences.TAP_TO_FOCUS, true)
+            .apply()
+
+        val restricted = FakeCameraSupportQuery(
+            defaultOptionAvailable = true,
+            unavailableRows = setOf(
+                RoundVideoPreferences.INSTANT_ZOOM,
+                RoundVideoPreferences.TORCH_ENABLED,
+                RoundVideoPreferences.TAP_TO_FOCUS,
+            ),
+            canPortraitBokehPredicate = { _, fps -> fps <= 30 },
+        )
+        RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, restricted)
+
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.PORTRAIT_BOKEH, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.INSTANT_ZOOM, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.TORCH_ENABLED, true))
+        assertFalse(prefs.getBoolean(RoundVideoPreferences.TAP_TO_FOCUS, true))
+
+        // Manual focus disables tap-to-focus even when hardware supports it; 30fps allows bokeh.
+        val manualFocusPrefs = InMemorySharedPreferences()
+        manualFocusPrefs.edit()
+            .putInt(RoundVideoPreferences.FPS, 30)
+            .putString(RoundVideoPreferences.FOCUS, "MANUAL")
+            .putBoolean(RoundVideoPreferences.PORTRAIT_BOKEH, true)
+            .putBoolean(RoundVideoPreferences.TAP_TO_FOCUS, true)
+            .apply()
+        val bokehAt30Support = FakeCameraSupportQuery(
+            defaultOptionAvailable = true,
+            canPortraitBokehPredicate = { _, fps -> fps <= 30 },
+        )
+        RoundVideoPreferenceSanitizer.sanitizePreferences(manualFocusPrefs, bokehAt30Support)
+
+        assertTrue(manualFocusPrefs.getBoolean(RoundVideoPreferences.PORTRAIT_BOKEH, false))
+        assertFalse(manualFocusPrefs.getBoolean(RoundVideoPreferences.TAP_TO_FOCUS, true))
+    }
+
     private class FakeCameraSupportQuery(
         private val supportedOptions: Map<String, Set<String>> = emptyMap(),
         private val unavailableRows: Set<String> = emptySet(),
         private val defaultOptionAvailable: Boolean = false,
         private val canHoldFpsPredicate: (Int) -> Boolean = { true },
         private val canOversamplePredicate: (String?, Int) -> Boolean = { _, _ -> true },
+        private val canPortraitBokehPredicate: (String?, Int) -> Boolean = { _, _ -> true },
         private val prewarmAvailable: Boolean = true,
         private val multipleCameras: Boolean = true,
         private val faceMeteringAvailable: Boolean = true,
@@ -556,6 +608,7 @@ class RoundVideoPreferenceSanitizerTest {
 
         override fun canHoldFps(fps: Int): Boolean = canHoldFpsPredicate(fps)
         override fun canOversampleSource(quality: String?, fps: Int): Boolean = canOversamplePredicate(quality, fps)
+        override fun canPortraitBokeh(quality: String?, fps: Int): Boolean = canPortraitBokehPredicate(quality, fps)
         override fun isPrewarmAvailable(): Boolean = prewarmAvailable
         override fun hasMultipleCameras(): Boolean = multipleCameras
         override fun isFaceMeteringAvailable(): Boolean = faceMeteringAvailable

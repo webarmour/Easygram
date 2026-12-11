@@ -8,6 +8,9 @@
 
 package org.telegram.easygram.roundvideo.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Outline
@@ -34,25 +37,30 @@ import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RadialProgressView
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Draggable, resizable floating circular live preview for [EasygramRoundVideoSettingsActivity].
  *
- * Uses a large default diameter so image details (CAS sharpening, supersampling, noise reduction,
- * color/tonemap) are easy to inspect, and lets the user drag it anywhere on screen or toggle
- * between large and compact PIP sizes.
+ * Keeps [textureView] and its circular container at a fixed [largeSizePx] surface size and scales
+ * the container smoothly on the GPU when toggling between large and compact sizes. That avoids
+ * `onSurfaceTextureSizeChanged` EGL surface teardown/recreation (black flash / stretch glitch)
+ * while synchronous center-anchoring in [onLayout] eliminates the 1-frame position jump.
  */
 internal class RoundVideoFloatingPreviewView(
     context: Context,
     resourcesProvider: Theme.ResourcesProvider?,
     private val onSwitchCamera: () -> Unit,
     private val onClose: () -> Unit,
+    private val onTapFocus: (Float, Float) -> Unit = { _, _ -> },
 ) : FrameLayout(context) {
 
     val textureView: TextureView = TextureView(context)
+    var tapToFocusEnabled: Boolean = true
 
     private val circleStage: FrameLayout
     private val circleFrame: FrameLayout
+    private val focusRingView: RoundVideoFocusRingView
     private val progressView: RadialProgressView
     private val statusView: TextView
     private val switchCameraButton: ImageView
@@ -65,6 +73,12 @@ internal class RoundVideoFloatingPreviewView(
     private val touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
 
     private var expanded: Boolean = true
+    private var currentSizePx: Float
+    private var resizeAnimator: ValueAnimator? = null
+    private var hasPendingAnchorCenter: Boolean = false
+    private var anchorCenterX: Float = 0f
+    private var anchorCenterY: Float = 0f
+
     private var positioned: Boolean = false
     private var dragging: Boolean = false
     private var downRawX: Float = 0f
@@ -89,6 +103,7 @@ internal class RoundVideoFloatingPreviewView(
             AndroidUtilities.dp(168f),
             (dm.widthPixels * 0.46f).toInt(),
         ).coerceAtLeast(AndroidUtilities.dp(136f))
+        currentSizePx = largeSizePx.toFloat()
 
         val contentColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -105,6 +120,8 @@ internal class RoundVideoFloatingPreviewView(
         circleFrame = FrameLayout(context).apply {
             setBackgroundColor(Color.BLACK)
             elevation = AndroidUtilities.dp(6f).toFloat()
+            pivotX = largeSizePx / 2f
+            pivotY = largeSizePx / 2f
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setOval(0, 0, view.width, view.height)
@@ -116,19 +133,25 @@ internal class RoundVideoFloatingPreviewView(
             textureView,
             LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()),
         )
-
-        progressView = RadialProgressView(context, resourcesProvider).apply {
-            setSize(AndroidUtilities.dp(30f))
-            setProgressColor(Color.WHITE)
-        }
+        focusRingView = RoundVideoFocusRingView(context)
         circleFrame.addView(
-            progressView,
-            LayoutHelper.createFrame(40, 40f, Gravity.CENTER, 0f, 0f, 0f, 0f),
+            focusRingView,
+            LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()),
         )
 
         circleStage.addView(
             circleFrame,
-            FrameLayout.LayoutParams(largeSizePx, largeSizePx, Gravity.CENTER_HORIZONTAL or Gravity.TOP),
+            FrameLayout.LayoutParams(largeSizePx, largeSizePx, Gravity.CENTER),
+        )
+
+        progressView = RadialProgressView(context, resourcesProvider).apply {
+            setSize(AndroidUtilities.dp(30f))
+            setProgressColor(Color.WHITE)
+            elevation = AndroidUtilities.dp(7f).toFloat()
+        }
+        circleStage.addView(
+            progressView,
+            LayoutHelper.createFrame(40, 40f, Gravity.CENTER, 0f, 0f, 0f, 0f),
         )
 
         val closeButton = createFloatingIconButton(
@@ -233,35 +256,61 @@ internal class RoundVideoFloatingPreviewView(
     }
 
     fun resetPositionToTopCenter() {
+        resizeAnimator?.cancel()
+        resizeAnimator = null
+        hasPendingAnchorCenter = false
         positioned = false
         post { positionAtTopCenter() }
     }
 
     fun toggleSize() {
-        val oldCenterX = translationX + width / 2f
-        val oldCenterY = translationY + height / 2f
+        if (positioned && width > 0 && height > 0) {
+            anchorCenterX = translationX + width / 2f
+            anchorCenterY = translationY + height / 2f
+            hasPendingAnchorCenter = true
+        }
         expanded = !expanded
-        val newSize = if (expanded) largeSizePx else compactSizePx
+        val targetSizePx = (if (expanded) largeSizePx else compactSizePx).toFloat()
         resizeButton.setImageResource(if (expanded) R.drawable.msg_zoomout else R.drawable.msg_zoomin)
 
-        circleFrame.layoutParams = (circleFrame.layoutParams as LayoutParams).apply {
-            width = newSize
-            height = newSize
+        resizeAnimator?.cancel()
+        val startSizePx = currentSizePx
+        if (startSizePx == targetSizePx) {
+            applyCircleSize(targetSizePx)
+            return
         }
-        circleStage.layoutParams = (circleStage.layoutParams as LinearLayout.LayoutParams).apply {
-            width = newSize + buttonWingPx * 2
-            height = newSize
-        }
-        statusView.maxWidth = newSize + buttonWingPx * 2
-        requestLayout()
-
-        post {
-            if (positioned) {
-                translationX = clampX(oldCenterX - width / 2f)
-                translationY = clampY(oldCenterY - height / 2f)
-            } else {
-                positionAtTopCenter()
+        resizeAnimator = ValueAnimator.ofFloat(startSizePx, targetSizePx).apply {
+            duration = RESIZE_ANIMATION_MS
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { anim ->
+                applyCircleSize(anim.animatedValue as Float)
             }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (resizeAnimator === animation) {
+                        resizeAnimator = null
+                        hasPendingAnchorCenter = false
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    private fun applyCircleSize(sizePx: Float) {
+        currentSizePx = sizePx
+        val scale = (sizePx / largeSizePx.toFloat()).coerceIn(0.1f, 1f)
+        circleFrame.scaleX = scale
+        circleFrame.scaleY = scale
+
+        val roundedSize = sizePx.roundToInt().coerceAtLeast(1)
+        val stageWidth = roundedSize + buttonWingPx * 2
+        val stageParams = circleStage.layoutParams as LinearLayout.LayoutParams
+        if (stageParams.width != stageWidth || stageParams.height != roundedSize) {
+            stageParams.width = stageWidth
+            stageParams.height = roundedSize
+            circleStage.layoutParams = stageParams
+            statusView.maxWidth = stageWidth
         }
     }
 
@@ -287,14 +336,26 @@ internal class RoundVideoFloatingPreviewView(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (visibility == View.VISIBLE) {
-            if (!positioned && width > 0) {
-                positionAtTopCenter()
-            } else if (positioned && changed) {
-                translationX = clampX(translationX)
-                translationY = clampY(translationY)
+        if (visibility == View.VISIBLE && width > 0 && height > 0) {
+            when {
+                !positioned -> positionAtTopCenter()
+                hasPendingAnchorCenter -> {
+                    translationX = clampX(anchorCenterX - width / 2f)
+                    translationY = clampY(anchorCenterY - height / 2f)
+                }
+                changed -> {
+                    translationX = clampX(translationX)
+                    translationY = clampY(translationY)
+                }
             }
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        resizeAnimator?.cancel()
+        resizeAnimator = null
+        hasPendingAnchorCenter = false
+        super.onDetachedFromWindow()
     }
 
     private fun positionAtTopCenter() {
@@ -303,6 +364,14 @@ internal class RoundVideoFloatingPreviewView(
         positioned = true
         translationX = clampX((parentView.width - width) / 2f)
         translationY = clampY(AndroidUtilities.dp(10f).toFloat())
+    }
+
+    private fun finishResizeIfRunning() {
+        val running = resizeAnimator
+        if (running != null && running.isRunning) {
+            running.end()
+        }
+        hasPendingAnchorCenter = false
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -320,7 +389,12 @@ internal class RoundVideoFloatingPreviewView(
                 val dx = ev.rawX - downRawX
                 val dy = ev.rawY - downRawY
                 if (hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
+                    finishResizeIfRunning()
                     dragging = true
+                    downRawX = ev.rawX
+                    downRawY = ev.rawY
+                    startTranslationX = translationX
+                    startTranslationY = translationY
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
@@ -347,27 +421,54 @@ internal class RoundVideoFloatingPreviewView(
                 val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
                 if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
+                    finishResizeIfRunning()
                     dragging = true
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startTranslationX = translationX
+                    startTranslationY = translationY
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
                 if (dragging) {
                     positioned = true
-                    translationX = clampX(startTranslationX + dx)
-                    translationY = clampY(startTranslationY + dy)
+                    translationX = clampX(startTranslationX + (event.rawX - downRawX))
+                    translationY = clampY(startTranslationY + (event.rawY - downRawY))
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasDragging = dragging
                 if (dragging) {
                     dragging = false
                     parent?.requestDisallowInterceptTouchEvent(false)
                     translationX = clampX(translationX)
                     translationY = clampY(translationY)
+                } else if (event.actionMasked == MotionEvent.ACTION_UP && tapToFocusEnabled) {
+                    handleTapFocus(event.x, event.y)
                 }
                 return true
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    private fun handleTapFocus(touchX: Float, touchY: Float) {
+        val frameW = circleFrame.width.toFloat()
+        val frameH = circleFrame.height.toFloat()
+        if (frameW <= 0f || frameH <= 0f) return
+        val scale = circleFrame.scaleX.coerceAtLeast(0.1f)
+        // Center of circleFrame in this view's coordinate space (via circleStage).
+        val centerX = circleStage.left + circleFrame.left + frameW / 2f
+        val centerY = circleStage.top + circleFrame.top + frameH / 2f
+        val unscaledDx = (touchX - centerX) / scale
+        val unscaledDy = (touchY - centerY) / scale
+        val nx = (unscaledDx + frameW / 2f) / frameW
+        val ny = (unscaledDy + frameH / 2f) / frameH
+        val distSq = (nx - 0.5f) * (nx - 0.5f) + (ny - 0.5f) * (ny - 0.5f)
+        if (distSq <= 0.25f) {
+            focusRingView.showAt(nx, ny)
+            onTapFocus(nx.coerceIn(0f, 1f), ny.coerceIn(0f, 1f))
+        }
     }
 
     private fun clampX(targetX: Float): Float {
@@ -380,5 +481,9 @@ internal class RoundVideoFloatingPreviewView(
         val parentHeight = (parent as? View)?.height ?: return targetY
         val maxY = (parentHeight - height - edgeMarginPx).coerceAtLeast(edgeMarginPx).toFloat()
         return targetY.coerceIn(edgeMarginPx.toFloat(), maxY)
+    }
+
+    companion object {
+        private const val RESIZE_ANIMATION_MS = 200L
     }
 }

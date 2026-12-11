@@ -68,6 +68,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
         assertEquals(SizeLimitRiskLevel.NONE, result.level)
         assertFalse(result.hasWarning)
         assertTrue(result.reasons.isEmpty())
+        assertTrue(result.sensitiveSettings.isEmpty())
     }
 
     @Test
@@ -86,12 +87,13 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
     }
 
     @Test
-    fun cqMode_alwaysTriggersWarning() {
+    fun cqMode_alwaysTriggersWarningAndListsBitrateMode() {
         val high = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(videoBitrateMode = "CQ", maxDurationSeconds = 30),
         )
         assertEquals(SizeLimitRiskLevel.HIGH, high.level)
         assertTrue(SizeLimitRiskReason.CQ_IGNORES_BITRATE in high.reasons)
+        assertTrue(SizeLimitSensitiveSetting.BITRATE_MODE in high.sensitiveSettings)
 
         val shortLowRes = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(
@@ -102,7 +104,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
             ),
         )
         assertEquals(SizeLimitRiskLevel.MODERATE, shortLowRes.level)
-        assertTrue(SizeLimitRiskReason.CQ_IGNORES_BITRATE in shortLowRes.reasons)
+        assertTrue(SizeLimitSensitiveSetting.BITRATE_MODE in shortLowRes.sensitiveSettings)
     }
 
     @Test
@@ -111,13 +113,14 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
             defaultManualInput(videoQpMax = 36, glSharpeningPercent = 0),
         )
         assertEquals(SizeLimitRiskLevel.HIGH, vbr.level)
-        assertTrue(SizeLimitRiskReason.QP_MAX_STRICT_HIGH_LOAD in vbr.reasons)
+        assertTrue(SizeLimitSensitiveSetting.VIDEO_QP_MAX in vbr.sensitiveSettings)
+        assertTrue(SizeLimitSensitiveSetting.NOISE_REDUCTION in vbr.sensitiveSettings)
 
         val cbr = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(videoBitrateMode = "CBR", videoQpMax = 36, noiseReduction = "FAST"),
         )
         assertEquals(SizeLimitRiskLevel.HIGH, cbr.level)
-        assertTrue(SizeLimitRiskReason.QP_MAX_STRICT_HIGH_LOAD in cbr.reasons)
+        assertTrue(SizeLimitSensitiveSetting.VIDEO_QP_MAX in cbr.sensitiveSettings)
     }
 
     @Test
@@ -131,7 +134,9 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
             ),
         )
         assertEquals(SizeLimitRiskLevel.HIGH, result.level)
-        assertTrue(SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS in result.reasons)
+        assertTrue(SizeLimitSensitiveSetting.VIDEO_QP_MAX in result.sensitiveSettings)
+        assertTrue(SizeLimitSensitiveSetting.GL_SHARPENING in result.sensitiveSettings)
+        assertTrue(SizeLimitSensitiveSetting.NOISE_REDUCTION in result.sensitiveSettings)
     }
 
     @Test
@@ -154,12 +159,13 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
             defaultManualInput(videoQpMax = 40, glSharpeningPercent = 0, noiseReduction = "OFF"),
         )
         assertEquals(SizeLimitRiskLevel.MODERATE, noisyDefault.level)
-        assertTrue(SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS in noisyDefault.reasons)
+        assertTrue(SizeLimitSensitiveSetting.VIDEO_QP_MAX in noisyDefault.sensitiveSettings)
 
         val sharpened = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(videoQpMax = 40, glSharpeningPercent = 30, noiseReduction = "OFF"),
         )
         assertEquals(SizeLimitRiskLevel.HIGH, sharpened.level)
+        assertTrue(SizeLimitSensitiveSetting.GL_SHARPENING in sharpened.sensitiveSettings)
 
         val clean = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(
@@ -212,7 +218,8 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
             ),
         )
         assertEquals(SizeLimitRiskLevel.MODERATE, vbr50.level)
-        assertTrue(SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE in vbr50.reasons)
+        assertTrue(SizeLimitSensitiveSetting.GL_SHARPENING in vbr50.sensitiveSettings)
+        assertTrue(SizeLimitSensitiveSetting.NOISE_REDUCTION in vbr50.sensitiveSettings)
 
         val vbr70 = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(
@@ -246,7 +253,8 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
             ),
         )
         assertEquals(SizeLimitRiskLevel.MODERATE, vbrHighIso.level)
-        assertTrue(SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE in vbrHighIso.reasons)
+        assertTrue(SizeLimitSensitiveSetting.MANUAL_ISO in vbrHighIso.sensitiveSettings)
+        assertTrue(SizeLimitSensitiveSetting.NOISE_REDUCTION in vbrHighIso.sensitiveSettings)
 
         val isoWithDenoise = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(
@@ -270,7 +278,8 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
             ),
         )
         assertEquals(SizeLimitRiskLevel.MODERATE, vbr45Sharpened.level)
-        assertTrue(SizeLimitRiskReason.TIGHT_LONG_DURATION_BUDGET in vbr45Sharpened.reasons)
+        assertTrue(SizeLimitSensitiveSetting.MAX_DURATION in vbr45Sharpened.sensitiveSettings)
+        assertTrue(SizeLimitSensitiveSetting.AUDIO_BITRATE in vbr45Sharpened.sensitiveSettings)
 
         val cbr45Sharpened = RoundVideoSizeLimitRiskAnalyzer.analyze(
             defaultManualInput(
@@ -299,45 +308,23 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
     }
 
     @Test
-    fun shouldNotifyOnChange_triggersOnEntryEscalationAndNewReasonOnly() {
-        val none = SizeLimitRiskAssessment.none(30)
-        val modVbr = SizeLimitRiskAssessment(
-            SizeLimitRiskLevel.MODERATE,
-            listOf(SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE),
-            30,
-        )
-        val highVbr = SizeLimitRiskAssessment(
-            SizeLimitRiskLevel.HIGH,
-            listOf(SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE),
-            30,
-        )
-        val highWithIso = SizeLimitRiskAssessment(
-            SizeLimitRiskLevel.HIGH,
-            listOf(SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE, SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE),
-            30,
-        )
-
-        assertTrue(RoundVideoSizeLimitRiskAnalyzer.shouldNotifyOnChange(none, modVbr))
-        assertTrue(RoundVideoSizeLimitRiskAnalyzer.shouldNotifyOnChange(modVbr, highVbr))
-        assertTrue(RoundVideoSizeLimitRiskAnalyzer.shouldNotifyOnChange(highVbr, highWithIso))
-        assertFalse(RoundVideoSizeLimitRiskAnalyzer.shouldNotifyOnChange(highVbr, highVbr))
-        assertFalse(RoundVideoSizeLimitRiskAnalyzer.shouldNotifyOnChange(highVbr, modVbr))
-        assertFalse(RoundVideoSizeLimitRiskAnalyzer.shouldNotifyOnChange(modVbr, none))
-    }
-
-    @Test
-    fun formatterProducesTitleBodyAndBulletinForAllReasons() {
+    fun formatterProducesTitleAndBodyWithAllSensitiveSettings() {
         val resolver = object : RoundVideoStringResolver {
             override fun getString(resId: Int): String = "str:$resId"
             override fun formatString(resId: Int, vararg args: Any): String =
                 "fmt:$resId:${args.joinToString(",")}"
         }
-        for (reason in SizeLimitRiskReason.values()) {
-            val assessment = SizeLimitRiskAssessment(SizeLimitRiskLevel.HIGH, listOf(reason), 30)
-            assertTrue(RoundVideoSettingsFormatter.formatSizeLimitRiskTitle(assessment, resolver).contains("30"))
-            val body = RoundVideoSettingsFormatter.formatSizeLimitRiskBody(assessment, resolver)
-            assertTrue(body.contains("\n"))
-            assertTrue(RoundVideoSettingsFormatter.formatSizeLimitRiskBulletinSubtitle(assessment, resolver).isNotEmpty())
+        val assessment = SizeLimitRiskAssessment(
+            level = SizeLimitRiskLevel.HIGH,
+            reasons = listOf(SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS),
+            sensitiveSettings = SizeLimitSensitiveSetting.values().toList(),
+            targetDurationSeconds = 30,
+        )
+        assertTrue(RoundVideoSettingsFormatter.formatSizeLimitRiskTitle(assessment, resolver).isNotEmpty())
+        val body = RoundVideoSettingsFormatter.formatSizeLimitRiskBody(assessment, resolver)
+        for (setting in SizeLimitSensitiveSetting.values()) {
+            val label = RoundVideoSettingsFormatter.formatSizeLimitSensitiveSetting(setting, resolver)
+            assertTrue(body.contains(label))
         }
     }
 }

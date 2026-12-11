@@ -38,6 +38,10 @@ internal data class LivePreviewState(
     val targetFps: Int = 0,
     val actualFps: Double? = null,
     val iso: Int? = null,
+    val tapToFocusAvailable: Boolean = false,
+    val tapToFocusEnabled: Boolean = true,
+    val portraitBokehActive: Boolean = false,
+    val torchActive: Boolean = false,
 )
 
 /**
@@ -148,6 +152,10 @@ internal class RoundVideoLivePreviewController(
         recorder?.switchCamera()
     }
 
+    fun focusAt(normalizedX: Float, normalizedY: Float) {
+        recorder?.focusAt(normalizedX, normalizedY)
+    }
+
     fun restart() {
         if (recorder == null) return
         stopInternal()
@@ -198,6 +206,10 @@ internal class RoundVideoLivePreviewController(
                 targetFps = uiState.config.frameRate,
                 actualFps = uiState.liveMetrics.actualFps,
                 iso = uiState.liveMetrics.iso,
+                tapToFocusAvailable = uiState.capabilities.tapToFocusAvailable,
+                tapToFocusEnabled = uiState.config.tapToFocusEnabled,
+                portraitBokehActive = uiState.portraitBokehActive,
+                torchActive = uiState.torchActive,
             ),
         )
     }

@@ -50,6 +50,10 @@ class RoundVideoCameraSupportTest {
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("optical_stabilization"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("focus"))
         assertTrue(RoundVideoCameraSupport.isPerCameraFeature("manual_iso"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("portrait_bokeh"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("instant_zoom"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("torch_enabled"))
+        assertTrue(RoundVideoCameraSupport.isPerCameraFeature("tap_to_focus"))
         assertFalse(RoundVideoCameraSupport.isPerCameraFeature("fps"))
         assertFalse(RoundVideoCameraSupport.isPerCameraFeature("zoom"))
     }
@@ -86,5 +90,19 @@ class RoundVideoCameraSupportTest {
         assertFalse(RoundVideoCameraSupport.supportsOversampleFromSizes(640, 60, widths, heights, durations))
         // For 320x320 at 60fps, target oversample short side is 640 -> 1280x720 (short=720 > 480) is rate-compatible -> true.
         assertTrue(RoundVideoCameraSupport.supportsOversampleFromSizes(320, 60, widths, heights, durations))
+    }
+
+    @Test
+    fun supportsBokehFromSizes_checksMaxStreamingSizeAndFrameDuration() {
+        val widths = intArrayOf(1280, 1920)
+        val heights = intArrayOf(720, 1080)
+        val durations = longArrayOf(33_333_333L, 33_333_333L)
+
+        // 1280x720 fits maxStreamingSize 1280x720 at 30fps -> true.
+        assertTrue(RoundVideoCameraSupport.supportsBokehFromSizes(640, 30, 1280, 720, widths, heights, durations))
+        // At 60fps, min duration 33.3ms exceeds 16.6ms -> false.
+        assertFalse(RoundVideoCameraSupport.supportsBokehFromSizes(640, 60, 1280, 720, widths, heights, durations))
+        // Max streaming size smaller than all available stream sizes -> false.
+        assertFalse(RoundVideoCameraSupport.supportsBokehFromSizes(640, 30, 640, 480, widths, heights, durations))
     }
 }

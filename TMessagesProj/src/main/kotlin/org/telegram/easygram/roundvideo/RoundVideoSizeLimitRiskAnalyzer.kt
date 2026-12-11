@@ -27,9 +27,25 @@ enum class SizeLimitRiskReason {
     TIGHT_LONG_DURATION_BUDGET,
 }
 
+enum class SizeLimitSensitiveSetting {
+    BITRATE_MODE,
+    VIDEO_QP_MAX,
+    GL_SHARPENING,
+    NOISE_REDUCTION,
+    EDGE_ENHANCEMENT,
+    VIDEO_BITRATE,
+    FPS,
+    QUALITY,
+    MANUAL_ISO,
+    I_FRAME_INTERVAL,
+    AUDIO_BITRATE,
+    MAX_DURATION,
+}
+
 data class SizeLimitRiskAssessment(
     val level: SizeLimitRiskLevel,
     val reasons: List<SizeLimitRiskReason>,
+    val sensitiveSettings: List<SizeLimitSensitiveSetting>,
     val targetDurationSeconds: Int,
 ) {
     val hasWarning: Boolean
@@ -37,7 +53,12 @@ data class SizeLimitRiskAssessment(
 
     companion object {
         fun none(targetDurationSeconds: Int = 30): SizeLimitRiskAssessment =
-            SizeLimitRiskAssessment(SizeLimitRiskLevel.NONE, emptyList(), targetDurationSeconds)
+            SizeLimitRiskAssessment(
+                level = SizeLimitRiskLevel.NONE,
+                reasons = emptyList(),
+                sensitiveSettings = emptyList(),
+                targetDurationSeconds = targetDurationSeconds,
+            )
     }
 }
 
@@ -150,6 +171,7 @@ object RoundVideoSizeLimitRiskAnalyzer {
 
         var level = SizeLimitRiskLevel.NONE
         val reasons = LinkedHashSet<SizeLimitRiskReason>(4)
+        val sensitive = LinkedHashSet<SizeLimitSensitiveSetting>(6)
 
         fun raise(candidate: SizeLimitRiskLevel, reason: SizeLimitRiskReason) {
             if (candidate.ordinal > level.ordinal) {
@@ -166,6 +188,11 @@ object RoundVideoSizeLimitRiskAnalyzer {
                 SizeLimitRiskLevel.MODERATE
             }
             raise(cqLevel, SizeLimitRiskReason.CQ_IGNORES_BITRATE)
+            sensitive.add(SizeLimitSensitiveSetting.BITRATE_MODE)
+            if (sharpening >= 30) sensitive.add(SizeLimitSensitiveSetting.GL_SHARPENING)
+            if (noiseOff) sensitive.add(SizeLimitSensitiveSetting.NOISE_REDUCTION)
+            if (input.fps >= 60) sensitive.add(SizeLimitSensitiveSetting.FPS)
+            if (width >= 640) sensitive.add(SizeLimitSensitiveSetting.QUALITY)
         }
 
         // 2. Active QP max overrides KEY_BIT_RATE on Android 12+ hardware encoders whenever
@@ -174,6 +201,7 @@ object RoundVideoSizeLimitRiskAnalyzer {
             val hasStrongSharpening = sharpening >= 50
             val hasMediumSharpening = sharpening >= 30
             val hasHighFrequencyCombo = (hasMediumSharpening && noiseOff) || doubleSharpening || hasStrongSharpening
+            var qpTriggered = false
 
             when {
                 effectiveQpMax <= 36 -> {
@@ -182,16 +210,21 @@ object RoundVideoSizeLimitRiskAnalyzer {
                         if (hasHighFrequencyCombo || noiseOff) {
                             raise(SizeLimitRiskLevel.HIGH, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
                         }
+                        qpTriggered = true
                     } else if (pixelRate >= HIGH_PIXEL_RATE && durationSec >= 10 && hasStrongSharpening && noiseOff) {
                         raise(SizeLimitRiskLevel.HIGH, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
+                        qpTriggered = true
                     } else if (pixelRate >= MEDIUM_HIGH_PIXEL_RATE && durationSec >= 15) {
                         if (hasHighFrequencyCombo || (noiseOff && isVbr && shortKeyframe)) {
                             raise(SizeLimitRiskLevel.HIGH, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
+                            qpTriggered = true
                         } else if (noiseOff || sharpening >= 20 || (isVbr && input.fps >= 60)) {
                             raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.QP_MAX_STRICT_HIGH_LOAD)
+                            qpTriggered = true
                         }
                     } else if (durationSec >= 20 && hasStrongSharpening && noiseOff) {
                         raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
+                        qpTriggered = true
                     }
                 }
 
@@ -199,14 +232,17 @@ object RoundVideoSizeLimitRiskAnalyzer {
                     if (pixelRate >= HIGH_PIXEL_RATE && durationSec >= 15) {
                         if (hasHighFrequencyCombo) {
                             raise(SizeLimitRiskLevel.HIGH, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
+                            qpTriggered = true
                         } else if (
                             hasMediumSharpening ||
                             (noiseOff && (isVbr || forcedHighIso || (input.holdFpsInLowLight && shortKeyframe)))
                         ) {
                             raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
+                            qpTriggered = true
                         }
                     } else if (pixelRate >= MEDIUM_HIGH_PIXEL_RATE && durationSec >= 20 && hasStrongSharpening && noiseOff) {
                         raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
+                        qpTriggered = true
                     }
                 }
 
@@ -219,27 +255,56 @@ object RoundVideoSizeLimitRiskAnalyzer {
                         (isVbr || shortKeyframe || doubleSharpening)
                     ) {
                         raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.QP_MAX_WITH_ENTROPY_AMPLIFIERS)
+                        qpTriggered = true
                     }
                 }
+            }
+
+            if (qpTriggered) {
+                sensitive.add(SizeLimitSensitiveSetting.VIDEO_QP_MAX)
+                if (sharpening >= 20) sensitive.add(SizeLimitSensitiveSetting.GL_SHARPENING)
+                if (noiseOff) sensitive.add(SizeLimitSensitiveSetting.NOISE_REDUCTION)
+                if (doubleSharpening) sensitive.add(SizeLimitSensitiveSetting.EDGE_ENHANCEMENT)
+                if (input.fps >= 60) sensitive.add(SizeLimitSensitiveSetting.FPS)
+                if (width >= 640) sensitive.add(SizeLimitSensitiveSetting.QUALITY)
+                if (shortKeyframe && isVbr) sensitive.add(SizeLimitSensitiveSetting.I_FRAME_INTERVAL)
             }
         }
 
         // 3. Even with QP max = Auto, VBR at 2 Mbps can overshoot 12 MB on heavily sharpened
         // un-denoised / double-sharpened high-FPS video.
         if (isVbr && effectiveQpMax == 0 && effectiveBitrate >= RoundVideoPreferences.MAX_BITRATE && durationSec >= 20) {
-            if (sharpening >= 70 && (noiseOff || doubleSharpening) && pixelRate >= MEDIUM_HIGH_PIXEL_RATE) {
-                raise(SizeLimitRiskLevel.HIGH, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
-            } else if (sharpening >= 50 && (noiseOff || doubleSharpening) && pixelRate >= MEDIUM_HIGH_PIXEL_RATE) {
-                raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
-            } else if (sharpening >= 40 && noiseOff && edgeHigh && pixelRate >= HIGH_PIXEL_RATE && shortKeyframe) {
-                raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
-            } else if (sharpening >= 70 && pixelRate >= HIGH_PIXEL_RATE) {
-                raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
+            val vbrTriggered = when {
+                sharpening >= 70 && (noiseOff || doubleSharpening) && pixelRate >= MEDIUM_HIGH_PIXEL_RATE -> {
+                    raise(SizeLimitRiskLevel.HIGH, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
+                    true
+                }
+                sharpening >= 50 && (noiseOff || doubleSharpening) && pixelRate >= MEDIUM_HIGH_PIXEL_RATE -> {
+                    raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
+                    true
+                }
+                sharpening >= 40 && noiseOff && edgeHigh && pixelRate >= HIGH_PIXEL_RATE && shortKeyframe -> {
+                    raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
+                    true
+                }
+                sharpening >= 70 && pixelRate >= HIGH_PIXEL_RATE -> {
+                    raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.VBR_STRONG_SHARPENING_NOISE)
+                    true
+                }
+                else -> false
+            }
+            if (vbrTriggered) {
+                sensitive.add(SizeLimitSensitiveSetting.GL_SHARPENING)
+                if (noiseOff) sensitive.add(SizeLimitSensitiveSetting.NOISE_REDUCTION)
+                if (doubleSharpening) sensitive.add(SizeLimitSensitiveSetting.EDGE_ENHANCEMENT)
+                sensitive.add(SizeLimitSensitiveSetting.VIDEO_BITRATE)
+                if (shortKeyframe) sensitive.add(SizeLimitSensitiveSetting.I_FRAME_INTERVAL)
             }
         }
 
         // 4. Forced high ISO (>= 1600) with Noise Reduction OFF guarantees heavy grain on every frame.
         if (forcedHighIso && noiseOff && durationSec >= 20) {
+            var isoTriggered = false
             if (effectiveQpMax in 1..40 && pixelRate >= MEDIUM_HIGH_PIXEL_RATE) {
                 val isoLevel = if (effectiveQpMax <= 36 || sharpening >= 30) {
                     SizeLimitRiskLevel.HIGH
@@ -247,12 +312,20 @@ object RoundVideoSizeLimitRiskAnalyzer {
                     SizeLimitRiskLevel.MODERATE
                 }
                 raise(isoLevel, SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE)
+                isoTriggered = true
             } else if (
                 isVbr &&
                 effectiveBitrate >= RoundVideoPreferences.MAX_BITRATE &&
                 (sharpening >= 30 || (pixelRate >= HIGH_PIXEL_RATE && shortKeyframe))
             ) {
                 raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.HIGH_ISO_WITHOUT_DENOISE)
+                isoTriggered = true
+            }
+            if (isoTriggered) {
+                sensitive.add(SizeLimitSensitiveSetting.MANUAL_ISO)
+                sensitive.add(SizeLimitSensitiveSetting.NOISE_REDUCTION)
+                if (effectiveQpMax > 0) sensitive.add(SizeLimitSensitiveSetting.VIDEO_QP_MAX)
+                if (sharpening >= 30) sensitive.add(SizeLimitSensitiveSetting.GL_SHARPENING)
             }
         }
 
@@ -266,6 +339,12 @@ object RoundVideoSizeLimitRiskAnalyzer {
                     (noiseOff && pixelRate >= HIGH_PIXEL_RATE && shortKeyframe && input.audioBitrate >= 192_000)
                 if (headroomRatio < 1.28 && riskyLongEntropy) {
                     raise(SizeLimitRiskLevel.MODERATE, SizeLimitRiskReason.TIGHT_LONG_DURATION_BUDGET)
+                    sensitive.add(SizeLimitSensitiveSetting.MAX_DURATION)
+                    if (sharpening >= 40) sensitive.add(SizeLimitSensitiveSetting.GL_SHARPENING)
+                    if (noiseOff) sensitive.add(SizeLimitSensitiveSetting.NOISE_REDUCTION)
+                    if (input.audioBitrate >= 192_000) sensitive.add(SizeLimitSensitiveSetting.AUDIO_BITRATE)
+                    if (shortKeyframe) sensitive.add(SizeLimitSensitiveSetting.I_FRAME_INTERVAL)
+                    sensitive.add(SizeLimitSensitiveSetting.VIDEO_BITRATE)
                 }
             }
         }
@@ -273,23 +352,9 @@ object RoundVideoSizeLimitRiskAnalyzer {
         return SizeLimitRiskAssessment(
             level = level,
             reasons = reasons.toList(),
+            sensitiveSettings = sensitive.toList(),
             targetDurationSeconds = durationSec,
         )
-    }
-
-    /**
-     * Returns true when a user setting edit should trigger an immediate heads-up bulletin:
-     * entering a warning state, escalating severity, or introducing a new risk factor.
-     */
-    internal fun shouldNotifyOnChange(
-        previous: SizeLimitRiskAssessment,
-        current: SizeLimitRiskAssessment,
-    ): Boolean {
-        if (!current.hasWarning) return false
-        if (!previous.hasWarning) return true
-        if (current.level.ordinal > previous.level.ordinal) return true
-        val prevReasons = previous.reasons.toSet()
-        return current.reasons.any { it !in prevReasons }
     }
 
     private fun widthForQuality(quality: String): Int = when (quality) {

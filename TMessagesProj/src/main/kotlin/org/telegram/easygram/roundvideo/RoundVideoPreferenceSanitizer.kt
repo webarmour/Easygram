@@ -23,6 +23,7 @@ internal interface RoundVideoCameraSupportQuery {
     fun firstSupported(key: String, fallback: String, vararg candidates: String): String
     fun canHoldFps(fps: Int): Boolean
     fun canOversampleSource(quality: String?, fps: Int): Boolean
+    fun canPortraitBokeh(quality: String?, fps: Int): Boolean
     fun isPrewarmAvailable(): Boolean
     fun hasMultipleCameras(): Boolean
     fun isFaceMeteringAvailable(): Boolean
@@ -412,6 +413,38 @@ object RoundVideoPreferenceSanitizer {
                 "MANUAL",
             )
             edit.putString(RoundVideoPreferences.FOCUS, focus)
+        }
+
+        val portraitBokeh = p.getBoolean(
+            RoundVideoPreferences.PORTRAIT_BOKEH,
+            RoundVideoPreferences.DEFAULT_PORTRAIT_BOKEH,
+        )
+        if (portraitBokeh && !support.canPortraitBokeh(normalizedQuality, fps)) {
+            edit.putBoolean(RoundVideoPreferences.PORTRAIT_BOKEH, false)
+        }
+
+        val instantZoom = p.getBoolean(
+            RoundVideoPreferences.INSTANT_ZOOM,
+            RoundVideoPreferences.DEFAULT_INSTANT_ZOOM,
+        )
+        if (instantZoom && !support.rowAvailable(RoundVideoPreferences.INSTANT_ZOOM)) {
+            edit.putBoolean(RoundVideoPreferences.INSTANT_ZOOM, false)
+        }
+
+        val torchEnabled = p.getBoolean(
+            RoundVideoPreferences.TORCH_ENABLED,
+            RoundVideoPreferences.DEFAULT_TORCH_ENABLED,
+        )
+        if (torchEnabled && !support.rowAvailable(RoundVideoPreferences.TORCH_ENABLED)) {
+            edit.putBoolean(RoundVideoPreferences.TORCH_ENABLED, false)
+        }
+
+        val tapToFocus = p.getBoolean(
+            RoundVideoPreferences.TAP_TO_FOCUS,
+            RoundVideoPreferences.DEFAULT_TAP_TO_FOCUS,
+        )
+        if (tapToFocus && (focus == "MANUAL" || !support.rowAvailable(RoundVideoPreferences.TAP_TO_FOCUS))) {
+            edit.putBoolean(RoundVideoPreferences.TAP_TO_FOCUS, false)
         }
 
         val iso = p.getInt(RoundVideoPreferences.MANUAL_ISO, 400)

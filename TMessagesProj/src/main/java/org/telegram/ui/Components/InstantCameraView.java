@@ -72,6 +72,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 
 import org.telegram.easygram.roundvideo.RoundVideoPreferences;
 import org.telegram.easygram.roundvideo.RoundVideoSessionController;
+import org.telegram.easygram.roundvideo.ui.RoundVideoFocusRingView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AutoDeleteMediaTask;
@@ -134,6 +135,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     private int currentAccount = UserConfig.selectedAccount;
     private InstantViewCameraContainer cameraContainer;
+    private RoundVideoFocusRingView focusRingView;
     private Delegate delegate;
     private Paint paint;
     private RectF rect;
@@ -394,8 +396,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         flashButton.setScaleType(ImageView.ScaleType.CENTER);
         buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
         flashButton.setOnClickListener(v -> {
-            if (roundVideoSession.isRecorderActive()) return;
             flashing = !flashing;
+            customFlashUserToggled = true;
             updateFlash();
         });
         updateFlash();
@@ -450,8 +452,10 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     private Boolean wasFlashing;
     private boolean flashing;
     private boolean frontFlashing;
+    private boolean customFlashUserToggled;
     private void updateFlash() {
-        final boolean shouldFrontFlash = flashing && recording && isFrontface;
+        final boolean shouldFrontFlash = flashing && recording && isFrontface
+                && !(roundVideoSession.isRecorderActive() && roundVideoSession.isActiveFlashAvailable());
         if (frontFlashing != shouldFrontFlash) {
             if (frontFlashing = shouldFrontFlash) {
                 flashViews.flashIn(null);
@@ -460,7 +464,9 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             }
         }
 
-        if (cameraSession != null) {
+        if (roundVideoSession.isRecorderActive()) {
+            roundVideoSession.setTorchEnabled(flashing && roundVideoSession.isActiveFlashAvailable());
+        } else if (cameraSession != null) {
             cameraSession.setTorchEnabled(flashing && !isFrontface && recording);
         }
 
@@ -1098,6 +1104,13 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             }
         }
         textureView = null;
+        if (focusRingView != null) {
+            focusRingView.clear();
+            ViewGroup ringParent = (ViewGroup) focusRingView.getParent();
+            if (ringParent != null) {
+                ringParent.removeView(focusRingView);
+            }
+        }
         cameraContainer.setImageReceiver(null);
     }
 
@@ -1146,10 +1159,20 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 switchCameraDrawable.setCallback(switchCameraButton);
             }
             switchCameraButton.setImageDrawable(switchCameraDrawable);
-            flashButton.setVisibility(View.GONE);
+            flashing = false;
+            customFlashUserToggled = false;
+            flashButton.setVisibility(View.VISIBLE);
+            updateFlash();
             cameraFile = outputFile;
             textureView = new TextureView(InstantCameraView.this.getContext());
             cameraContainer.addView(textureView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            if (focusRingView == null) {
+                focusRingView = new RoundVideoFocusRingView(InstantCameraView.this.getContext());
+            } else if (focusRingView.getParent() instanceof ViewGroup) {
+                ((ViewGroup) focusRingView.getParent()).removeView(focusRingView);
+            }
+            focusRingView.clear();
+            cameraContainer.addView(focusRingView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             updateTextureViewSize = true;
             setVisibilityFromPause = fromPaused;
             setVisibility(VISIBLE);
@@ -1161,6 +1184,29 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         public void onCustomCameraReady() {
             cameraReady = true;
             textureOverlayView.setVisibility(View.INVISIBLE);
+        }
+
+        @Override
+        public void onCustomCameraFlashState(boolean isFront, boolean flashAvailable, boolean torchActive) {
+            isFrontface = isFront;
+            if (!customFlashUserToggled) {
+                flashing = torchActive;
+            }
+            updateFlash();
+        }
+
+        @Override
+        public void onTapToFocusVisual(float normalizedX, float normalizedY) {
+            if (focusRingView != null) {
+                focusRingView.showAt(normalizedX, normalizedY);
+            }
+        }
+
+        @Override
+        public void onClearTapToFocusVisual() {
+            if (focusRingView != null) {
+                focusRingView.clear();
+            }
         }
 
         @Override
@@ -3815,7 +3861,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         }
 
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
-            roundVideoSession.onTouchDown();
+            roundVideoSession.onTouchDown(ev, cameraContainer);
             if (maybePinchToZoomTouchMode && !isInPinchToZoomTouchMode && ev.getPointerCount() == 2 && finishZoomTransition == null && recording) {
                 pinchStartDistance = (float) Math.hypot(ev.getX(1) - ev.getX(0), ev.getY(1) - ev.getY(0));
                 if (roundVideoSession.onPinchStart(pinchStartDistance, dp(24))) return true;
@@ -3856,9 +3902,13 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 float zoom = Math.min(1f, Math.max(0, pinchScale - 1f));
                 cameraSession.setZoom(zoom);
             }
+        } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            roundVideoSession.onTouchMove(ev);
         } else if ((ev.getActionMasked() == MotionEvent.ACTION_UP || (ev.getActionMasked() == MotionEvent.ACTION_POINTER_UP && checkPointerIds(ev)) || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) && isInPinchToZoomTouchMode) {
             isInPinchToZoomTouchMode = false;
             finishZoom();
+        } else if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            roundVideoSession.onTouchUp(ev, cameraContainer);
         }
         return true;
     }
