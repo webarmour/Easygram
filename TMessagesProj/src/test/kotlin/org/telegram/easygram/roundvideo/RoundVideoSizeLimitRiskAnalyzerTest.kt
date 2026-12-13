@@ -8,8 +8,10 @@
 
 package org.telegram.easygram.roundvideo
 
+import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.telegram.easygram.roundvideo.ui.RoundVideoSettingsFormatter
@@ -325,6 +327,227 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
         for (setting in SizeLimitSensitiveSetting.values()) {
             val label = RoundVideoSettingsFormatter.formatSizeLimitSensitiveSetting(setting, resolver)
             assertTrue(body.contains(label))
+        }
+    }
+
+    @Test
+    fun dismissedWarningStaysHiddenAcrossUnrelatedSettingChanges() {
+        val prefs = TestSharedPreferences()
+        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
+
+        val initial = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertTrue(initial.assessment.hasWarning)
+        assertTrue(initial.visible)
+
+        RoundVideoSizeLimitRiskAnalyzer.dismissWarning(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+
+        val afterDismiss = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertTrue(afterDismiss.assessment.hasWarning)
+        assertFalse(afterDismiss.visible)
+
+        // Changing unrelated settings or ignored manual ISO in AUTO exposure mode keeps warning dismissed.
+        prefs.edit()
+            .putBoolean(RoundVideoPreferences.TORCH_ENABLED, true)
+            .putString(RoundVideoPreferences.AWB, "CLOUDY_DAYLIGHT")
+            .putInt(RoundVideoPreferences.MANUAL_ISO, 3200)
+            .apply()
+
+        val afterUnrelated = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertTrue(afterUnrelated.assessment.hasWarning)
+        assertFalse(afterUnrelated.visible)
+    }
+
+    @Test
+    fun dismissedWarningReappearsWhenChangedToAnotherRiskyCombination() {
+        val prefs = TestSharedPreferences()
+        prefs.edit()
+            .putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36)
+            .putInt(RoundVideoPreferences.GL_SHARPENING, 30)
+            .apply()
+
+        RoundVideoSizeLimitRiskAnalyzer.dismissWarning(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertFalse(
+            RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+                prefs = prefs,
+                isAutomatic = false,
+                maxDurationSeconds = 30,
+                sdkInt = 35,
+            ).visible,
+        )
+
+        // Change a risk-affecting setting to another risky combination -> warning reappears.
+        prefs.edit().putInt(RoundVideoPreferences.GL_SHARPENING, 60).apply()
+        val changedRisky = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertTrue(changedRisky.assessment.hasWarning)
+        assertTrue(changedRisky.visible)
+        assertNull(prefs.getString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, null))
+
+        // Switching back to the previous risky combo without re-dismissing keeps the warning visible.
+        prefs.edit().putInt(RoundVideoPreferences.GL_SHARPENING, 30).apply()
+        val returnedToFirstRisky = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertTrue(returnedToFirstRisky.assessment.hasWarning)
+        assertTrue(returnedToFirstRisky.visible)
+    }
+
+    @Test
+    fun movingToSafeSettingsClearsDismissalSoReturningToRiskyShowsWarningAgain() {
+        val prefs = TestSharedPreferences()
+        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
+
+        RoundVideoSizeLimitRiskAnalyzer.dismissWarning(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertFalse(
+            RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+                prefs = prefs,
+                isAutomatic = false,
+                maxDurationSeconds = 30,
+                sdkInt = 35,
+            ).visible,
+        )
+
+        // Make settings safe -> clears stored dismissal.
+        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 0).apply()
+        val safeState = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertFalse(safeState.assessment.hasWarning)
+        assertFalse(safeState.visible)
+        assertNull(prefs.getString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, null))
+
+        // Re-enable the exact same risky setting -> warning must reappear.
+        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
+        val riskyAgain = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertTrue(riskyAgain.assessment.hasWarning)
+        assertTrue(riskyAgain.visible)
+    }
+
+    @Test
+    fun switchingToAutomaticModeClearsDismissal() {
+        val prefs = TestSharedPreferences()
+        prefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ").apply()
+
+        RoundVideoSizeLimitRiskAnalyzer.dismissWarning(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertFalse(
+            RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+                prefs = prefs,
+                isAutomatic = false,
+                maxDurationSeconds = 30,
+                sdkInt = 35,
+            ).visible,
+        )
+
+        val autoState = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = true,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertFalse(autoState.visible)
+        assertNull(prefs.getString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, null))
+
+        val manualAgain = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
+            prefs = prefs,
+            isAutomatic = false,
+            maxDurationSeconds = 30,
+            sdkInt = 35,
+        )
+        assertTrue(manualAgain.visible)
+    }
+
+    private class TestSharedPreferences : SharedPreferences {
+        private val map = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(map)
+        override fun getString(key: String?, defValue: String?): String? =
+            (map[key] as? String) ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+        override fun getInt(key: String?, defValue: Int): Int = (map[key] as? Int) ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = (map[key] as? Long) ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = (map[key] as? Float) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = (map[key] as? Boolean) ?: defValue
+        override fun contains(key: String?): Boolean = map.containsKey(key)
+        override fun edit(): SharedPreferences.Editor = EditorImpl()
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        private inner class EditorImpl : SharedPreferences.Editor {
+            private val pending = LinkedHashMap<String, Any?>()
+            private val removals = HashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?) = apply {
+                if (key != null) {
+                    if (value == null) removals.add(key) else pending[key] = value
+                }
+            }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+            override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
+            override fun clear() = apply { clearAll = true }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+            override fun apply() {
+                if (clearAll) map.clear()
+                for (key in removals) map.remove(key)
+                map.putAll(pending)
+            }
         }
     }
 }

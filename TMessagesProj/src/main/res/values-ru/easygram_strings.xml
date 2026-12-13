@@ -236,6 +236,17 @@
     <string name="RVDescInstantZoom">Применяет зум мгновенно через Camera2 settings override (Android 14+), минуя задержку очереди кадров при жесте зума. При отсутствии поддержки работает обычный зум.</string>
     <string name="RVDescTorchEnabled">Включает LED-фонарик при предпросмотре и записи на камерах со вспышкой. Во время записи также можно переключать кнопкой вспышки.</string>
     <string name="RVDescTapToFocus">Нажатие на любую точку круглого превью наводит фокус и экспозицию на выбранный объект и через 4 секунды плавно возвращает непрерывный автофокус. Неактивно при ручной фокусировке.</string>
+    <string name="RVHeaderSettingsCode">Код настроек</string>
+    <string name="RVSettingsCodeHint">Вставьте код настроек</string>
+    <string name="RVSettingsCodeApply">Применить код</string>
+    <string name="RVSettingsCodeCopy">Скопировать свой код настроек</string>
+    <string name="RVSettingsCodeCopied">Код настроек скопирован в буфер обмена</string>
+    <string name="RVSettingsCodeApplied">Настройки применены</string>
+    <string name="RVSettingsCodeAppliedFallback">%1$d недоступных на этом устройстве оставлены по умолчанию</string>
+    <string name="RVSettingsCodeInvalid">Неверный код настроек</string>
+    <string name="RVSettingsCodeUnsupportedVersion">Этот код создан в более новой версии easygram</string>
+    <string name="RVSettingsCodeInfo">Код содержит все текущие настройки видеосообщений. Вставьте чужой код выше или скопируйте свой — параметры, недоступные на устройстве, останутся по умолчанию.</string>
+    <string name="RVSettingsCodeClear">Очистить</string>
 
     <string name="AppIconBloomDark">easygram Dark</string>
     <string name="AppIconBloomLight">easygram Light</string>
@@ -533,4 +544,5 @@
     <string name="EasygramDiagnosticsHeader">Диагностика</string>
     <string name="EasygramDiagnosticsEnabled">Отправлять отчёты о сбоях и диагностику</string>
     <string name="EasygramDiagnosticsInfo">Отправляет анонимные отчёты о сбоях, зависаниях и технические метрики производительности (включая запись видеосообщений) через Firebase, чтобы быстрее исправлять ошибки. Никогда не передаёт ваш Telegram ID, номер телефона, чаты, сообщения или медиа.</string>
+    <string name="RVSizeRiskDismiss">Скрыть предупреждение</string>
 </resources>

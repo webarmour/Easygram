@@ -17,12 +17,16 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -60,8 +64,10 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.LIVE_PREVIEW
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MAX_DURATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
+import org.telegram.easygram.roundvideo.RoundVideoSettingsCodec
 import org.telegram.easygram.roundvideo.RoundVideoSizeLimitRiskAnalyzer
 import org.telegram.easygram.roundvideo.SizeLimitRiskAssessment
+import org.telegram.easygram.roundvideo.SizeLimitRiskBannerState
 import org.telegram.easygram.roundvideo.SizeLimitRiskLevel
 import org.telegram.easygram.roundvideo.asQuery
 import org.telegram.messenger.AndroidUtilities
@@ -74,12 +80,16 @@ import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.HeaderCell
 import org.telegram.ui.Cells.RadioCell
+import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
 import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.EditTextBoldCursor
 import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.Components.OutlineTextContainerView
 import org.telegram.ui.Components.RecyclerListView
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 import kotlin.math.roundToInt
 
 /** Easygram: all video-note controls in native Telegram settings cells (API 28+). */
@@ -102,16 +112,17 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
     private var pendingPreviewAfterPermission: Boolean = false
     private var floatingPreviewView: RoundVideoFloatingPreviewView? = null
     private var previewController: RoundVideoLivePreviewController? = null
-    private var currentSizeRisk: SizeLimitRiskAssessment = SizeLimitRiskAssessment.none()
+    private var currentSizeRiskState: SizeLimitRiskBannerState = SizeLimitRiskBannerState.none()
+    private var pendingCodeInput: String = ""
 
     private fun automatic(): Boolean {
         val context = parentActivity ?: return false
         return RoundVideoPreferences.isAutomatic(context)
     }
 
-    private fun recomputeSizeRisk(context: Context?): SizeLimitRiskAssessment {
-        val ctx = context ?: return SizeLimitRiskAssessment.none()
-        return RoundVideoSizeLimitRiskAnalyzer.analyze(ctx)
+    private fun recomputeSizeRiskState(context: Context?): SizeLimitRiskBannerState {
+        val ctx = context ?: return SizeLimitRiskBannerState.none()
+        return RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(ctx)
     }
 
     private fun getString(resource: Int): String = LocaleController.getString(resource)
@@ -130,7 +141,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     private fun createRows() {
         rows.clear()
-        for (section in RoundVideoSettingsSchema.sections) {
+        for ((index, section) in RoundVideoSettingsSchema.sections.withIndex()) {
             addHeader(getString(section.headerResId))
             for (item in section.items) {
                 when (item.kind) {
@@ -138,13 +149,19 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     RoundVideoSettingRowKind.VALUE -> addValue(item.key, getString(item.titleResId))
                 }
             }
-            if (section.includeSizeRiskBanner && currentSizeRisk.hasWarning) {
+            if (section.includeSizeRiskBanner && currentSizeRiskState.visible) {
                 rows.add(Row(WARNING, SIZE_RISK_WARNING, ""))
             }
             if (section.isDurationLimitNote) {
                 rows.add(Row(NOTE, LIMIT_INFO, ""))
             } else {
                 rows.add(Row(NOTE, null, getString(section.noteResId)))
+            }
+            if (index == 0) {
+                addHeader(getString(R.string.RVHeaderSettingsCode))
+                rows.add(Row(CODE_INPUT, SETTINGS_CODE_INPUT, ""))
+                rows.add(Row(CODE_COPY, SETTINGS_CODE_COPY, getString(R.string.RVSettingsCodeCopy)))
+                rows.add(Row(NOTE, SETTINGS_CODE_INFO, getString(R.string.RVSettingsCodeInfo)))
             }
         }
         rows.add(Row(ACTION, RESET, getString(R.string.RVReset)))
@@ -163,7 +180,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         // Ensure defaults exist and clamp any unsupported preferences to this device's capabilities.
         RoundVideoPreferences.recordingStartDelayMs(context)
         RoundVideoPreferences.sanitizePreferences(context, support)
-        currentSizeRisk = recomputeSizeRisk(context)
+        currentSizeRiskState = recomputeSizeRiskState(context)
         createRows()
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
@@ -354,6 +371,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     override fun onPause() {
         super.onPause()
+        fragmentView?.let { AndroidUtilities.hideKeyboard(it) }
         previewController?.stop()
     }
 
@@ -366,7 +384,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     private fun editable(row: Row): Boolean = RoundVideoSettingsFormatter.isRowEditable(
         sdkInt = Build.VERSION.SDK_INT,
-        isActionRow = row.type == ACTION,
+        isActionRow = row.type == ACTION || row.type == CODE_COPY,
         key = row.key,
         isAutomatic = automatic(),
         prefs = prefs(),
@@ -374,17 +392,87 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
     )
 
     private fun refresh() {
-        val previousHasWarning = currentSizeRisk.hasWarning
-        currentSizeRisk = recomputeSizeRisk(parentActivity)
-        if (previousHasWarning != currentSizeRisk.hasWarning) {
+        val previousVisible = currentSizeRiskState.visible
+        currentSizeRiskState = recomputeSizeRiskState(parentActivity)
+        if (previousVisible != currentSizeRiskState.visible) {
             createRows()
         }
         adapter?.notifyDataSetChanged()
     }
 
+    private fun dismissSizeRiskWarning() {
+        val context = parentActivity ?: return
+        RoundVideoSizeLimitRiskAnalyzer.dismissWarning(context)
+        refresh()
+    }
+
+    private fun copyCurrentSettingsCode() {
+        if (Build.VERSION.SDK_INT < 28 || parentActivity == null) return
+        val code = RoundVideoSettingsCodec.encode(prefs())
+        if (AndroidUtilities.addToClipboard(code) && BulletinFactory.canShowBulletin(this)) {
+            BulletinFactory.of(this)
+                .createCopyBulletin(getString(R.string.RVSettingsCodeCopied))
+                .show()
+        }
+    }
+
+    private fun applySettingsCode(rawCode: String, inputView: SettingsCodeInputView) {
+        val context = parentActivity ?: return
+        if (Build.VERSION.SDK_INT < 28) return
+        if (rawCode.isBlank()) {
+            inputView.showError()
+            return
+        }
+        when (val result = RoundVideoSettingsCodec.applyCode(context, rawCode, cameraSupport)) {
+            is RoundVideoSettingsCodec.ApplyResult.Error -> {
+                inputView.showError()
+                val errorRes = when (result.reason) {
+                    RoundVideoSettingsCodec.ErrorReason.UNSUPPORTED_VERSION ->
+                        R.string.RVSettingsCodeUnsupportedVersion
+                    else -> R.string.RVSettingsCodeInvalid
+                }
+                if (BulletinFactory.canShowBulletin(this)) {
+                    BulletinFactory.of(this)
+                        .createErrorBulletin(getString(errorRes))
+                        .show()
+                }
+            }
+            is RoundVideoSettingsCodec.ApplyResult.Success -> {
+                pendingCodeInput = ""
+                inputView.clearInputAndFocus()
+                refresh()
+                notifyPreviewSettingsChanged(null)
+                if (BulletinFactory.canShowBulletin(this)) {
+                    val bulletin = if (result.adjustedToDefaultCount > 0) {
+                        BulletinFactory.of(this).createSimpleBulletin(
+                            R.raw.contact_check,
+                            getString(R.string.RVSettingsCodeApplied),
+                            LocaleController.formatString(
+                                R.string.RVSettingsCodeAppliedFallback,
+                                result.adjustedToDefaultCount,
+                            ),
+                        )
+                    } else {
+                        BulletinFactory.of(this).createSimpleBulletin(
+                            R.raw.contact_check,
+                            getString(R.string.RVSettingsCodeApplied),
+                        )
+                    }
+                    bulletin.show()
+                }
+            }
+        }
+    }
+
     private fun onRowClicked(position: Int) {
         if (position < 0 || position >= rows.size) return
         val row = rows[position]
+        if (row.type == CODE_COPY) {
+            if (editable(row)) {
+                copyCurrentSettingsCode()
+            }
+            return
+        }
         if ((row.type != VALUE && row.type != CHECK && row.type != ACTION) || !editable(row)) return
         val context = parentActivity ?: return
         val p = prefs()
@@ -869,6 +957,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         private val iconView: ImageView
         private val titleView: TextView
         private val bodyView: TextView
+        private val closeButton: ImageView
 
         init {
             val horizontalPad = AndroidUtilities.dp(16f)
@@ -877,10 +966,10 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             card = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.TOP
-                setPadding(
+                setPaddingRelative(
                     AndroidUtilities.dp(14f),
-                    AndroidUtilities.dp(10f),
-                    AndroidUtilities.dp(14f),
+                    AndroidUtilities.dp(6f),
+                    AndroidUtilities.dp(6f),
                     AndroidUtilities.dp(10f),
                 )
             }
@@ -891,7 +980,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val iconParams = LinearLayout.LayoutParams(AndroidUtilities.dp(20f), AndroidUtilities.dp(20f)).apply {
-                topMargin = AndroidUtilities.dp(1f)
+                topMargin = AndroidUtilities.dp(5f)
                 marginEnd = AndroidUtilities.dp(10f)
             }
             card.addView(iconView, iconParams)
@@ -922,10 +1011,26 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             }
             textColumn.addView(bodyView, bodyParams)
 
-            card.addView(
-                textColumn,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-            )
+            val textColumnParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                topMargin = AndroidUtilities.dp(4f)
+            }
+            card.addView(textColumn, textColumnParams)
+
+            closeButton = ImageView(context).apply {
+                setImageResource(R.drawable.msg_close)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val iconPad = AndroidUtilities.dp(7f)
+                setPadding(iconPad, iconPad, iconPad, iconPad)
+                contentDescription = getString(R.string.RVSizeRiskDismiss)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dismissSizeRiskWarning() }
+            }
+            val closeParams = LinearLayout.LayoutParams(AndroidUtilities.dp(32f), AndroidUtilities.dp(32f)).apply {
+                marginStart = AndroidUtilities.dp(4f)
+            }
+            card.addView(closeButton, closeParams)
+
             addView(
                 card,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()),
@@ -949,10 +1054,232 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 setStroke(AndroidUtilities.dp(1f), ColorUtils.setAlphaComponent(accentColor, 64))
             }
             iconView.colorFilter = PorterDuffColorFilter(accentColor, PorterDuff.Mode.MULTIPLY)
+            closeButton.colorFilter = PorterDuffColorFilter(
+                ColorUtils.setAlphaComponent(accentColor, 200),
+                PorterDuff.Mode.MULTIPLY,
+            )
+            closeButton.background = Theme.createSelectorDrawable(
+                ColorUtils.setAlphaComponent(accentColor, 36),
+                Theme.RIPPLE_MASK_CIRCLE_20DP,
+            )
             titleView.setTextColor(accentColor)
             bodyView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider))
             titleView.text = RoundVideoSettingsFormatter.formatSizeLimitRiskTitle(assessment)
             bodyView.text = RoundVideoSettingsFormatter.formatSizeLimitRiskBody(assessment)
+        }
+    }
+
+    private inner class SettingsCodeInputView(
+        context: Context,
+    ) : LinearLayout(context) {
+
+        private val outlineContainer: OutlineTextContainerView
+        private val editText: EditTextBoldCursor
+        private val clearButton: ImageView
+        private val applyButton: ButtonWithCounterView
+        private val bottomDivider: View
+        private var isBinding: Boolean = false
+        private var controlsEnabled: Boolean = true
+
+        init {
+            orientation = VERTICAL
+
+            val content = LinearLayout(context).apply {
+                orientation = VERTICAL
+                setPadding(
+                    AndroidUtilities.dp(16f),
+                    AndroidUtilities.dp(6f),
+                    AndroidUtilities.dp(16f),
+                    AndroidUtilities.dp(14f),
+                )
+            }
+
+            outlineContainer = OutlineTextContainerView(context, resourceProvider).apply {
+                setText(getString(R.string.RVSettingsCodeHint))
+            }
+
+            editText = EditTextBoldCursor(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+                setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider))
+                setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText, resourceProvider))
+                setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated, resourceProvider))
+                setCursorSize(AndroidUtilities.dp(20f))
+                setCursorWidth(1.5f)
+                background = null
+                isSingleLine = true
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                textDirection = View.TEXT_DIRECTION_LTR
+                gravity = Gravity.CENTER_VERTICAL or (if (LocaleController.isRTL) Gravity.END else Gravity.START)
+                inputType = InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                    InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                imeOptions = EditorInfo.IME_ACTION_DONE
+                setPaddingRelative(
+                    AndroidUtilities.dp(15f),
+                    AndroidUtilities.dp(14f),
+                    AndroidUtilities.dp(44f),
+                    AndroidUtilities.dp(14f),
+                )
+                setOnFocusChangeListener { _, hasFocus ->
+                    outlineContainer.animateSelection(hasFocus, hasFocus || length() > 0)
+                }
+                setOnEditorActionListener { _, actionId, event ->
+                    val isEnter = event != null &&
+                        event.keyCode == KeyEvent.KEYCODE_ENTER &&
+                        event.action == KeyEvent.ACTION_DOWN
+                    if (actionId == EditorInfo.IME_ACTION_DONE || isEnter) {
+                        if (pendingCodeInput.isNotBlank()) {
+                            applySettingsCode(pendingCodeInput, this@SettingsCodeInputView)
+                        } else {
+                            AndroidUtilities.hideKeyboard(this)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        if (isBinding) return
+                        val text = s?.toString().orEmpty()
+                        pendingCodeInput = text
+                        outlineContainer.animateError(0f)
+                        outlineContainer.animateSelection(isFocused, isFocused || text.isNotEmpty())
+                        updateActionStates(text)
+                    }
+                })
+            }
+            outlineContainer.attachEditText(editText)
+            outlineContainer.addView(
+                editText,
+                LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.WRAP_CONTENT,
+                    Gravity.CENTER_VERTICAL,
+                ),
+            )
+
+            clearButton = ImageView(context).apply {
+                setImageResource(R.drawable.msg_close)
+                scaleType = ImageView.ScaleType.CENTER
+                colorFilter = PorterDuffColorFilter(
+                    Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourceProvider),
+                    PorterDuff.Mode.MULTIPLY,
+                )
+                background = Theme.createSelectorDrawable(
+                    Theme.getColor(Theme.key_listSelector, resourceProvider),
+                    Theme.RIPPLE_MASK_CIRCLE_20DP,
+                )
+                contentDescription = getString(R.string.RVSettingsCodeClear)
+                visibility = View.GONE
+                setOnClickListener {
+                    pendingCodeInput = ""
+                    editText.setText("")
+                    outlineContainer.animateError(0f)
+                }
+            }
+            outlineContainer.addView(
+                clearButton,
+                FrameLayout.LayoutParams(
+                    AndroidUtilities.dp(36f),
+                    AndroidUtilities.dp(36f),
+                    Gravity.END or Gravity.CENTER_VERTICAL,
+                ).apply {
+                    marginEnd = AndroidUtilities.dp(6f)
+                },
+            )
+
+            content.addView(
+                outlineContainer,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+
+            applyButton = ButtonWithCounterView(context, resourceProvider).setRound().apply {
+                setText(getString(R.string.RVSettingsCodeApply), false)
+                setOnClickListener {
+                    applySettingsCode(pendingCodeInput, this@SettingsCodeInputView)
+                }
+            }
+            val buttonParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                AndroidUtilities.dp(44f),
+            ).apply {
+                topMargin = AndroidUtilities.dp(10f)
+            }
+            content.addView(applyButton, buttonParams)
+
+            addView(
+                content,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+
+            bottomDivider = View(context).apply {
+                setBackgroundColor(Theme.getColor(Theme.key_divider, resourceProvider))
+            }
+            val dividerParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                1,
+            ).apply {
+                marginStart = AndroidUtilities.dp(20f)
+            }
+            addView(bottomDivider, dividerParams)
+        }
+
+        fun bind(currentInput: String, enabled: Boolean) {
+            controlsEnabled = enabled
+            isBinding = true
+            try {
+                if (editText.text?.toString() != currentInput) {
+                    editText.setText(currentInput)
+                    editText.setSelection(currentInput.length)
+                }
+                editText.isEnabled = enabled
+                editText.isFocusable = enabled
+                editText.isFocusableInTouchMode = enabled
+                outlineContainer.alpha = if (enabled) 1f else 0.5f
+                outlineContainer.animateSelection(
+                    editText.isFocused,
+                    editText.isFocused || currentInput.isNotEmpty(),
+                    false,
+                )
+                updateActionStates(currentInput)
+            } finally {
+                isBinding = false
+            }
+        }
+
+        fun showError() {
+            outlineContainer.animateError(1f)
+            AndroidUtilities.shakeView(outlineContainer)
+        }
+
+        fun clearInputAndFocus() {
+            isBinding = true
+            try {
+                editText.setText("")
+                editText.clearFocus()
+                outlineContainer.animateError(0f)
+                outlineContainer.animateSelection(false, false)
+                updateActionStates("")
+            } finally {
+                isBinding = false
+            }
+            AndroidUtilities.hideKeyboard(editText)
+        }
+
+        private fun updateActionStates(text: String) {
+            val hasText = text.isNotEmpty()
+            clearButton.visibility = if (controlsEnabled && hasText) View.VISIBLE else View.GONE
+            applyButton.isEnabled = controlsEnabled && text.isNotBlank()
         }
     }
 
@@ -966,7 +1293,8 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             val position = holder.adapterPosition
             if (position < 0 || position >= rows.size) return false
             val row = rows[position]
-            return (row.type == VALUE || row.type == CHECK || row.type == ACTION) && editable(row)
+            return (row.type == VALUE || row.type == CHECK || row.type == ACTION || row.type == CODE_COPY) &&
+                editable(row)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
@@ -974,6 +1302,11 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 HEADER -> HeaderCell(context)
                 NOTE -> TextInfoPrivacyCell(context)
                 WARNING -> SizeRiskBannerView(context)
+                CODE_INPUT -> SettingsCodeInputView(context)
+                CODE_COPY -> TextCell(context, resourceProvider).apply {
+                    heightDp = 58
+                    setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlueButton)
+                }
                 else -> {
                     val cell: View = if (type == CHECK) {
                         TextCheckCell(context)
@@ -1034,7 +1367,20 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                         (holder.itemView as TextInfoPrivacyCell).setText(row.title)
                     }
                 }
-                WARNING -> (holder.itemView as SizeRiskBannerView).bind(currentSizeRisk)
+                WARNING -> (holder.itemView as SizeRiskBannerView).bind(currentSizeRiskState.assessment)
+                CODE_INPUT -> (holder.itemView as SettingsCodeInputView).bind(
+                    currentInput = pendingCodeInput,
+                    enabled = Build.VERSION.SDK_INT >= 28,
+                )
+                CODE_COPY -> {
+                    val cell = holder.itemView as TextCell
+                    val rowEditable = editable(row)
+                    cell.setTextAndIcon(row.title, R.drawable.msg_copy, false)
+                    cell.setSubtitle(
+                        if (rowEditable) RoundVideoSettingsCodec.encode(prefs()) else "",
+                    )
+                    cell.setEnabled(rowEditable, false)
+                }
                 CHECK -> {
                     val container = holder.itemView as LinearLayout
                     val cell = container.getChildAt(0) as TextCheckCell
@@ -1082,6 +1428,9 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         private const val REQUEST_CAMERA_PERMISSION = 20841
 
         private const val SIZE_RISK_WARNING = "size_risk_warning"
+        private const val SETTINGS_CODE_INPUT = "settings_code_input"
+        private const val SETTINGS_CODE_COPY = "settings_code_copy"
+        private const val SETTINGS_CODE_INFO = "settings_code_info"
         private const val LIMIT_INFO = "duration_limit_info"
         private const val RESET = "reset"
         private const val INFO = "info"
@@ -1092,5 +1441,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         private const val NOTE = 3
         private const val ACTION = 4
         private const val WARNING = 5
+        private const val CODE_INPUT = 6
+        private const val CODE_COPY = 7
     }
 }

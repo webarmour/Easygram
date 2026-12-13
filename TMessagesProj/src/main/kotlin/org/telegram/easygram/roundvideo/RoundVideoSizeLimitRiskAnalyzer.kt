@@ -62,6 +62,19 @@ data class SizeLimitRiskAssessment(
     }
 }
 
+data class SizeLimitRiskBannerState(
+    val assessment: SizeLimitRiskAssessment,
+    val visible: Boolean,
+) {
+    companion object {
+        fun none(targetDurationSeconds: Int = 30): SizeLimitRiskBannerState =
+            SizeLimitRiskBannerState(
+                assessment = SizeLimitRiskAssessment.none(targetDurationSeconds),
+                visible = false,
+            )
+    }
+}
+
 /**
  * Evaluates whether the active round-video configuration has a high likelihood of hitting
  * Telegram's 12 MiB round-video limit (11.6 MB safe auto-stop) before reaching the configured
@@ -105,6 +118,28 @@ object RoundVideoSizeLimitRiskAnalyzer {
         return analyze(prefs, automatic, maxDuration, Build.VERSION.SDK_INT)
     }
 
+    @JvmStatic
+    fun evaluateBannerState(context: Context): SizeLimitRiskBannerState {
+        val prefs = context.applicationContext.getSharedPreferences(
+            RoundVideoPreferences.PREFS_NAME,
+            Context.MODE_PRIVATE,
+        )
+        val automatic = RoundVideoPreferences.isAutomatic(context)
+        val maxDuration = RoundVideoPreferences.maxRecordingDurationSeconds(context)
+        return evaluateBannerState(prefs, automatic, maxDuration, Build.VERSION.SDK_INT)
+    }
+
+    @JvmStatic
+    fun dismissWarning(context: Context) {
+        val prefs = context.applicationContext.getSharedPreferences(
+            RoundVideoPreferences.PREFS_NAME,
+            Context.MODE_PRIVATE,
+        )
+        val automatic = RoundVideoPreferences.isAutomatic(context)
+        val maxDuration = RoundVideoPreferences.maxRecordingDurationSeconds(context)
+        dismissWarning(prefs, automatic, maxDuration, Build.VERSION.SDK_INT)
+    }
+
     internal fun analyze(
         prefs: SharedPreferences,
         isAutomatic: Boolean,
@@ -114,39 +149,119 @@ object RoundVideoSizeLimitRiskAnalyzer {
         if (isAutomatic) {
             return SizeLimitRiskAssessment.none(30)
         }
-        val input = Input(
-            isAutomatic = false,
-            quality = prefs.getString(RoundVideoPreferences.QUALITY, RoundVideoPreferences.DEFAULT_QUALITY)
-                ?: RoundVideoPreferences.DEFAULT_QUALITY,
-            fps = prefs.getInt(RoundVideoPreferences.FPS, RoundVideoPreferences.DEFAULT_FPS),
-            videoBitrate = prefs.getInt(RoundVideoPreferences.BITRATE, RoundVideoPreferences.DEFAULT_BITRATE),
-            audioBitrate = prefs.getInt(RoundVideoPreferences.AUDIO_BITRATE, RoundVideoPreferences.DEFAULT_AUDIO_BITRATE),
-            videoBitrateMode = prefs.getString(
-                RoundVideoPreferences.VIDEO_BITRATE_MODE,
-                RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
-            ) ?: RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
-            videoQpMax = prefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX),
-            glSharpeningPercent = prefs.getInt(
-                RoundVideoPreferences.GL_SHARPENING,
-                RoundVideoPreferences.DEFAULT_GL_SHARPENING,
-            ),
-            noiseReduction = prefs.getString(RoundVideoPreferences.NOISE, RoundVideoPreferences.DEFAULT_NOISE.name)
-                ?: RoundVideoPreferences.DEFAULT_NOISE.name,
-            edgeEnhancement = prefs.getString(RoundVideoPreferences.EDGE, RoundVideoPreferences.DEFAULT_EDGE.name)
-                ?: RoundVideoPreferences.DEFAULT_EDGE.name,
-            holdFpsInLowLight = prefs.getBoolean(RoundVideoPreferences.HOLD_FPS, RoundVideoPreferences.DEFAULT_HOLD_FPS),
-            iFrameIntervalSeconds = prefs.getInt(
-                RoundVideoPreferences.I_FRAME_INTERVAL,
-                RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL,
-            ),
-            exposureMode = prefs.getString(RoundVideoPreferences.EXPOSURE_MODE, "AUTO") ?: "AUTO",
-            aePriority = prefs.getString(RoundVideoPreferences.AE_PRIORITY, RoundVideoPreferences.DEFAULT_AE_PRIORITY.name)
-                ?: RoundVideoPreferences.DEFAULT_AE_PRIORITY.name,
-            manualIso = prefs.getInt(RoundVideoPreferences.MANUAL_ISO, 400),
-            maxDurationSeconds = maxDurationSeconds,
-            sdkInt = sdkInt,
-        )
-        return analyze(input)
+        return analyze(readInput(prefs, false, maxDurationSeconds, sdkInt))
+    }
+
+    internal fun evaluateBannerState(
+        prefs: SharedPreferences,
+        isAutomatic: Boolean,
+        maxDurationSeconds: Int,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): SizeLimitRiskBannerState {
+        val input = readInput(prefs, isAutomatic, maxDurationSeconds, sdkInt)
+        val assessment = analyze(input)
+        val dismissedFingerprint = prefs.getString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, null)
+        if (!assessment.hasWarning) {
+            if (dismissedFingerprint != null) {
+                prefs.edit().remove(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT).apply()
+            }
+            return SizeLimitRiskBannerState(assessment, visible = false)
+        }
+        val currentFingerprint = riskFingerprint(input)
+        if (dismissedFingerprint == currentFingerprint) {
+            return SizeLimitRiskBannerState(assessment, visible = false)
+        }
+        if (dismissedFingerprint != null) {
+            prefs.edit().remove(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT).apply()
+        }
+        return SizeLimitRiskBannerState(assessment, visible = true)
+    }
+
+    internal fun dismissWarning(
+        prefs: SharedPreferences,
+        isAutomatic: Boolean,
+        maxDurationSeconds: Int,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ) {
+        val input = readInput(prefs, isAutomatic, maxDurationSeconds, sdkInt)
+        val assessment = analyze(input)
+        if (assessment.hasWarning) {
+            prefs.edit()
+                .putString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, riskFingerprint(input))
+                .apply()
+        } else {
+            prefs.edit().remove(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT).apply()
+        }
+    }
+
+    internal fun readInput(
+        prefs: SharedPreferences,
+        isAutomatic: Boolean,
+        maxDurationSeconds: Int,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Input = Input(
+        isAutomatic = isAutomatic,
+        quality = prefs.getString(RoundVideoPreferences.QUALITY, RoundVideoPreferences.DEFAULT_QUALITY)
+            ?: RoundVideoPreferences.DEFAULT_QUALITY,
+        fps = prefs.getInt(RoundVideoPreferences.FPS, RoundVideoPreferences.DEFAULT_FPS),
+        videoBitrate = prefs.getInt(RoundVideoPreferences.BITRATE, RoundVideoPreferences.DEFAULT_BITRATE),
+        audioBitrate = prefs.getInt(RoundVideoPreferences.AUDIO_BITRATE, RoundVideoPreferences.DEFAULT_AUDIO_BITRATE),
+        videoBitrateMode = prefs.getString(
+            RoundVideoPreferences.VIDEO_BITRATE_MODE,
+            RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
+        ) ?: RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
+        videoQpMax = prefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX),
+        glSharpeningPercent = prefs.getInt(
+            RoundVideoPreferences.GL_SHARPENING,
+            RoundVideoPreferences.DEFAULT_GL_SHARPENING,
+        ),
+        noiseReduction = prefs.getString(RoundVideoPreferences.NOISE, RoundVideoPreferences.DEFAULT_NOISE.name)
+            ?: RoundVideoPreferences.DEFAULT_NOISE.name,
+        edgeEnhancement = prefs.getString(RoundVideoPreferences.EDGE, RoundVideoPreferences.DEFAULT_EDGE.name)
+            ?: RoundVideoPreferences.DEFAULT_EDGE.name,
+        holdFpsInLowLight = prefs.getBoolean(RoundVideoPreferences.HOLD_FPS, RoundVideoPreferences.DEFAULT_HOLD_FPS),
+        iFrameIntervalSeconds = prefs.getInt(
+            RoundVideoPreferences.I_FRAME_INTERVAL,
+            RoundVideoPreferences.DEFAULT_I_FRAME_INTERVAL,
+        ),
+        exposureMode = prefs.getString(RoundVideoPreferences.EXPOSURE_MODE, "AUTO") ?: "AUTO",
+        aePriority = prefs.getString(RoundVideoPreferences.AE_PRIORITY, RoundVideoPreferences.DEFAULT_AE_PRIORITY.name)
+            ?: RoundVideoPreferences.DEFAULT_AE_PRIORITY.name,
+        manualIso = prefs.getInt(RoundVideoPreferences.MANUAL_ISO, 400),
+        maxDurationSeconds = maxDurationSeconds,
+        sdkInt = sdkInt,
+    )
+
+    internal fun riskFingerprint(input: Input): String {
+        if (input.isAutomatic) return ""
+        val width = widthForQuality(input.quality)
+        val fps = input.fps.coerceAtLeast(1)
+        val effectiveBitrate = RoundVideoPreferences.clampBitrate(input.videoBitrate)
+        val audioBitrate = input.audioBitrate.coerceAtLeast(0)
+        val isCq = input.videoBitrateMode == "CQ"
+        val effectiveQpMax = if (isCq || input.sdkInt < 31) 0 else input.videoQpMax.coerceIn(0, 51)
+        val sharpening = input.glSharpeningPercent.coerceIn(0, 100)
+        val effectiveManualIso = if (input.exposureMode == "MANUAL" || input.aePriority == "ISO") {
+            input.manualIso
+        } else {
+            0
+        }
+        val durationSec = input.maxDurationSeconds.coerceAtLeast(1)
+        return listOf(
+            width,
+            fps,
+            effectiveBitrate,
+            audioBitrate,
+            input.videoBitrateMode,
+            effectiveQpMax,
+            sharpening,
+            input.noiseReduction,
+            input.edgeEnhancement,
+            if (input.holdFpsInLowLight) 1 else 0,
+            input.iFrameIntervalSeconds,
+            effectiveManualIso,
+            durationSec,
+        ).joinToString("|")
     }
 
     internal fun analyze(input: Input): SizeLimitRiskAssessment {

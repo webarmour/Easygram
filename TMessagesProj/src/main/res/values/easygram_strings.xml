@@ -236,6 +236,17 @@
     <string name="RVDescInstantZoom">Applies zoom immediately via Camera2 settings override (Android 14+), skipping pipeline latency during pinch gestures. Automatically falls back to standard zoom if unsupported.</string>
     <string name="RVDescTorchEnabled">Turns on the camera LED flashlight during preview and recording on cameras with flash. Can also be toggled live with the flash button while recording.</string>
     <string name="RVDescTapToFocus">Tap anywhere on the circular preview to focus and meter on that spot; automatically returns to continuous autofocus after 4 seconds. Disabled in Manual focus mode.</string>
+    <string name="RVHeaderSettingsCode">Settings code</string>
+    <string name="RVSettingsCodeHint">Paste settings code</string>
+    <string name="RVSettingsCodeApply">Apply code</string>
+    <string name="RVSettingsCodeCopy">Copy your settings code</string>
+    <string name="RVSettingsCodeCopied">Settings code copied to clipboard</string>
+    <string name="RVSettingsCodeApplied">Settings applied</string>
+    <string name="RVSettingsCodeAppliedFallback">%1$d unsupported on this device kept at default</string>
+    <string name="RVSettingsCodeInvalid">Invalid settings code</string>
+    <string name="RVSettingsCodeUnsupportedVersion">This settings code requires a newer version of easygram</string>
+    <string name="RVSettingsCodeInfo">Share your current video message settings as a short code or paste someone else\'s code above. Options not supported by your phone remain at default.</string>
+    <string name="RVSettingsCodeClear">Clear</string>
 
     <string name="AppIconBloomDark">easygram Dark</string>
     <string name="AppIconBloomLight">easygram Light</string>
@@ -533,4 +544,5 @@
     <string name="EasygramDiagnosticsHeader">Diagnostics</string>
     <string name="EasygramDiagnosticsEnabled">Send crash reports and diagnostics</string>
     <string name="EasygramDiagnosticsInfo">Sends anonymous crash reports, freezes, and technical performance metrics (including video-message recording) via Firebase to help fix bugs. Never includes your Telegram ID, phone number, chats, messages, or media.</string>
+    <string name="RVSizeRiskDismiss">Dismiss warning</string>
 </resources>

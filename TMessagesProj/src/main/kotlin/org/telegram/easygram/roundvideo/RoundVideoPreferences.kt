@@ -104,6 +104,7 @@ object RoundVideoPreferences {
     const val INSTANT_ZOOM = "instant_zoom"
     const val TORCH_ENABLED = "torch_enabled"
     const val TAP_TO_FOCUS = "tap_to_focus"
+    const val SIZE_RISK_DISMISSED_FINGERPRINT = "size_risk_dismissed_fingerprint"
 
     const val DEFAULT_MAX_DURATION_SECONDS = 60
     const val DEFAULT_RECORDING_START_DELAY_MS = 200
