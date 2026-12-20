@@ -153,7 +153,7 @@ object RoundVideoPreferences {
     @JvmField val DEFAULT_EDGE: EdgeSetting = EdgeSetting.HIGH_QUALITY
     @JvmField val DEFAULT_COLOR_CORRECTION: ColorCorrectionSetting = ColorCorrectionSetting.HIGH_QUALITY
     @JvmField val DEFAULT_TONEMAP: TonemapSetting = TonemapSetting.HIGH_QUALITY
-    @JvmField val DEFAULT_DOWNSCALE_FILTER: DownscaleFilterSetting = DownscaleFilterSetting.SUPERSAMPLED
+    @JvmField val DEFAULT_DOWNSCALE_FILTER: DownscaleFilterSetting = DownscaleFilterSetting.BILINEAR
     @JvmField val DEFAULT_VIDEO_BITRATE_MODE: VideoBitrateModeSetting = VideoBitrateModeSetting.VBR
     @JvmField val DEFAULT_AUDIO_SOURCE: AudioSourceSetting = AudioSourceSetting.MIC
 
@@ -283,10 +283,11 @@ object RoundVideoPreferences {
         val faceExposure = p.getBoolean(FACE_AWARE_EXPOSURE, DEFAULT_FACE_AWARE_EXPOSURE) &&
             faceMetering && support.isFaceExposureAvailable()
 
-        val oversampleSource = p.getBoolean(OVERSAMPLE_SOURCE, DEFAULT_OVERSAMPLE_SOURCE) &&
-            support.canOversampleSource(storedQuality, requestedFps)
-        val downscaleFilter = fromPref(p, DOWNSCALE_FILTER, DownscaleFilterSetting::class.java, DEFAULT_DOWNSCALE_FILTER)
-        val glSharpeningPercent = p.getInt(GL_SHARPENING, DEFAULT_GL_SHARPENING).coerceIn(0, 100)
+        // Heavy / low-ROI GPU and encoder tuning options are hidden from the Easygram UI and
+        // forced to safe defaults so stale saved preferences cannot degrade 60 fps stability.
+        val oversampleSource = DEFAULT_OVERSAMPLE_SOURCE
+        val downscaleFilter = DEFAULT_DOWNSCALE_FILTER
+        val glSharpeningPercent = DEFAULT_GL_SHARPENING
         val iFrameIntervalSeconds = p.getInt(I_FRAME_INTERVAL, DEFAULT_I_FRAME_INTERVAL).coerceIn(1, 5)
         val rawBitrateMode = fromPref(p, VIDEO_BITRATE_MODE, VideoBitrateModeSetting::class.java, DEFAULT_VIDEO_BITRATE_MODE)
         val videoBitrateMode = if (support.optionAvailable(VIDEO_BITRATE_MODE, rawBitrateMode.name)) {
@@ -298,14 +299,9 @@ object RoundVideoPreferences {
                 DEFAULT_VIDEO_BITRATE_MODE,
             )
         }
-        val encoderMaxComplexity = p.getBoolean(ENCODER_MAX_COMPLEXITY, DEFAULT_ENCODER_MAX_COMPLEXITY) &&
-            support.rowAvailable(ENCODER_MAX_COMPLEXITY)
+        val encoderMaxComplexity = DEFAULT_ENCODER_MAX_COMPLEXITY
         val encoderOperatingRate = p.getBoolean(ENCODER_OPERATING_RATE, DEFAULT_ENCODER_OPERATING_RATE)
-        val videoQpMax = if (videoBitrateMode != VideoBitrateModeSetting.CQ && support.rowAvailable(VIDEO_QP_MAX)) {
-            p.getInt(VIDEO_QP_MAX, DEFAULT_VIDEO_QP_MAX).coerceIn(0, 51)
-        } else {
-            0
-        }
+        val videoQpMax = DEFAULT_VIDEO_QP_MAX
         val rawAudioSource = fromPref(p, AUDIO_SOURCE, AudioSourceSetting::class.java, DEFAULT_AUDIO_SOURCE)
         val audioSource = if (support.optionAvailable(AUDIO_SOURCE, rawAudioSource.name)) {
             rawAudioSource
@@ -485,7 +481,7 @@ object RoundVideoPreferences {
         val quality = p.getString(QUALITY, DEFAULT_QUALITY)
         val bitrate = p.getInt(BITRATE, DEFAULT_BITRATE)
         val bitrateMode = p.getString(VIDEO_BITRATE_MODE, DEFAULT_VIDEO_BITRATE_MODE.name)
-        val qpMax = p.getInt(VIDEO_QP_MAX, DEFAULT_VIDEO_QP_MAX)
+        val qpMax = DEFAULT_VIDEO_QP_MAX
         return isThirtySecondProfile(automatic, quality, bitrate, bitrateMode, qpMax)
     }
 

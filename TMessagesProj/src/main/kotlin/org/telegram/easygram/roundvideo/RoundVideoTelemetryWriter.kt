@@ -15,7 +15,7 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets
 
 /**
- * Persists optional per-session round-video capture telemetry CSV files into the app cache directory.
+ * Persists optional per-session round-video capture telemetry CSV files in the supplied directory.
  * Only writes when diagnostics are enabled (`csv != null`); runs on the recorder's background thread.
  */
 object RoundVideoTelemetryWriter {

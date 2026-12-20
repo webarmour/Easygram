@@ -161,7 +161,6 @@ internal object RoundVideoSettingsSchema {
                 value(QUALITY, R.string.RVQuality),
                 value(BITRATE, R.string.RVBitrate),
                 value(FPS, R.string.RVFps),
-                check(OVERSAMPLE_SOURCE, R.string.RVOversampleSource),
                 value(MAX_DURATION, R.string.RVDuration),
             ),
         ),
@@ -171,9 +170,7 @@ internal object RoundVideoSettingsSchema {
             noteResId = R.string.RVGroupNoteEncoder,
             items = listOf(
                 value(VIDEO_BITRATE_MODE, R.string.RVVideoBitrateMode),
-                value(VIDEO_QP_MAX, R.string.RVVideoQpMax),
                 value(I_FRAME_INTERVAL, R.string.RVIFrameInterval),
-                check(ENCODER_MAX_COMPLEXITY, R.string.RVEncoderMaxComplexity),
                 check(ENCODER_OPERATING_RATE, R.string.RVEncoderOperatingRate),
             ),
         ),
@@ -217,8 +214,6 @@ internal object RoundVideoSettingsSchema {
                 value(OPTICAL_STABILIZATION, R.string.RVOpticalStabilization),
                 value(STABILIZATION, R.string.RVStabilization),
                 check(PORTRAIT_BOKEH, R.string.RVPortraitBokeh),
-                value(DOWNSCALE_FILTER, R.string.RVDownscaleFilter),
-                value(GL_SHARPENING, R.string.RVGlSharpening),
             ),
         ),
         // 7. Color & Camera ISP (ISP noise, edges, contrast, white balance, lens corrections)

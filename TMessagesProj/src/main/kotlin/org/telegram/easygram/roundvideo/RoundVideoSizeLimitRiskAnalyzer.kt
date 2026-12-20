@@ -210,11 +210,8 @@ object RoundVideoSizeLimitRiskAnalyzer {
             RoundVideoPreferences.VIDEO_BITRATE_MODE,
             RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
         ) ?: RoundVideoPreferences.DEFAULT_VIDEO_BITRATE_MODE.name,
-        videoQpMax = prefs.getInt(RoundVideoPreferences.VIDEO_QP_MAX, RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX),
-        glSharpeningPercent = prefs.getInt(
-            RoundVideoPreferences.GL_SHARPENING,
-            RoundVideoPreferences.DEFAULT_GL_SHARPENING,
-        ),
+        videoQpMax = RoundVideoPreferences.DEFAULT_VIDEO_QP_MAX,
+        glSharpeningPercent = RoundVideoPreferences.DEFAULT_GL_SHARPENING,
         noiseReduction = prefs.getString(RoundVideoPreferences.NOISE, RoundVideoPreferences.DEFAULT_NOISE.name)
             ?: RoundVideoPreferences.DEFAULT_NOISE.name,
         edgeEnhancement = prefs.getString(RoundVideoPreferences.EDGE, RoundVideoPreferences.DEFAULT_EDGE.name)

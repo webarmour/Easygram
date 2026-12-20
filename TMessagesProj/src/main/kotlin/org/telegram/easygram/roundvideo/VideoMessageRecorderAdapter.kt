@@ -25,6 +25,7 @@ import io.github.webarmour.videomessagerecorder.VideoMessageRecorder
 import io.github.webarmour.videomessagerecorder.camera.CameraRole
 import io.github.webarmour.videomessagerecorder.camera.CameraUiState
 import org.telegram.easygram.telemetry.RoundVideoSessionMetrics
+import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.BuildVars
 import java.io.File
 import kotlin.math.max
@@ -294,7 +295,9 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
                 val file = result.file
                 val csv = result.telemetryCsv
                 if (csv != null) {
-                    RoundVideoTelemetryWriter.save(applicationContext.cacheDir, csv)
+                    val diagnosticsDir = AndroidUtilities.getLogsDir()?.takeIf { it.isDirectory }
+                        ?: applicationContext.cacheDir
+                    RoundVideoTelemetryWriter.save(diagnosticsDir, csv)
                 }
                 main.post { onRecordingFinished(file) }
             }
