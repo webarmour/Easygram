@@ -393,7 +393,7 @@ class RoundVideoSettingsFormatterTest {
         }
 
         val items = RoundVideoSettingsSchema.allItems
-        assertEquals(55, items.size)
+        assertEquals(50, items.size)
 
         val seenKeys = HashSet<String>()
         val seenValueActions = HashSet<RoundVideoValueClickAction>()
@@ -476,10 +476,13 @@ class RoundVideoSettingsFormatterTest {
             }
         }
 
-        // Bijection check: every RoundVideoValueClickAction enum constant is bound to a VALUE row.
+        // Bijection check: every active RoundVideoValueClickAction enum constant is bound to a VALUE row.
+        val hiddenValueActions = RoundVideoSettingsSchema.HIDDEN_LEGACY_KEYS
+            .mapNotNull { RoundVideoSettingsSchema.valueClickActionFor(it) }
+            .toSet()
         assertEquals(
-            "Every RoundVideoValueClickAction must be bound to exactly one VALUE row",
-            RoundVideoValueClickAction.values().toSet(),
+            "Every visible RoundVideoValueClickAction must be bound to exactly one VALUE row",
+            RoundVideoValueClickAction.values().toSet() - hiddenValueActions,
             seenValueActions,
         )
 

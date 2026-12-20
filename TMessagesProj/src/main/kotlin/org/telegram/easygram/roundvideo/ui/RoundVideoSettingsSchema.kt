@@ -261,6 +261,19 @@ internal object RoundVideoSettingsSchema {
 
     val allItems: List<RoundVideoSettingItem> = sections.flatMap { it.items }
 
+    /**
+     * Heavy / low-ROI GPU and encoder preferences intentionally hidden from the Easygram UI.
+     * Their fixed bit-positions remain in [org.telegram.easygram.roundvideo.RoundVideoSettingsCodec]
+     * for EGV1 code compatibility, while Easygram always normalizes them to safe defaults.
+     */
+    val HIDDEN_LEGACY_KEYS: Set<String> = setOf(
+        OVERSAMPLE_SOURCE,
+        VIDEO_QP_MAX,
+        ENCODER_MAX_COMPLEXITY,
+        DOWNSCALE_FILTER,
+        GL_SHARPENING,
+    )
+
     fun valueClickActionFor(key: String?): RoundVideoValueClickAction? = when (key) {
         MODE -> RoundVideoValueClickAction.MODE
         QUALITY -> RoundVideoValueClickAction.QUALITY

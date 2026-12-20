@@ -106,6 +106,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.TORCH_ENABLED
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_BITRATE_MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.VIDEO_QP_MAX
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.ZOOM
+import org.telegram.easygram.roundvideo.ui.RoundVideoSettingsSchema
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import kotlin.math.min
@@ -175,6 +176,8 @@ object RoundVideoSettingsCodec {
         val bitWidth: Int,
     ) {
         abstract fun readRaw(prefs: SharedPreferences): Int
+        abstract fun defaultRaw(): Int
+        abstract fun defaultTypedValue(): Any
         abstract fun decodeValue(raw: Int): Pair<Any, Boolean>
         abstract fun writeToEditor(editor: SharedPreferences.Editor, value: Any)
         abstract fun readNormalizedFromPrefs(prefs: SharedPreferences): Any
@@ -185,6 +188,10 @@ object RoundVideoSettingsCodec {
         ) : FieldSpec(key, 1) {
             override fun readRaw(prefs: SharedPreferences): Int =
                 if (prefs.getBoolean(key, defaultValue)) 1 else 0
+
+            override fun defaultRaw(): Int = if (defaultValue) 1 else 0
+
+            override fun defaultTypedValue(): Any = defaultValue
 
             override fun decodeValue(raw: Int): Pair<Any, Boolean> = (raw != 0) to false
 
@@ -207,9 +214,15 @@ object RoundVideoSettingsCodec {
                 val normalized = normalizer(prefs.getString(key, defaultValue)) ?: defaultValue
                 val idx = values.indexOf(normalized)
                 if (idx >= 0) return idx
+                return defaultRaw()
+            }
+
+            override fun defaultRaw(): Int {
                 val defIdx = values.indexOf(defaultValue)
                 return if (defIdx >= 0) defIdx else 0
             }
+
+            override fun defaultTypedValue(): Any = defaultValue
 
             override fun decodeValue(raw: Int): Pair<Any, Boolean> {
                 return if (raw in values.indices) {
@@ -255,11 +268,17 @@ object RoundVideoSettingsCodec {
                 }
             }
 
-            override fun readRaw(prefs: SharedPreferences): Int {
-                val current = readInt(prefs).coerceIn(minValue, maxValue)
-                val scaled = ((current - offset).toDouble() / step.toDouble()).roundToInt()
+            private fun encodeInt(value: Int): Int {
+                val clamped = value.coerceIn(minValue, maxValue)
+                val scaled = ((clamped - offset).toDouble() / step.toDouble()).roundToInt()
                 return scaled.coerceIn(0, maxRaw)
             }
+
+            override fun readRaw(prefs: SharedPreferences): Int = encodeInt(readInt(prefs))
+
+            override fun defaultRaw(): Int = encodeInt(defaultValue)
+
+            override fun defaultTypedValue(): Any = defaultValue
 
             override fun decodeValue(raw: Int): Pair<Any, Boolean> {
                 val unscaled = (raw * step + offset).coerceIn(minValue, maxValue)
@@ -292,9 +311,13 @@ object RoundVideoSettingsCodec {
 
             override fun readRaw(prefs: SharedPreferences): Int {
                 val f = readFloat(prefs)
-                if (!f.isFinite()) return (defaultValue * 10f).roundToInt().coerceIn(0, maxRaw)
+                if (!f.isFinite()) return defaultRaw()
                 return (f * 10f).roundToInt().coerceIn(0, maxRaw)
             }
+
+            override fun defaultRaw(): Int = (defaultValue * 10f).roundToInt().coerceIn(0, maxRaw)
+
+            override fun defaultTypedValue(): Any = defaultValue
 
             override fun decodeValue(raw: Int): Pair<Any, Boolean> = (raw / 10f) to false
 
@@ -614,9 +637,15 @@ object RoundVideoSettingsCodec {
         }
 
         // Write ONLY the fields present in the code; newer settings beyond the code's length remain untouched.
+        // Hidden legacy slots are normalized to safe defaults so old codes cannot re-enable heavy options.
         val editor = prefs.edit()
         for (item in decoded.fields) {
-            item.spec.writeToEditor(editor, item.value)
+            val valueToWrite = if (item.spec.key in RoundVideoSettingsSchema.HIDDEN_LEGACY_KEYS) {
+                item.spec.defaultTypedValue()
+            } else {
+                item.value
+            }
+            item.spec.writeToEditor(editor, valueToWrite)
         }
         editor.apply()
 
@@ -628,6 +657,7 @@ object RoundVideoSettingsCodec {
         var adjustedCount = 0
         if (!isAutomatic) {
             for (item in decoded.fields) {
+                if (item.spec.key in RoundVideoSettingsSchema.HIDDEN_LEGACY_KEYS) continue
                 if (item.wasUnknownEnumIndex) {
                     adjustedCount++
                     continue
@@ -652,7 +682,12 @@ object RoundVideoSettingsCodec {
     ): String {
         val bitWriter = BitWriter()
         for (spec in specs) {
-            bitWriter.writeBits(spec.readRaw(prefs), spec.bitWidth)
+            val raw = if (spec.key in RoundVideoSettingsSchema.HIDDEN_LEGACY_KEYS) {
+                spec.defaultRaw()
+            } else {
+                spec.readRaw(prefs)
+            }
+            bitWriter.writeBits(raw, spec.bitWidth)
         }
         val payloadBytes = bitWriter.toByteArray()
 

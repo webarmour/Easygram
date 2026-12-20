@@ -333,7 +333,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
     @Test
     fun dismissedWarningStaysHiddenAcrossUnrelatedSettingChanges() {
         val prefs = TestSharedPreferences()
-        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
+        prefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ").apply()
 
         val initial = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
             prefs = prefs,
@@ -381,8 +381,8 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
     fun dismissedWarningReappearsWhenChangedToAnotherRiskyCombination() {
         val prefs = TestSharedPreferences()
         prefs.edit()
-            .putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36)
-            .putInt(RoundVideoPreferences.GL_SHARPENING, 30)
+            .putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ")
+            .putString(RoundVideoPreferences.NOISE, "OFF")
             .apply()
 
         RoundVideoSizeLimitRiskAnalyzer.dismissWarning(
@@ -401,7 +401,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
         )
 
         // Change a risk-affecting setting to another risky combination -> warning reappears.
-        prefs.edit().putInt(RoundVideoPreferences.GL_SHARPENING, 60).apply()
+        prefs.edit().putString(RoundVideoPreferences.NOISE, "FAST").apply()
         val changedRisky = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
             prefs = prefs,
             isAutomatic = false,
@@ -413,7 +413,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
         assertNull(prefs.getString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, null))
 
         // Switching back to the previous risky combo without re-dismissing keeps the warning visible.
-        prefs.edit().putInt(RoundVideoPreferences.GL_SHARPENING, 30).apply()
+        prefs.edit().putString(RoundVideoPreferences.NOISE, "OFF").apply()
         val returnedToFirstRisky = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
             prefs = prefs,
             isAutomatic = false,
@@ -427,7 +427,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
     @Test
     fun movingToSafeSettingsClearsDismissalSoReturningToRiskyShowsWarningAgain() {
         val prefs = TestSharedPreferences()
-        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
+        prefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ").apply()
 
         RoundVideoSizeLimitRiskAnalyzer.dismissWarning(
             prefs = prefs,
@@ -445,7 +445,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
         )
 
         // Make settings safe -> clears stored dismissal.
-        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 0).apply()
+        prefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "VBR").apply()
         val safeState = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
             prefs = prefs,
             isAutomatic = false,
@@ -457,7 +457,7 @@ class RoundVideoSizeLimitRiskAnalyzerTest {
         assertNull(prefs.getString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, null))
 
         // Re-enable the exact same risky setting -> warning must reappear.
-        prefs.edit().putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
+        prefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ").apply()
         val riskyAgain = RoundVideoSizeLimitRiskAnalyzer.evaluateBannerState(
             prefs = prefs,
             isAutomatic = false,

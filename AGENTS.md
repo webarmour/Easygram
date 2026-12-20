@@ -85,12 +85,16 @@ Before considering any feature or fix done, explicitly review your code for edge
 1. **Self-Audit After Writing Code:**
    * Re-read your changes and all call sites to verify method signatures, nullability, threading, lifecycle cleanup, and edge cases.
    * Fix every issue you find immediately rather than leaving TODOs or known edge-case bugs behind.
-2. **Build & Compile Verification:**
+2. **Build, Compile & Mandatory Test Verification:**
    * Note that IntelliJ real-time analysis can show false-positive unresolved symbols for very large files (`TLRPC.java` ~72k lines, `ChatActivity.java` ~49k lines). Always verify with a real Gradle build:
      ```bash
      ./gradlew :TMessagesProj_App:assembleAfatDebug
      ```
-   * If you add tests or touch tested code, run the relevant test tasks as well.
+   * **ALWAYS run unit tests after every fix, feature implementation, or any code change** — never consider a task complete until the relevant tests (or the full unit test suite) pass:
+     ```bash
+     ./gradlew :TMessagesProj:testDebugUnitTest
+     ```
+     (You may narrow with `--tests "<package>.*"` during iteration, and run the full `:TMessagesProj:testDebugUnitTest` when changes span shared code or preferences/schemas.)
 3. **Avoid OOM on Huge Upstream Files:**
    * `ChatActivity.java` (~49k lines / 2.3 MB) can trigger IDE heap OOM during large in-memory text replacements. Prefer clean extension points (such as `ActionBarMenuItem` or helper delegates) over massive edits to `ChatActivity.java` whenever architecturally appropriate.
 4. **Clean Workspace:**

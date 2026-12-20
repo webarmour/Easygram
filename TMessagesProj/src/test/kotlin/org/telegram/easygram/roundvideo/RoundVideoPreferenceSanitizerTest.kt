@@ -66,7 +66,7 @@ class RoundVideoPreferenceSanitizerTest {
         assertTrue(prefs.getBoolean(RoundVideoPreferences.FACE_AWARE_METERING, false))
         assertFalse(prefs.getBoolean(RoundVideoPreferences.FACE_AWARE_EXPOSURE, true))
         assertFalse(prefs.getBoolean(RoundVideoPreferences.OVERSAMPLE_SOURCE, true))
-        assertEquals("SUPERSAMPLED", prefs.getString(RoundVideoPreferences.DOWNSCALE_FILTER, null))
+        assertEquals("BILINEAR", prefs.getString(RoundVideoPreferences.DOWNSCALE_FILTER, null))
         assertEquals(0, prefs.getInt(RoundVideoPreferences.GL_SHARPENING, -1))
         assertEquals(1, prefs.getInt(RoundVideoPreferences.I_FRAME_INTERVAL, -1))
         assertEquals("VBR", prefs.getString(RoundVideoPreferences.VIDEO_BITRATE_MODE, null))
@@ -148,8 +148,9 @@ class RoundVideoPreferenceSanitizerTest {
         assertEquals(60, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
         durPrefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "CQ").apply()
         assertEquals(30, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
+        // Stale hidden VIDEO_QP_MAX in prefs is ignored (forced to 0), so 1 Mbps VBR keeps 60s cap.
         durPrefs.edit().putString(RoundVideoPreferences.VIDEO_BITRATE_MODE, "VBR").putInt(RoundVideoPreferences.VIDEO_QP_MAX, 36).apply()
-        assertEquals(30, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
+        assertEquals(60, RoundVideoPreferences.maxAllowedDurationSeconds(durPrefs))
 
         // Clamping checks.
         assertEquals(1, RoundVideoPreferences.clampRecordingDurationSeconds(false, 0, 60))
@@ -487,7 +488,7 @@ class RoundVideoPreferenceSanitizerTest {
         RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, restrictedSupport)
 
         assertFalse(prefs.getBoolean(RoundVideoPreferences.OVERSAMPLE_SOURCE, true))
-        assertEquals("SUPERSAMPLED", prefs.getString(RoundVideoPreferences.DOWNSCALE_FILTER, null))
+        assertEquals("BILINEAR", prefs.getString(RoundVideoPreferences.DOWNSCALE_FILTER, null))
         assertEquals(30, prefs.getInt(RoundVideoPreferences.GL_SHARPENING, -1))
         assertEquals(3, prefs.getInt(RoundVideoPreferences.I_FRAME_INTERVAL, -1))
         assertEquals("VBR", prefs.getString(RoundVideoPreferences.VIDEO_BITRATE_MODE, null))

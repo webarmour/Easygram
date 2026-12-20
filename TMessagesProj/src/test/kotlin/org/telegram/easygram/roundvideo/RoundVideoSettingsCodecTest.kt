@@ -85,8 +85,8 @@ class RoundVideoSettingsCodecTest {
             codecKeys.toSet().size,
         )
         assertEquals(
-            "Every persisted setting in RoundVideoSettingsSchema must be encoded by RoundVideoSettingsCodec",
-            schemaKeys.toSet(),
+            "Every persisted setting in RoundVideoSettingsSchema (plus hidden legacy slots) must be encoded by RoundVideoSettingsCodec",
+            schemaKeys.toSet() + RoundVideoSettingsSchema.HIDDEN_LEGACY_KEYS,
             codecKeys.toSet(),
         )
         assertEquals(54, codecKeys.size)
@@ -178,15 +178,17 @@ class RoundVideoSettingsCodecTest {
         assertEquals(30, rawTarget.getInt(FPS, -1))
         assertEquals(45, rawTarget.getInt(MAX_DURATION, -1))
         assertEquals("CBR", rawTarget.getString(VIDEO_BITRATE_MODE, null))
-        assertEquals(40, rawTarget.getInt(VIDEO_QP_MAX, -1))
+        assertEquals(0, rawTarget.getInt(VIDEO_QP_MAX, -1))
         assertEquals(3, rawTarget.getInt(I_FRAME_INTERVAL, -1))
+        assertFalse(rawTarget.getBoolean(OVERSAMPLE_SOURCE, true))
+        assertFalse(rawTarget.getBoolean(ENCODER_MAX_COMPLEXITY, true))
         assertEquals("SHUTTER", rawTarget.getString(AE_PRIORITY, null))
         assertEquals(1600, rawTarget.getInt(MANUAL_ISO, -1))
         assertEquals("HZ_50", rawTarget.getString(ANTIBANDING, null))
         assertEquals("MANUAL", rawTarget.getString(FOCUS, null))
         assertEquals("VIDEO", rawTarget.getString(STABILIZATION, null))
         assertEquals("BILINEAR", rawTarget.getString(DOWNSCALE_FILTER, null))
-        assertEquals(30, rawTarget.getInt(GL_SHARPENING, -1))
+        assertEquals(0, rawTarget.getInt(GL_SHARPENING, -1))
         assertEquals("MINIMAL", rawTarget.getString(NOISE, null))
         assertEquals("CCT", rawTarget.getString(COLOR_CORRECTION, null))
         assertEquals(6500, rawTarget.getInt(COLOR_TEMPERATURE, -1))
@@ -267,10 +269,10 @@ class RoundVideoSettingsCodecTest {
         assertEquals(54, success.appliedFieldCount)
         assertTrue("Expected unavailable settings to be counted as fallbacks", success.adjustedToDefaultCount >= 5)
 
-        // Available settings from code applied cleanly:
+        // Available settings from code applied cleanly; hidden legacy slots normalize to safe defaults:
         assertEquals(1_000_000, recipient.getInt(BITRATE, -1))
         assertEquals(45, recipient.getInt(MAX_DURATION, -1))
-        assertEquals(40, recipient.getInt(GL_SHARPENING, -1))
+        assertEquals(0, recipient.getInt(GL_SHARPENING, -1))
         assertEquals(125, recipient.getInt(RECORDING_START_DELAY, -1))
 
         // Unavailable settings fell back to device defaults:
@@ -299,7 +301,7 @@ class RoundVideoSettingsCodecTest {
         val oldAppPrefs = InMemorySharedPreferences()
         oldAppPrefs.edit()
             .putInt(RECORDING_START_DELAY, 555)
-            .putInt(GL_SHARPENING, 70)
+            .putInt(I_FRAME_INTERVAL, 3)
             .apply()
         val oldCode = RoundVideoSettingsCodec.encodeWithSpecs(oldAppPrefs, oldSpecs)
 
@@ -323,7 +325,7 @@ class RoundVideoSettingsCodecTest {
 
         // Old settings were updated:
         assertEquals(555, newerAppPrefs.getInt(RECORDING_START_DELAY, -1))
-        assertEquals(70, newerAppPrefs.getInt(GL_SHARPENING, -1))
+        assertEquals(3, newerAppPrefs.getInt(I_FRAME_INTERVAL, -1))
         // Newly added settings in newer app were NOT touched:
         assertTrue(newerAppPrefs.getBoolean("future_hdr_flag", false))
         assertEquals(42, newerAppPrefs.getInt("future_warmth_level", -1))
@@ -346,7 +348,7 @@ class RoundVideoSettingsCodecTest {
         val newerAppPrefs = InMemorySharedPreferences()
         newerAppPrefs.edit()
             .putInt(RECORDING_START_DELAY, 789)
-            .putInt(GL_SHARPENING, 50)
+            .putInt(I_FRAME_INTERVAL, 5)
             .putBoolean("future_hdr_flag", true)
             .putInt("future_warmth_level", 37)
             .apply()
@@ -366,7 +368,7 @@ class RoundVideoSettingsCodecTest {
 
         // All known fields applied properly; unknown future fields were not written:
         assertEquals(789, olderAppPrefs.getInt(RECORDING_START_DELAY, -1))
-        assertEquals(50, olderAppPrefs.getInt(GL_SHARPENING, -1))
+        assertEquals(5, olderAppPrefs.getInt(I_FRAME_INTERVAL, -1))
         assertFalse(olderAppPrefs.contains("future_hdr_flag"))
         assertFalse(olderAppPrefs.contains("future_warmth_level"))
     }

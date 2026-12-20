@@ -86,7 +86,7 @@ class RoundVideoConfigTelemetryTest {
         assertEquals("off", snap.prewarmWire)
         assertEquals("meter", snap.faceMeteringWire)
         assertEquals("0.8", snap.zoomWire)
-        assertEquals("os=0,ds=ss,sh=0", snap.glCfgWire)
+        assertEquals("os=0,ds=bl,sh=0", snap.glCfgWire)
         assertEquals("if=1,cx=0,or=1,qp=0", snap.encCfgWire)
         assertEquals("br=128,src=mic,ch=1,ns=0,agc=0", snap.audioCfgWire)
 
@@ -99,7 +99,7 @@ class RoundVideoConfigTelemetryTest {
         assertEquals("default", params["cfg_diff"])
         assertEquals("vbr", params["enc_mode"])
         assertEquals("if=1,cx=0,or=1,qp=0", params["enc_cfg"])
-        assertEquals("os=0,ds=ss,sh=0", params["gl_cfg"])
+        assertEquals("os=0,ds=bl,sh=0", params["gl_cfg"])
         assertEquals("br=128,src=mic,ch=1,ns=0,agc=0", params["audio_cfg"])
         assertEquals("meter", params["face_metering"])
         assertEquals("oem_default", params["stabilization"])
@@ -152,7 +152,7 @@ class RoundVideoConfigTelemetryTest {
             zoomRatio = 1.2f,
             // New GL / AVC encoder / Audio settings
             oversampleSource = true,
-            downscaleFilter = DownscaleFilterSetting.BILINEAR,
+            downscaleFilter = DownscaleFilterSetting.SUPERSAMPLED,
             glSharpening = 0.4f,
             iFrameIntervalSeconds = 2,
             videoBitrateMode = VideoBitrateModeSetting.CBR,
@@ -176,7 +176,7 @@ class RoundVideoConfigTelemetryTest {
         val diff = snap.cfgDiffFull
         assertTrue(diff.contains("fps=30"))
         assertTrue(diff.contains("os=1"))
-        assertTrue(diff.contains("ds=bl"))
+        assertTrue(diff.contains("ds=ss"))
         assertTrue(diff.contains("sh=40"))
         assertTrue(diff.contains("if=2"))
         assertTrue(diff.contains("bm=cbr"))
@@ -212,7 +212,7 @@ class RoundVideoConfigTelemetryTest {
         val params = snap.buildConfigEventParams("sent_size_cap", "none", "MT6897")
         assertEquals("cbr", params["enc_mode"])
         assertEquals("if=2,cx=1,or=0,qp=40", params["enc_cfg"])
-        assertEquals("os=1,ds=bl,sh=40", params["gl_cfg"])
+        assertEquals("os=1,ds=ss,sh=40", params["gl_cfg"])
         assertEquals("br=96,src=cam,ch=2,ns=1,agc=1", params["audio_cfg"])
         assertEquals("30", params["prewarm"])
         assertEquals("meter_exp", params["face_metering"])
@@ -223,7 +223,7 @@ class RoundVideoConfigTelemetryTest {
 
         val keys = snap.buildCrashlyticsKeys()
         assertEquals(5, keys.size)
-        assertTrue(keys.getValue("rv_cfg_video").contains("os=1,ds=bl,sh=40"))
+        assertTrue(keys.getValue("rv_cfg_video").contains("os=1,ds=ss,sh=40"))
         assertTrue(keys.getValue("rv_cfg_enc_aud").contains("bm=cbr if=2,cx=1,or=0,qp=40"))
         assertTrue(keys.getValue("rv_cfg_enc_aud").contains("br=96,src=cam,ch=2,ns=1,agc=1"))
         assertTrue(keys.getValue("rv_cfg_light").contains("iso=800"))
