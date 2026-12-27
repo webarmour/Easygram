@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="TMessagesProj/src/main/res/mipmap-xxxhdpi/ic_easygram_bloom_blue_dark_round.png" alt="Иконка Easygram" width="144" height="144">
+  <img src="docs/easygram-icon.svg" alt="Иконка Easygram" width="144" height="144">
 </p>
 
 <h1 align="center">easygram</h1>
