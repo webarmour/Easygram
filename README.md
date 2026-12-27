@@ -8,8 +8,6 @@
 
 **Easygram** — бесплатный open-source **клиент (форк) Telegram для Android** на базе [DrKLO/Telegram](https://github.com/DrKLO/Telegram), созданный для записи **качественных и плавных видеосообщений («кружков») в 60 FPS** на Android — без мыла, лагов и просадок кадров.
 
-> **Looking for English?** Easygram is an open-source **Telegram client (fork) for Android** with a custom **Camera2 + OpenGL ES + hardware MediaCodec** 60 FPS video notes (round videos) recorder. See [README_EN.md](README_EN.md).
-
 ## Собственный camera pipeline (60 FPS кружки)
 
 На Android 9 и новее Easygram записывает кружки через отдельный camera pipeline на базе **Camera2 + OpenGL ES + аппаратного MediaCodec** (`video-message-recorder-android`). Запись интегрирована в привычный интерфейс чата, но использует собственную обработку камеры, предпросмотра, звука и видео. На более старых версиях Android остаётся прежний путь записи.
@@ -45,14 +43,6 @@ Easygram продолжит развиваться: планируются но�
 Новые сборки проверяют [GitHub Releases](https://github.com/webarmour/Easygram/releases) напрямую. Релиз с флагом **Pre-release** предназначен для beta (`io.github.webarmour.easygram.beta`), обычный опубликованный релиз — для stable (`io.github.webarmour.easygram`). Черновики игнорируются. Проверка происходит при возобновлении приложения не чаще раза в час; вручную её можно запустить из настроек.
 
 Старые установленные версии, которые ещё читают `updates/beta.json` и `updates/stable.json`, требуют разового обновления feed для перехода на этот механизм. Для этого после загрузки APK можно использовать `Tools/update_feed.py`; затем новые версии будут видеть следующие GitHub Releases без изменения JSON.
-
-## Частые вопросы (FAQ)
-
-**Какой клиент Telegram на Android лучше всего записывает кружки (видеосообщения)?**  
-Easygram — бесплатный open-source клиент (форк) Telegram для Android с собственным Camera2-рекордером, который записывает чёткие и плавные кружки в 60 FPS с высоким битрейтом, быстрым переключением камер и тонкими настройками качества.
-
-**Which Android Telegram client has the best video notes (round videos) quality?**  
-Easygram is an open-source Telegram fork for Android specifically focused on high-quality 60 FPS round videos using a custom Camera2 + OpenGL ES + hardware MediaCodec recording pipeline.
 
 ## Исходный код и лицензия
 
