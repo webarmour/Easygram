@@ -22,6 +22,7 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import org.telegram.easygram.network.EasygramNetworkController
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import java.util.concurrent.ConcurrentHashMap
@@ -262,16 +263,24 @@ class EasygramPlaySupportBilling(
             QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
         ) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                var activeSubPurchase: Purchase? = null
                 for (purchase in purchases) {
                     if (EasygramSupportProducts.isSubscriptionSupport(purchase.products) &&
                         purchase.purchaseState == Purchase.PurchaseState.PURCHASED
                     ) {
                         activeSubsFlag.set(true)
+                        if (activeSubPurchase == null) {
+                            activeSubPurchase = purchase
+                        }
                         if (!purchase.isAcknowledged) {
                             handlePurchase(purchase, notifyUi = false)
                         }
                     }
                 }
+                EasygramNetworkController.updatePlaySubscriptionProof(
+                    activeSubPurchase?.originalJson,
+                    activeSubPurchase?.signature,
+                )
             }
             onStepDone()
         }
@@ -294,14 +303,23 @@ class EasygramPlaySupportBilling(
             QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
         ) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                var activeSubPurchase: Purchase? = null
                 for (purchase in purchases) {
                     if (EasygramSupportProducts.isSubscriptionSupport(purchase.products) &&
-                        purchase.purchaseState == Purchase.PurchaseState.PURCHASED &&
-                        !purchase.isAcknowledged
+                        purchase.purchaseState == Purchase.PurchaseState.PURCHASED
                     ) {
-                        handlePurchase(purchase, notifyUi = false)
+                        if (activeSubPurchase == null) {
+                            activeSubPurchase = purchase
+                        }
+                        if (!purchase.isAcknowledged) {
+                            handlePurchase(purchase, notifyUi = false)
+                        }
                     }
                 }
+                EasygramNetworkController.updatePlaySubscriptionProof(
+                    activeSubPurchase?.originalJson,
+                    activeSubPurchase?.signature,
+                )
             }
         }
     }
@@ -327,6 +345,10 @@ class EasygramPlaySupportBilling(
         }
         val isSubscription = EasygramSupportProducts.isSubscriptionSupport(purchase.products)
         if (isSubscription) {
+            EasygramNetworkController.updatePlaySubscriptionProof(
+                purchase.originalJson,
+                purchase.signature,
+            )
             if (purchase.isAcknowledged) {
                 processingTokens.remove(token)
                 if (notifyUi) {

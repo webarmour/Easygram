@@ -97,5 +97,6 @@ Before considering any feature or fix done, explicitly review your code for edge
      (You may narrow with `--tests "<package>.*"` during iteration, and run the full `:TMessagesProj:testDebugUnitTest` when changes span shared code or preferences/schemas.)
 3. **Avoid OOM on Huge Upstream Files:**
    * `ChatActivity.java` (~49k lines / 2.3 MB) can trigger IDE heap OOM during large in-memory text replacements. Prefer clean extension points (such as `ActionBarMenuItem` or helper delegates) over massive edits to `ChatActivity.java` whenever architecturally appropriate.
-4. **Clean Workspace:**
+4. **Clean Workspace & Secrets Hygiene:**
    * When migrating a Java file to Kotlin, delete the obsolete `.java` file and confirm via `git status` and a full Gradle build that no duplicate classes or broken callers remain.
+   * **Never hardcode private infrastructure domains, API/preauth keys, bot tokens, or server deployment configs into tracked source files.** Inject build-time secrets via `local.properties` / CI environment variables (`BuildConfig`) and add private server tooling directories to `.gitignore`. Always verify `git status` / staged diffs before committing so no secrets leak into the remote repository.

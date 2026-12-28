@@ -806,6 +806,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     getString(R.string.EasygramVideoMessagesInfo)
             ));
         }
+        items.add(SettingCell.Factory.of(105, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_network_globe, getString(R.string.EasygramNetworkTitle), getString(R.string.EasygramNetworkSettingsInfo)));
         items.add(SettingCell.Factory.of(100, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_other, getString(R.string.EasygramOther), getString(R.string.EasygramOtherInfo)));
         items.add(SettingCell.Factory.of(103, 0xFF9575CD, 0xFF5E35B1, R.drawable.settings_m3e, getString(R.string.EasygramM3eTitle), getString(R.string.EasygramM3eSettingsInfo)));
         items.add(SettingCell.Factory.of(104, 0xFF5C9CFF, 0xFF7E57C2, R.drawable.settings_local_ai, getString(R.string.EasygramLocalAiTitle), getString(R.string.EasygramLocalAiSettingsInfo)));
@@ -983,6 +984,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 104:
                 presentSettingFragment(new org.telegram.easygram.asr.ui.EasygramLocalAiActivity());
+                break;
+            case 105:
+                presentSettingFragment(new org.telegram.easygram.network.ui.EasygramNetworkSettingsActivity());
                 break;
             case 102:
                 ApplicationLoader.openEasygramSupport(this, resourceProvider);

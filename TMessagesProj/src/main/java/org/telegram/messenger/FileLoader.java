@@ -983,6 +983,17 @@ public class FileLoader extends BaseController {
         } else if (cacheType == ImageLoader.CACHE_TYPE_ENCRYPTED) {
             operation.setEncryptFile(true);
         }
+        final boolean alreadyDownloadedLocally = storeDir != null && storeFileName != null && new File(storeDir, storeFileName).exists();
+        if (!alreadyDownloadedLocally && org.telegram.easygram.network.EasygramNetworkMediaGate.shouldBlockLoad(document, secureDocument, webDocument, imageLocation, parentObject, locationSize)) {
+            loadOperationPathsUI.remove(fileName);
+            if (delegate != null) {
+                delegate.fileDidFailedLoad(fileName, 0);
+            }
+            if (priority > 0 && cacheType != 10) {
+                org.telegram.easygram.network.EasygramNetworkController.notifyHeavyMediaBlockedByFreeTier();
+            }
+            return null;
+        }
         operation.setPaths(currentAccount, fileName, loaderQueue, storeDir, tempDir, storeFileName);
         if (cacheType == 10) {
             operation.setIsPreloadVideoOperation(true);

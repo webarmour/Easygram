@@ -108,6 +108,11 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         currentOffset = dataSpec.position;
         requestedLength = dataSpec.length;
         loadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, null, parentObject, currentOffset, false, getCurrentPriority());
+        if (loadOperation == null) {
+            allStreams.remove(document.id, this);
+            org.telegram.easygram.network.EasygramNetworkController.notifyHeavyMediaBlockedByFreeTier();
+            throw new IOException("FileLoadOperation blocked by EasyGram Free network");
+        }
         bytesTransferred = 0;
         bytesRemaining = document.size - dataSpec.position;
         if (requestedLength != C.LENGTH_UNSET) {

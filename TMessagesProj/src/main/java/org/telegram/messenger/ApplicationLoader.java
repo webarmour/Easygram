@@ -196,6 +196,7 @@ public class ApplicationLoader extends Application {
         applicationInited = true;
         org.telegram.easygram.settings.EasygramPreferences.initDefaultsIfNeeded();
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        org.telegram.easygram.network.EasygramNetworkController.init(ApplicationLoader.applicationContext);
 
         try {
             LocaleController.getInstance(); //TODO improve

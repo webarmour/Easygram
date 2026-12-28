@@ -680,6 +680,11 @@ public class ConnectionsManager extends BaseController {
                 native_setProxySettings(currentAccount, proxySettings.getAddress(), proxySettings.getPort(),
                         proxySettings.getUser(), proxySettings.getPassword(), proxySettings.getSecret());
             }
+        } else {
+            int easygramPort = org.telegram.easygram.network.EasygramNetworkController.getActiveLocalProxyPortForInit();
+            if (easygramPort > 0) {
+                native_setProxySettings(currentAccount, "127.0.0.1", easygramPort, "", "", "");
+            }
         }
         String installer = "";
         try {
@@ -1027,6 +1032,9 @@ public class ConnectionsManager extends BaseController {
                 accountInstance.getMessagesController().checkPromoInfo(true);
             }
         }
+        org.telegram.easygram.network.EasygramNetworkController.onManualProxySettingsChanged(
+                enabled && settings != null && settings.isValid()
+        );
     }
 
     public static native void native_switchBackend(int currentAccount, boolean restart);

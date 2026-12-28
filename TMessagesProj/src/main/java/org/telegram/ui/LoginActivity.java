@@ -549,12 +549,22 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
         getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateConnectionState);
         getNotificationCenter().removeObserver(this, NotificationCenter.newSuggestionsAvailable);
+        org.telegram.easygram.network.EasygramNetworkController.removeListener(easygramNetworkStateListener);
+        cancelEasygramLoginPrompt();
+        if (easygramLoginPromptDialog != null) {
+            try {
+                easygramLoginPromptDialog.dismiss();
+            } catch (Throwable ignore) {
+            }
+            easygramLoginPromptDialog = null;
+        }
     }
 
     @Override
     public boolean onFragmentCreate() {
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.newSuggestionsAvailable);
+        org.telegram.easygram.network.EasygramNetworkController.addListener(easygramNetworkStateListener);
         return super.onFragmentCreate();
     }
 
@@ -795,7 +805,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         proxyButtonView = new ImageView(context);
         proxyButtonView.setImageDrawable(proxyDrawable = new ProxyDrawable(context));
-        proxyButtonView.setOnClickListener(v -> presentFragment(new ProxyListActivity()));
+        proxyButtonView.setContentDescription(getString(R.string.EasygramNetworkTitle));
+        proxyButtonView.setOnClickListener(v -> presentFragment(new org.telegram.easygram.network.ui.EasygramNetworkSettingsActivity()));
         proxyButtonView.setAlpha(0f);
         proxyButtonView.setVisibility(View.GONE);
         sizeNotifierFrameLayout.addView(proxyButtonView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 16, 16));
@@ -9053,6 +9064,49 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private int currentConnectionState;
+    private boolean easygramLoginPromptShown;
+    private Runnable easygramLoginPromptRunnable;
+    private AlertDialog easygramLoginPromptDialog;
+    private final org.telegram.easygram.network.EasygramNetworkController.StateListener easygramNetworkStateListener =
+            (state, tier) -> AndroidUtilities.runOnUIThread(() -> updateProxyButton(true, true));
+
+    private void cancelEasygramLoginPrompt() {
+        if (easygramLoginPromptRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(easygramLoginPromptRunnable);
+            easygramLoginPromptRunnable = null;
+        }
+    }
+
+    private void scheduleEasygramLoginPromptIfNeeded() {
+        if (easygramLoginPromptShown || easygramLoginPromptRunnable != null) {
+            return;
+        }
+        if (!org.telegram.easygram.network.EasygramNetworkController.shouldSuggestOnLoginTimeout()) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(easygramLoginPromptRunnable = () -> {
+            easygramLoginPromptRunnable = null;
+            if (easygramLoginPromptShown || isFinishing() || getParentActivity() == null) {
+                return;
+            }
+            int state = getConnectionsManager().getConnectionState();
+            boolean nowConnected = state == ConnectionsManager.ConnectionStateConnected || state == ConnectionsManager.ConnectionStateUpdating;
+            if (nowConnected || !org.telegram.easygram.network.EasygramNetworkController.shouldSuggestOnLoginTimeout()) {
+                return;
+            }
+            easygramLoginPromptShown = true;
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+            builder.setTitle(getString(R.string.EasygramNetworkLoginPromptTitle));
+            builder.setMessage(getString(R.string.EasygramNetworkLoginPromptMessage));
+            builder.setPositiveButton(getString(R.string.EasygramNetworkLoginPromptEnable), (dialog, which) -> {
+                org.telegram.easygram.network.EasygramNetworkController.setEnabled(true);
+                updateProxyButton(true, true);
+            });
+            builder.setNegativeButton(getString(R.string.Cancel), null);
+            easygramLoginPromptDialog = builder.create();
+            showDialog(easygramLoginPromptDialog);
+        }, org.telegram.easygram.network.EasygramNetworkConfig.LOGIN_SUGGEST_TIMEOUT_MS);
+    }
 
     private void updateProxyButton(boolean animated, boolean force) {
         if (proxyDrawable == null) {
@@ -9066,16 +9120,16 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         String proxyAddress = preferences.getString("proxy_ip", "");
         final boolean proxyEnabled = preferences.getBoolean("proxy_enabled", false) && !TextUtils.isEmpty(proxyAddress);
+        final boolean easygramActive = org.telegram.easygram.network.EasygramNetworkController.isActivelyRouting();
+        final boolean tunnelActive = proxyEnabled || easygramActive;
         final boolean connected = currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
         final boolean connecting = currentConnectionState == ConnectionsManager.ConnectionStateConnecting || currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork || currentConnectionState == ConnectionsManager.ConnectionStateConnectingToProxy;
-        if (proxyEnabled) {
-            proxyDrawable.setConnected(true, connected, animated);
-            showProxyButton(true, animated);
-        } else if (getMessagesController().blockedCountry && !SharedConfig.proxyList.isEmpty() || connecting) {
-            proxyDrawable.setConnected(true, connected, animated);
-            showProxyButtonDelayed();
-        } else {
-            showProxyButton(false, animated);
+        proxyDrawable.setConnected(tunnelActive || connecting, tunnelActive && connected, animated);
+        showProxyButton(true, animated);
+        if (connected || tunnelActive) {
+            cancelEasygramLoginPrompt();
+        } else if (connecting) {
+            scheduleEasygramLoginPromptIfNeeded();
         }
     }
     

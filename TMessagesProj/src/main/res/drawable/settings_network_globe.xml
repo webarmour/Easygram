@@ -1,0 +1,30 @@
+<!--
+    This file is part of easygram, a fork of Telegram for Android.
+    It is licensed under GNU GPL v. 2 or later.
+    You should have received a copy of the license in this archive (see LICENSE).
+
+    Copyright webarmour, 2026.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,3.2a8.8,8.8 0,1 0,0 17.6a8.8,8.8 0,1 0,0 -17.6Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,3.2c2.5,2.3 3.9,5.4 3.9,8.8s-1.4,6.5 -3.9,8.8c-2.5,-2.3 -3.9,-5.4 -3.9,-8.8s1.4,-6.5 3.9,-8.8Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.7" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.6,9.2h16.8M3.6,14.8h16.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.7" />
+</vector>

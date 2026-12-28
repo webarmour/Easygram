@@ -161,6 +161,13 @@ android {
 
         multiDexEnabled true
 
+        def netHost = getPropsOrEnv("EASYGRAM_NETWORK_HOST", "")
+        def netPort = getPropsOrEnv("EASYGRAM_NETWORK_PORT", "443").toInteger()
+        def netClientKey = getPropsOrEnv("EASYGRAM_NETWORK_CLIENT_KEY", "")
+        buildConfigField "String", "EASYGRAM_NETWORK_HOST", "\"${netHost.replace('"', '\\"')}\""
+        buildConfigField "int", "EASYGRAM_NETWORK_PORT", "${netPort}"
+        buildConfigField "String", "EASYGRAM_NETWORK_CLIENT_KEY", "\"${netClientKey.replace('"', '\\"')}\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'
@@ -263,6 +270,18 @@ def getProps(String propName) {
     } else {
         return "";
     }
+}
+
+def getPropsOrEnv(String propName, String defaultValue) {
+    def v = getProps(propName)
+    if (v != null && v.toString().trim().length() > 0) {
+        return v.toString().trim()
+    }
+    def envVal = System.getenv(propName)
+    if (envVal != null && envVal.trim().length() > 0) {
+        return envVal.trim()
+    }
+    return defaultValue
 }
 
 task checkVisibility {
