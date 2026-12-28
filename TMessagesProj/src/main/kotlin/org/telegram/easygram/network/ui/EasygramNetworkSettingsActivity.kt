@@ -8,11 +8,13 @@
 
 package org.telegram.easygram.network.ui
 
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.view.Gravity
 import android.view.View
-import android.view.animation.LinearInterpolator
 import androidx.core.content.ContextCompat
 import android.widget.FrameLayout
 import org.telegram.easygram.core.EasygramBuild
@@ -23,15 +25,18 @@ import org.telegram.easygram.network.EasygramNetworkTier
 import org.telegram.easygram.network.EasygramSubscriptionAuthHelper
 import org.telegram.easygram.support.EasygramPlaySupportBilling
 import org.telegram.easygram.support.EasygramSupportProducts
+import org.telegram.messenger.AndroidUtilities.dp
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.BaseFragment
+import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.Components.RadialProgressView
 import org.telegram.ui.Components.RecyclerListView
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
@@ -51,8 +56,6 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
     private var listView: UniversalRecyclerView? = null
     private var checkingSubscription = false
     private var silentCheckInFlight = false
-    private var checkIconAnimator: ObjectAnimator? = null
-    private var spinningIconView: View? = null
     private var playBillingReconciler: EasygramPlaySupportBilling? = null
 
     @Suppress("DEPRECATION")
@@ -68,7 +71,6 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
     }
 
     override fun onFragmentDestroy() {
-        stopCheckIconSpin()
         EasygramNetworkController.removeListener(this)
         playBillingReconciler?.destroy()
         playBillingReconciler = null
@@ -210,10 +212,10 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
                 )
             }
             items.add(
-                UItem.asButton(
-                    ID_CHECK_SUBSCRIPTION,
-                    R.drawable.msg_retry,
-                    getString(R.string.EasygramNetworkCheckSubscription),
+                CheckSubscriptionCell.Factory.of(
+                    id = ID_CHECK_SUBSCRIPTION,
+                    text = getString(R.string.EasygramNetworkCheckSubscription),
+                    loading = checkingSubscription,
                 )
             )
             items.add(
@@ -259,17 +261,16 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
 
             ID_BOOSTY_STEP_1 -> {
                 val activity = parentActivity ?: return
-                Browser.openUrl(activity, EasygramNetworkConfig.BOOSTY_SUBSCRIBE_URL)
+                openBoostyInBrowser(activity, EasygramNetworkConfig.BOOSTY_SUBSCRIBE_URL)
             }
 
             ID_MANAGE_SUBSCRIPTION -> {
                 val activity = parentActivity ?: return
-                val url = if (EasygramBuild.isPlayStore()) {
-                    EasygramSupportProducts.buildManageSubscriptionUrl(activity.packageName)
+                if (EasygramBuild.isPlayStore()) {
+                    Browser.openUrl(activity, EasygramSupportProducts.buildManageSubscriptionUrl(activity.packageName))
                 } else {
-                    EasygramNetworkConfig.BOOSTY_MANAGE_SUBSCRIPTIONS_URL
+                    openBoostyInBrowser(activity, EasygramNetworkConfig.BOOSTY_MANAGE_SUBSCRIPTIONS_URL)
                 }
-                Browser.openUrl(activity, url)
             }
 
             ID_PLAY_SUBSCRIBE -> {
@@ -287,23 +288,35 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
         }
     }
 
-    private fun startCheckIconSpin(cellView: View?) {
-        stopCheckIconSpin()
-        val iconView = (cellView as? TextCell)?.imageView ?: return
-        spinningIconView = iconView
-        checkIconAnimator = ObjectAnimator.ofFloat(iconView, View.ROTATION, 0f, 360f).apply {
-            duration = 800L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            start()
-        }
-    }
+    private fun openBoostyInBrowser(activity: Activity, url: String) {
+        val targetUri = Uri.parse(url)
+        try {
+            // Resolve the system default web browser using a generic HTTPS URI so Android
+            // never routes Boosty checkout/settings URLs into the Boosty app (whose deep-link
+            // handler fails on /purchase/... links).
+            val browserProbe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            val pm = activity.packageManager
+            val resolvedDefault = pm.resolveActivity(browserProbe, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo
+                ?.packageName
+                ?.takeIf { pkg -> pkg != "android" && !pkg.contains("boosty", ignoreCase = true) }
 
-    private fun stopCheckIconSpin() {
-        checkIconAnimator?.cancel()
-        checkIconAnimator = null
-        spinningIconView?.rotation = 0f
-        spinningIconView = null
+            val browserPkg = resolvedDefault ?: pm.queryIntentActivities(browserProbe, 0)
+                .mapNotNull { it.activityInfo?.packageName }
+                .firstOrNull { pkg -> pkg != "android" && !pkg.contains("boosty", ignoreCase = true) }
+
+            if (browserPkg != null) {
+                val intent = Intent(Intent.ACTION_VIEW, targetUri)
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                    .setPackage(browserPkg)
+                activity.startActivity(intent)
+                return
+            }
+        } catch (_: Throwable) {
+        }
+        // Fallback: Telegram's in-app browser with external app intents disabled.
+        Browser.openUrl(activity, targetUri, true, false, false, null, null, false, true, false)
     }
 
     private fun runSilentSubscriptionCheck() {
@@ -326,13 +339,14 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
 
     private fun runManualSubscriptionCheck(cellView: View?) {
         checkingSubscription = true
-        startCheckIconSpin(cellView)
+        (cellView as? CheckSubscriptionCell)?.setLoading(true)
+        listView?.adapter?.update(false)
 
         val proceedWithGatewayCheck = {
             EasygramSubscriptionAuthHelper.checkSubscriptionStatusWithGateway(forceRefresh = true) { result ->
                 if (isFinishing) return@checkSubscriptionStatusWithGateway
                 checkingSubscription = false
-                stopCheckIconSpin()
+                (cellView as? CheckSubscriptionCell)?.setLoading(false)
                 listView?.adapter?.update(true)
 
                 result.fold(
@@ -415,6 +429,80 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
         })
         playBillingReconciler = billing
         billing.loadCatalog()
+    }
+
+    private class CheckSubscriptionCell(
+        context: Context,
+        resourcesProvider: Theme.ResourcesProvider?,
+    ) : FrameLayout(context) {
+
+        private val textCell = TextCell(context, resourcesProvider)
+        private val progressView = RadialProgressView(context, resourcesProvider).apply {
+            setSize(dp(22f))
+            setStrokeWidth(2.4f)
+            setProgressColorKey(Theme.key_windowBackgroundWhiteBlueText4)
+            visibility = GONE
+        }
+
+        init {
+            addView(
+                textCell,
+                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()),
+            )
+            addView(
+                progressView,
+                LayoutHelper.createFrame(28, 28f, Gravity.CENTER, 0f, 0f, 0f, 0f),
+            )
+        }
+
+        fun bind(text: CharSequence?, loading: Boolean, divider: Boolean) {
+            textCell.setTextAndIcon(text, R.drawable.msg_retry, divider)
+            setLoading(loading)
+        }
+
+        fun setLoading(loading: Boolean) {
+            textCell.visibility = if (loading) INVISIBLE else VISIBLE
+            progressView.visibility = if (loading) VISIBLE else GONE
+        }
+
+        class Factory : UItem.UItemFactory<CheckSubscriptionCell>() {
+            override fun createView(
+                context: Context,
+                listView: RecyclerListView?,
+                currentAccount: Int,
+                classGuid: Int,
+                resourcesProvider: Theme.ResourcesProvider?,
+            ): CheckSubscriptionCell = CheckSubscriptionCell(context, resourcesProvider)
+
+            override fun bindView(
+                view: View,
+                item: UItem,
+                divider: Boolean,
+                adapter: UniversalAdapter,
+                listView: UniversalRecyclerView,
+            ) {
+                (view as CheckSubscriptionCell).bind(item.text, item.checked, divider)
+            }
+
+            override fun equals(a: UItem, b: UItem): Boolean =
+                a.viewType == b.viewType && a.id == b.id
+
+            override fun contentsEquals(a: UItem, b: UItem): Boolean =
+                a.checked == b.checked && a.text == b.text
+
+            companion object {
+                init {
+                    setup(Factory())
+                }
+
+                fun of(id: Int, text: CharSequence, loading: Boolean): UItem =
+                    UItem.ofFactory(Factory::class.java).apply {
+                        this.id = id
+                        this.text = text
+                        this.checked = loading
+                    }
+            }
+        }
     }
 
     companion object {

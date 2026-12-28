@@ -13,6 +13,7 @@ import android.os.SystemClock;
 
 import androidx.annotation.NonNull;
 
+import org.telegram.easygram.m3e.M3ExpressiveLoader;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 
@@ -30,6 +31,15 @@ public class ProxyDrawable extends Drawable {
 
     private boolean connected;
     private boolean isEnabled;
+    private int m3eColor = Color.WHITE;
+    private M3ExpressiveLoader.Morph m3eMorph;
+
+    public void setM3eColor(int color) {
+        if (m3eColor != color) {
+            m3eColor = color;
+            invalidateSelf();
+        }
+    }
 
     public ProxyDrawable(Context context) {
         super();
@@ -63,21 +73,34 @@ public class ProxyDrawable extends Drawable {
             setBounds(emptyDrawable);
             emptyDrawable.draw(canvas);
         } else if (!connected || connectedAnimationProgress != 1.0f) {
-            setBounds(emptyDrawable);
-            emptyDrawable.draw(canvas);
-            outerPaint.setAlpha((int) (255 * (1.0f - connectedAnimationProgress)));
+            if (M3ExpressiveLoader.enabled()) {
+                int alpha = (int) (255 * (1.0f - connectedAnimationProgress));
+                if (alpha > 0) {
+                    if (m3eMorph == null) {
+                        m3eMorph = new M3ExpressiveLoader.Morph();
+                    }
+                    Rect bounds = getBounds();
+                    int colorWithAlpha = (m3eColor & 0x00FFFFFF) | (alpha << 24);
+                    m3eMorph.draw(canvas, bounds.centerX(), bounds.centerY(), AndroidUtilities.dp(10), colorWithAlpha);
+                }
+                invalidateSelf();
+            } else {
+                setBounds(emptyDrawable);
+                emptyDrawable.draw(canvas);
+                outerPaint.setAlpha((int) (255 * (1.0f - connectedAnimationProgress)));
 
-            radOffset += (int) (360 * dt / 1000.0f);
+                radOffset += (int) (360 * dt / 1000.0f);
 
-            int width = getBounds().width();
-            int height = getBounds().height();
+                int width = getBounds().width();
+                int height = getBounds().height();
 
-            int r = AndroidUtilities.dp(4);
-            int x = width / 2 - r;
-            int y = height / 2 - r;
-            circleRect.set(x, y, x + r + r, y + r + r);
-            canvas.drawArc(circleRect, -90 + radOffset, 90, false, outerPaint);
-            invalidateSelf();
+                int r = AndroidUtilities.dp(4);
+                int x = width / 2 - r;
+                int y = height / 2 - r;
+                circleRect.set(x, y, x + r + r, y + r + r);
+                canvas.drawArc(circleRect, -90 + radOffset, 90, false, outerPaint);
+                invalidateSelf();
+            }
         }
 
         if (isEnabled && (connected || connectedAnimationProgress != 0.0f)) {

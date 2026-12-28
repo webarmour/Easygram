@@ -567,7 +567,7 @@
     <string name="EasygramNetworkStatusStandbyVpn">Standby (VPN)</string>
     <string name="EasygramNetworkStatusStandbyProxy">Paused (proxy)</string>
     <string name="EasygramNetworkStatusNotConfigured">Not set</string>
-    <string name="EasygramNetworkModeFreeInfo">In Basic mode, sign-in, text messages, avatars, and stickers work for free without an external VPN. Subscribe (150 ₽/mo) to unlock photos, videos, video messages, voice notes, and files over easygram.</string>
+    <string name="EasygramNetworkModeFreeInfo">In Basic mode, sign-in, text messages, avatars, and stickers work for free without an external VPN. A subscription unlocks photos, videos, video messages, voice notes, and files over easygram.</string>
     <string name="EasygramNetworkModePlusInfo">Full media access is active: messages, photos, videos, video messages, voice notes, and files load without limits.</string>
     <string name="EasygramNetworkHeaderUpgrade">Full media access</string>
     <string name="EasygramNetworkBoostyStep1">Boosty subscription · 150 ₽</string>

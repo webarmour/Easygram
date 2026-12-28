@@ -185,6 +185,13 @@ object EasygramNetworkController {
             !isSystemVpnCurrentlyActive() &&
             !isManualCustomProxyActive()
 
+    @JvmStatic
+    fun onAccountLoggedIn() {
+        ensureInitialized()
+        if (!EasygramNetworkPreferences.isEnabled()) return
+        EasygramSubscriptionAuthHelper.checkSubscriptionStatusWithGateway(forceRefresh = true) {}
+    }
+
     /**
      * Updates cached Google Play `easygram_support_monthly` subscription receipt.
      */
@@ -195,6 +202,7 @@ object EasygramNetworkController {
         if (newTier != currentTier) {
             currentTier = newTier
             AndroidUtilities.runOnUIThread {
+                rebindActiveTunnelForTierChange()
                 refreshDownloadControllers()
                 notifyListeners()
             }
@@ -207,9 +215,19 @@ object EasygramNetworkController {
         if (effective != currentTier) {
             currentTier = effective
             AndroidUtilities.runOnUIThread {
+                rebindActiveTunnelForTierChange()
                 refreshDownloadControllers()
                 notifyListeners()
             }
+        }
+    }
+
+    private fun rebindActiveTunnelForTierChange() {
+        if (currentState != EasygramNetworkState.ACTIVE || isManualCustomProxyActive()) return
+        val port = localProxy.localPort
+        if (port > 0) {
+            localProxy.closeActiveConnections()
+            applyNativeLoopbackProxy(port)
         }
     }
 

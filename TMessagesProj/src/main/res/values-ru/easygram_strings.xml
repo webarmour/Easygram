@@ -567,7 +567,7 @@
     <string name="EasygramNetworkStatusStandbyVpn">Ожидание (VPN)</string>
     <string name="EasygramNetworkStatusStandbyProxy">Пауза (прокси)</string>
     <string name="EasygramNetworkStatusNotConfigured">Не настроено</string>
-    <string name="EasygramNetworkModeFreeInfo">В базовом режиме вход в аккаунт, сообщения, аватарки и стикеры работают бесплатно без внешнего VPN. По подписке (150 ₽/мес) открывается загрузка фото, видео, кружков, голосовых и файлов через easygram.</string>
+    <string name="EasygramNetworkModeFreeInfo">В базовом режиме вход в аккаунт, сообщения, аватарки и стикеры работают бесплатно без внешнего VPN. По подписке открывается загрузка фото, видео, кружков, голосовых и файлов через easygram.</string>
     <string name="EasygramNetworkModePlusInfo">Полный доступ активен: сообщения, фото, видео, кружки, голосовые и файлы загружаются без ограничений.</string>
     <string name="EasygramNetworkHeaderUpgrade">Полный доступ к медиа</string>
     <string name="EasygramNetworkBoostyStep1">Подписка на Boosty · 150 ₽</string>

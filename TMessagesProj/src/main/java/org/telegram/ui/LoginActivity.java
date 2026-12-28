@@ -1483,6 +1483,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 radialProgressView.setScaleX(scale);
                 radialProgressView.setScaleY(scale);
                 radialProgressView.setAlpha(val);
+                if (proxyButtonView != null && proxyButtonVisible) {
+                    proxyButtonView.setAlpha(1f - val);
+                }
             });
             doneItemAnimation.playTogether(animator);
             doneItemAnimation.setDuration(150);
@@ -1493,12 +1496,18 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 radialProgressView.setScaleX(1.0f);
                 radialProgressView.setScaleY(1.0f);
                 radialProgressView.setAlpha(1.0f);
+                if (proxyButtonView != null && proxyButtonVisible) {
+                    proxyButtonView.setAlpha(0f);
+                }
             } else {
                 radialProgressView.setTag(null);
                 radialProgressView.setVisibility(View.INVISIBLE);
                 radialProgressView.setScaleX(0.1f);
                 radialProgressView.setScaleY(0.1f);
                 radialProgressView.setAlpha(0.0f);
+                if (proxyButtonView != null && proxyButtonVisible) {
+                    proxyButtonView.setAlpha(1f);
+                }
             }
         }
     }
@@ -1641,6 +1650,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void needFinishActivity(boolean afterSignup, boolean showSetPasswordConfirm, int otherwiseRelogin) {
+        org.telegram.easygram.network.EasygramNetworkController.onAccountLoggedIn();
         if (getParentActivity() != null) {
             AndroidUtilities.setLightStatusBar(getParentActivity(), false);
         }
@@ -8716,6 +8726,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         final int proxyColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
         if (proxyColor != proxyDrawableColor || proxyDrawable.getColorFilter() == null) {
             proxyDrawable.setColorFilter(new PorterDuffColorFilter(proxyColor, PorterDuff.Mode.SRC_IN));
+            proxyDrawable.setM3eColor(proxyColor);
             proxyDrawableColor = proxyColor;
         }
         proxyButtonSelectorColor = applySelectorBackground(proxyButtonView, Theme.getColor(Theme.key_listSelector), proxyButtonSelectorColor, Theme.RIPPLE_MASK_CIRCLE_20DP);
