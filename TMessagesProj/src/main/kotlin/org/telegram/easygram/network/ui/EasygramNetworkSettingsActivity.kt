@@ -13,9 +13,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DefaultItemAnimator
 import android.widget.FrameLayout
 import org.telegram.easygram.core.EasygramBuild
 import org.telegram.easygram.network.EasygramNetworkConfig
@@ -34,6 +36,8 @@ import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.TextCell
+import org.telegram.ui.Cells.TextCheckCell
+import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RadialProgressView
@@ -108,6 +112,7 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
         recyclerView.setSections()
         recyclerView.adapter.setApplyBackground(false)
         recyclerView.setSectionsDrawBackground(true)
+        (recyclerView.itemAnimator as? DefaultItemAnimator)?.supportsChangeAnimations = false
         listView = recyclerView
         contentView.addView(
             recyclerView,
@@ -129,10 +134,7 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
 
         // 1. Connection switch
         items.add(UItem.asHeader(getString(R.string.EasygramNetworkHeaderConnection)))
-        items.add(
-            UItem.asCheck(ID_TOGGLE_ENABLED, getString(R.string.EasygramNetworkUseToggle))
-                .setChecked(enabled)
-        )
+        items.add(ToggleCell.Factory.of(ID_TOGGLE_ENABLED, getString(R.string.EasygramNetworkUseToggle), enabled))
 
         val connectionNote = when {
             enabled && state == EasygramNetworkState.BYPASSED_BY_SYSTEM_VPN ->
@@ -144,7 +146,7 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
             else ->
                 getString(R.string.EasygramNetworkConnectionInfo)
         }
-        items.add(UItem.asShadow(SH_CONNECTION_INFO, connectionNote))
+        items.add(InfoShadowCell.Factory.of(SH_CONNECTION_INFO, connectionNote))
 
         // 2. Current status & access tier
         items.add(UItem.asHeader(getString(R.string.EasygramNetworkHeaderMode)))
@@ -155,30 +157,30 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
             EasygramNetworkState.BYPASSED_BY_CUSTOM_PROXY -> getString(R.string.EasygramNetworkStatusStandbyProxy)
             EasygramNetworkState.NOT_CONFIGURED -> getString(R.string.EasygramNetworkStatusNotConfigured)
         }
-        items.add(UItem.asButton(ID_STATUS_INFO, getString(R.string.EasygramNetworkStatusRow), statusText))
+        items.add(StatusValueCell.Factory.of(ID_STATUS_INFO, getString(R.string.EasygramNetworkStatusRow), statusText))
 
         val planText = when (tier) {
             EasygramNetworkTier.PLUS -> getString(R.string.EasygramNetworkPlanPlus)
             EasygramNetworkTier.FREE -> getString(R.string.EasygramNetworkPlanFree)
         }
-        items.add(UItem.asButton(ID_PLAN_INFO, getString(R.string.EasygramNetworkCurrentPlan), planText))
+        items.add(StatusValueCell.Factory.of(ID_PLAN_INFO, getString(R.string.EasygramNetworkCurrentPlan), planText))
 
         val modeInfo = if (tier == EasygramNetworkTier.PLUS) {
             getString(R.string.EasygramNetworkModePlusInfo)
         } else {
             getString(R.string.EasygramNetworkModeFreeInfo)
         }
-        items.add(UItem.asShadow(SH_MODE_INFO, modeInfo))
+        items.add(InfoShadowCell.Factory.of(SH_MODE_INFO, modeInfo))
 
         // 3. Subscription / Boosty / Google Play unlock card
         items.add(UItem.asHeader(getString(R.string.EasygramNetworkHeaderUpgrade)))
         if (tier == EasygramNetworkTier.PLUS) {
             items.add(
-                UItem.asButton(
+                StaticAccentCell.Factory.of(
                     ID_SUBSCRIPTION_ACTIVE,
                     R.drawable.msg_select,
                     getString(R.string.EasygramNetworkSubscriptionActive),
-                ).accent()
+                )
             )
             items.add(
                 UItem.asButton(
@@ -188,7 +190,7 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
                 )
             )
             items.add(
-                UItem.asShadow(
+                InfoShadowCell.Factory.of(
                     SH_UPGRADE_INFO,
                     getString(R.string.EasygramNetworkSubscriptionActiveInfo),
                 )
@@ -219,7 +221,7 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
                 )
             )
             items.add(
-                UItem.asShadow(
+                InfoShadowCell.Factory.of(
                     SH_UPGRADE_INFO,
                     if (isPlayBuild) {
                         getString(R.string.EasygramNetworkPlayStepsInfo)
@@ -239,15 +241,19 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
                 getString(R.string.EasygramNetworkCustomProxies),
             )
         )
-        items.add(UItem.asShadow(SH_ADVANCED_INFO, getString(R.string.EasygramNetworkCustomProxiesInfo)))
+        items.add(InfoShadowCell.Factory.of(SH_ADVANCED_INFO, getString(R.string.EasygramNetworkCustomProxiesInfo)))
     }
 
     private fun onItemClick(item: UItem, view: View?) {
         when (item.id) {
             ID_TOGGLE_ENABLED -> {
                 val next = !EasygramNetworkController.isEnabled()
+                val prevState = EasygramNetworkController.getState()
+                (view as? TextCheckCell)?.setChecked(next)
                 EasygramNetworkController.setEnabled(next)
-                listView?.adapter?.update(true)
+                if (EasygramNetworkController.getState() == prevState) {
+                    listView?.adapter?.update(true)
+                }
                 if (next && EasygramNetworkController.getState() == EasygramNetworkState.BYPASSED_BY_SYSTEM_VPN) {
                     val icon = context?.let { ContextCompat.getDrawable(it, R.drawable.msg_info) }
                     BulletinFactory.of(this)
@@ -429,6 +435,184 @@ class EasygramNetworkSettingsActivity : BaseFragment(), EasygramNetworkControlle
         })
         playBillingReconciler = billing
         billing.loadCatalog()
+    }
+
+    private class ToggleCell {
+        class Factory : UItem.UItemFactory<TextCheckCell>() {
+            override fun createView(
+                context: Context,
+                listView: RecyclerListView?,
+                currentAccount: Int,
+                classGuid: Int,
+                resourcesProvider: Theme.ResourcesProvider?,
+            ): TextCheckCell = TextCheckCell(context, resourcesProvider)
+
+            override fun bindView(
+                view: View,
+                item: UItem,
+                divider: Boolean,
+                adapter: UniversalAdapter,
+                listView: UniversalRecyclerView,
+            ) {
+                val cell = view as TextCheckCell
+                if (TextUtils.equals(cell.tag as? CharSequence, item.text)) {
+                    cell.setChecked(item.checked)
+                    cell.setDivider(divider)
+                } else {
+                    cell.tag = item.text
+                    cell.setTextAndCheck(item.text, item.checked, divider)
+                }
+            }
+
+            override fun equals(a: UItem, b: UItem): Boolean =
+                a.viewType == b.viewType && a.id == b.id
+
+            override fun contentsEquals(a: UItem, b: UItem): Boolean =
+                a.checked == b.checked && TextUtils.equals(a.text, b.text)
+
+            companion object {
+                init {
+                    setup(Factory())
+                }
+
+                fun of(id: Int, text: CharSequence, checked: Boolean): UItem =
+                    UItem.ofFactory(Factory::class.java).apply {
+                        this.id = id
+                        this.text = text
+                        this.checked = checked
+                    }
+            }
+        }
+    }
+
+    private class StaticAccentCell {
+        class Factory : UItem.UItemFactory<TextCell>() {
+            override fun createView(
+                context: Context,
+                listView: RecyclerListView?,
+                currentAccount: Int,
+                classGuid: Int,
+                resourcesProvider: Theme.ResourcesProvider?,
+            ): TextCell = TextCell(context, resourcesProvider)
+
+            override fun bindView(
+                view: View,
+                item: UItem,
+                divider: Boolean,
+                adapter: UniversalAdapter,
+                listView: UniversalRecyclerView,
+            ) {
+                val cell = view as TextCell
+                cell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlueButton)
+                cell.setTextAndIcon(item.text, item.iconResId, divider)
+            }
+
+            override fun equals(a: UItem, b: UItem): Boolean =
+                a.viewType == b.viewType && a.id == b.id
+
+            override fun contentsEquals(a: UItem, b: UItem): Boolean =
+                a.iconResId == b.iconResId && TextUtils.equals(a.text, b.text)
+
+            companion object {
+                init {
+                    setup(Factory())
+                }
+
+                fun of(id: Int, iconResId: Int, text: CharSequence): UItem =
+                    UItem.ofFactory(Factory::class.java).apply {
+                        this.id = id
+                        this.iconResId = iconResId
+                        this.text = text
+                    }
+            }
+        }
+    }
+
+    private class StatusValueCell {
+        class Factory : UItem.UItemFactory<TextCell>() {
+            override fun createView(
+                context: Context,
+                listView: RecyclerListView?,
+                currentAccount: Int,
+                classGuid: Int,
+                resourcesProvider: Theme.ResourcesProvider?,
+            ): TextCell = TextCell(context, resourcesProvider)
+
+            override fun bindView(
+                view: View,
+                item: UItem,
+                divider: Boolean,
+                adapter: UniversalAdapter,
+                listView: UniversalRecyclerView,
+            ) {
+                val cell = view as TextCell
+                cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText)
+                cell.setTextAndValue(item.text, item.textValue, true, divider)
+            }
+
+            override fun equals(a: UItem, b: UItem): Boolean =
+                a.viewType == b.viewType && a.id == b.id
+
+            override fun contentsEquals(a: UItem, b: UItem): Boolean =
+                TextUtils.equals(a.text, b.text) && TextUtils.equals(a.textValue, b.textValue)
+
+            companion object {
+                init {
+                    setup(Factory())
+                }
+
+                fun of(id: Int, title: CharSequence, value: CharSequence): UItem =
+                    UItem.ofFactory(Factory::class.java).apply {
+                        this.id = id
+                        this.text = title
+                        this.textValue = value
+                    }
+            }
+        }
+    }
+
+    private class InfoShadowCell {
+        class Factory : UItem.UItemFactory<TextInfoPrivacyCell>() {
+            override fun createView(
+                context: Context,
+                listView: RecyclerListView?,
+                currentAccount: Int,
+                classGuid: Int,
+                resourcesProvider: Theme.ResourcesProvider?,
+            ): TextInfoPrivacyCell = TextInfoPrivacyCell(context, resourcesProvider)
+
+            override fun bindView(
+                view: View,
+                item: UItem,
+                divider: Boolean,
+                adapter: UniversalAdapter,
+                listView: UniversalRecyclerView,
+            ) {
+                (view as TextInfoPrivacyCell).setText(item.text)
+            }
+
+            override fun isShadow(): Boolean = true
+
+            override fun isClickable(): Boolean = false
+
+            override fun equals(a: UItem, b: UItem): Boolean =
+                a.viewType == b.viewType && a.id == b.id
+
+            override fun contentsEquals(a: UItem, b: UItem): Boolean =
+                TextUtils.equals(a.text, b.text)
+
+            companion object {
+                init {
+                    setup(Factory())
+                }
+
+                fun of(id: Int, text: CharSequence): UItem =
+                    UItem.ofFactory(Factory::class.java).apply {
+                        this.id = id
+                        this.text = text
+                    }
+            }
+        }
     }
 
     private class CheckSubscriptionCell(
