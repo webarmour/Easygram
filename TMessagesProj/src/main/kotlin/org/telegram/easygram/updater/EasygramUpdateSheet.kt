@@ -23,6 +23,7 @@ import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 
 /** Release notes shown before downloading an Easygram update. */
 internal class EasygramUpdateSheet(
@@ -37,10 +38,8 @@ internal class EasygramUpdateSheet(
         setCanDismissWithSwipe(false)
 
         val isDark = Theme.isCurrentThemeDark()
-        val bgColor = context.getColor(
-            if (isDark) R.color.easygram_bloom_mono_background
-            else R.color.easygram_bloom_blue_dark_background
-        )
+        val bgColor = Theme.getColor(Theme.key_dialogBackground, resourcesProvider)
+        val primaryTextColor = Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider)
         setBackgroundColor(bgColor)
         fixNavigationBar(bgColor)
 
@@ -72,8 +71,8 @@ internal class EasygramUpdateSheet(
 
         val logo = ImageView(context)
         logo.setImageResource(
-            if (isDark) R.mipmap.ic_easygram_bloom_mono_round
-            else R.mipmap.ic_easygram_bloom_blue_dark_round
+            if (isDark) R.mipmap.ic_easygram_bloom_blue_dark_round
+            else R.mipmap.ic_easygram_bloom_blue_light_round
         )
         logo.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         details.addView(
@@ -81,7 +80,7 @@ internal class EasygramUpdateSheet(
             LayoutHelper.createLinear(96, 96, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 12)
         )
 
-        val title = text(context, 20, 0xFFFFFFFF.toInt())
+        val title = text(context, 20, primaryTextColor)
         title.typeface = AndroidUtilities.bold()
         title.gravity = Gravity.CENTER
         title.text = "${context.getString(R.string.AppName)} $version"
@@ -90,8 +89,8 @@ internal class EasygramUpdateSheet(
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT)
         )
 
-        val changelog = text(context, 14, 0xFFFFFFFF.toInt())
-        changelog.setLinkTextColor(Theme.getColor(Theme.key_dialogTextLink))
+        val changelog = text(context, 14, primaryTextColor)
+        changelog.setLinkTextColor(Theme.getColor(Theme.key_dialogTextLink, resourcesProvider))
         changelog.movementMethod = AndroidUtilities.LinkMovementMethodMy()
         val body = if (notes.isNullOrBlank()) {
             context.getString(R.string.EasygramReleaseNotesEmpty)
@@ -105,27 +104,33 @@ internal class EasygramUpdateSheet(
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0f, 20f, 0f, 0f)
         )
 
-        val download = text(context, 14, Theme.getColor(Theme.key_featuredStickers_buttonText))
-        download.typeface = AndroidUtilities.bold()
-        download.gravity = Gravity.CENTER
-        download.text = LocaleController.getString(
-            if (downloaded) R.string.AppUpdateNow else R.string.AppUpdateDownloadNow
-        )
-        download.background = Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, 4f)
+        val download = ButtonWithCounterView(context, true, resourcesProvider).apply {
+            setRound()
+            setText(
+                LocaleController.getString(
+                    if (downloaded) R.string.AppUpdateNow else R.string.AppUpdateDownloadNow
+                ),
+                false
+            )
+            setOnClickListener {
+                dismiss()
+                update.run()
+            }
+        }
         content.addView(
             download,
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 16f, 12f, 16f, 0f)
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 20f, 12f, 20f, 0f)
         )
-        download.setOnClickListener {
-            dismiss()
-            update.run()
-        }
 
-        val later = text(context, 14, Theme.getColor(Theme.key_dialogTextLink))
-        later.gravity = Gravity.CENTER
-        later.text = LocaleController.getString(R.string.AppUpdateRemindMeLater)
-        content.addView(later, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50))
-        later.setOnClickListener { dismiss() }
+        val later = ButtonWithCounterView(context, false, resourcesProvider).apply {
+            setRound()
+            setText(LocaleController.getString(R.string.AppUpdateRemindMeLater), false)
+            setOnClickListener { dismiss() }
+        }
+        content.addView(
+            later,
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 20f, 8f, 20f, 12f)
+        )
         setCustomView(content)
     }
 
