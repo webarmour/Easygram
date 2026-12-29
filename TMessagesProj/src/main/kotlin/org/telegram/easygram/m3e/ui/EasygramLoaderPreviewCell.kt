@@ -103,7 +103,14 @@ class EasygramLoaderPreviewCell(context: Context) : View(context) {
         fillPaint.color = accent
         M3ExpressiveLoader.drawGrowingShape(canvas, path, cx, cy, outer, progress, fillPaint)
         fillPaint.color = onAccent
-        M3ExpressiveLoader.drawStop(canvas, rect, cx, cy, AndroidUtilities.dp(5f).toFloat(), fillPaint)
+        M3ExpressiveLoader.drawStop(
+            canvas,
+            rect,
+            cx,
+            cy,
+            AndroidUtilities.dp(5f) * M3ExpressiveLoader.growingStopScale(progress),
+            fillPaint
+        )
         canvas.restore()
     }
 

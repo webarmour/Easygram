@@ -73,6 +73,16 @@ class M3ExpressiveCoreTest {
         // Clamps out-of-range inputs
         assertEquals(r0, M3ExpressiveLoader.growingShapeRadiusFraction(-0.5f), 1e-5f)
         assertEquals(r100, M3ExpressiveLoader.growingShapeRadiusFraction(1.5f), 1e-5f)
+
+        // Stop glyph starts proportionally smaller inside the compact 0% scallop and grows to 1.0 at 100%
+        val s0 = M3ExpressiveLoader.growingStopScale(0f)
+        val s50 = M3ExpressiveLoader.growingStopScale(0.5f)
+        val s100 = M3ExpressiveLoader.growingStopScale(1f)
+        assertTrue("Initial stop scale should be visibly smaller (0.5..0.75), got $s0", s0 in 0.5f..0.75f)
+        assertTrue(s0 < s50 && s50 < s100)
+        assertEquals(1f, s100, 1e-5f)
+        assertEquals(s0, M3ExpressiveLoader.growingStopScale(-0.25f), 1e-5f)
+        assertEquals(s100, M3ExpressiveLoader.growingStopScale(1.25f), 1e-5f)
     }
 
     @Test

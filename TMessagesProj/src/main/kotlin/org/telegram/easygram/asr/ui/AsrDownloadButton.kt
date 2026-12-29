@@ -215,7 +215,8 @@ internal class AsrDownloadButton(context: Context) : View(context) {
                 }
                 // stop glyph while it downloads
                 fill.color = Theme.multAlpha(if (m3) onAccent else accent, mixE)
-                M3ExpressiveLoader.drawStop(canvas, tmp, cx, cy, dp(5f) * mixE, fill)
+                val stopScale = if (m3) M3ExpressiveLoader.growingStopScale(shown) else 1f
+                M3ExpressiveLoader.drawStop(canvas, tmp, cx, cy, dp(5f) * mixE * stopScale, fill)
                 animating = true
             }
             if (mixE < 1f && !loading) {

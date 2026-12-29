@@ -322,6 +322,7 @@ object M3ExpressiveLoader {
 
     private const val GROW_MIN_RADIUS_FRACTION = 0.46f
     private const val GROW_MAX_DEPTH_FRACTION = 0.085f
+    private const val GROW_STOP_MIN_SCALE = 0.62f
 
     /**
      * Outer peak radius fraction (relative to `outer`) of the growing download shape for [progress] in `0..1`.
@@ -337,6 +338,16 @@ object M3ExpressiveLoader {
     internal fun growingShapeDepthFraction(progress: Float): Float {
         val clampedProgress = max(0f, min(1f, progress))
         return GROW_MAX_DEPTH_FRACTION * (1f - clampedProgress)
+    }
+
+    /**
+     * Scale factor (`0.62..1.0`) for the stop glyph inside the growing download shape so it stays optically
+     * balanced with the compact scalloped background at 0% and expands smoothly alongside it to full size at 100%.
+     */
+    @JvmStatic
+    fun growingStopScale(progress: Float): Float {
+        val clampedProgress = max(0f, min(1f, progress))
+        return GROW_STOP_MIN_SCALE + (1f - GROW_STOP_MIN_SCALE) * clampedProgress
     }
 
     /**
