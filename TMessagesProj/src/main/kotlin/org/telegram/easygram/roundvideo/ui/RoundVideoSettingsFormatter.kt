@@ -61,6 +61,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.NOISE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OPTICAL_STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OVERSAMPLE_SOURCE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.PORTRAIT_BOKEH
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.PREVIEW_30_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
@@ -116,6 +117,7 @@ internal object RoundVideoSettingsFormatter {
         MODE -> R.string.RVDescMode
         REMEMBER_LAST_CAMERA -> R.string.RVDescRememberCamera
         RIGHT_VERTICAL_CONTROLS -> R.string.RVDescRightVerticalControls
+        PREVIEW_30_FPS -> R.string.RVDescPreview30Fps
         ENABLE_CONCURRENT_PREWARM -> R.string.RVDescEnableConcurrentPrewarm
         CONCURRENT_PREWARM_FPS -> R.string.RVDescConcurrentPrewarmFps
         QUALITY -> R.string.RVDescQuality
@@ -514,7 +516,7 @@ internal object RoundVideoSettingsFormatter {
             return support != null && support.hasMultipleCameras()
         }
         if (isAutomatic) return false
-        if (MAX_DURATION == key) return true
+        if (MAX_DURATION == key || PREVIEW_30_FPS == key) return true
         if (ENABLE_CONCURRENT_PREWARM == key) {
             return support != null && support.isPrewarmAvailable()
         }
@@ -674,6 +676,7 @@ internal object RoundVideoSettingsFormatter {
             REAR_GL_ZOOM -> automaticConfig.enableRearGlZoom
             REMEMBER_LAST_CAMERA -> prefs.getBoolean(REMEMBER_LAST_CAMERA, false)
             RIGHT_VERTICAL_CONTROLS -> prefs.getBoolean(RIGHT_VERTICAL_CONTROLS, RoundVideoPreferences.DEFAULT_RIGHT_VERTICAL_CONTROLS)
+            PREVIEW_30_FPS -> prefs.getBoolean(PREVIEW_30_FPS, RoundVideoPreferences.DEFAULT_PREVIEW_30_FPS)
             else -> false
         }
     }

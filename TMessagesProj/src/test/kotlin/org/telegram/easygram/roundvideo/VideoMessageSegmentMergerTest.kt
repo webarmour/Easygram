@@ -49,5 +49,10 @@ class VideoMessageSegmentMergerTest {
         assertEquals(0, VideoMessageSegmentMerger.parseRotation("bad"))
         assertEquals(90, VideoMessageSegmentMerger.parseRotation("90"))
         assertEquals(270, VideoMessageSegmentMerger.parseRotation("270"))
+
+        assertEquals(16_666L, VideoMessageSegmentMerger.computeSegmentGapUsForFps(60f))
+        assertEquals(33_333L, VideoMessageSegmentMerger.computeSegmentGapUsForFps(30f))
+        assertEquals(33_333L, VideoMessageSegmentMerger.computeSegmentGapUsForFps(0f))
+        assertEquals(8_333L, VideoMessageSegmentMerger.computeSegmentGapUsForFps(240f))
     }
 }

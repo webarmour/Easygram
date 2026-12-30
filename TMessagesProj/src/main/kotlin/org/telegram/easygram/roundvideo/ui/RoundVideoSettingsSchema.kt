@@ -51,6 +51,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.NOISE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OPTICAL_STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.OVERSAMPLE_SOURCE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.PORTRAIT_BOKEH
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.PREVIEW_30_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
@@ -257,6 +258,7 @@ internal object RoundVideoSettingsSchema {
                 value(CONCURRENT_PREWARM_FPS, R.string.RVConcurrentPrewarmFps),
                 check(REMEMBER_LAST_CAMERA, R.string.RVRememberCamera),
                 check(RIGHT_VERTICAL_CONTROLS, R.string.RVRightVerticalControls),
+                check(PREVIEW_30_FPS, R.string.RVPreview30Fps),
             ),
         ),
     )

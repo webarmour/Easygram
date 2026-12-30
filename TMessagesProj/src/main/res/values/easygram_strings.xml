@@ -42,6 +42,7 @@
     <string name="RVMode">Mode</string>
     <string name="RVRememberCamera">Remember last camera</string>
     <string name="RVRightVerticalControls">Camera buttons on right (vertical)</string>
+    <string name="RVPreview30Fps">30 FPS preview while recording</string>
     <string name="RVQuality">Output resolution</string>
     <string name="RVFps">Frame rate</string>
     <string name="RVBitrate">Video bitrate</string>
@@ -80,6 +81,7 @@
     <string name="RVDescMode">Automatic picks a safe preset. You can also apply a ready-made profile for a flagship, midrange, or budget phone, or fine-tune everything yourself in Manual settings.</string>
     <string name="RVDescRememberCamera">Opens the next video message on whichever camera (front or rear) you used last. Does not affect video quality.</string>
     <string name="RVDescRightVerticalControls">Moves the camera switch and flash pill to the right side above the pause button in a vertical layout for easier thumb reach.</string>
+    <string name="RVDescPreview30Fps">Renders the live circular preview at 30 FPS while still recording 60 FPS video. Reduces GPU load, heat, and battery use on long recordings.</string>
     <string name="RVDescQuality">Output dimensions of the video message. Best quality: 640 × 640 (sharpest image). Lower resolutions make smaller files and allow up to 60 sec.</string>
     <string name="RVDescFps">Frames per second. 60 FPS gives the smoothest motion in good light; 30 FPS gives brighter, cleaner video with less noise in dim light and more bitrate per frame.</string>
     <string name="RVDescBitrate">Video data rate per second — one of the biggest factors for visual quality. Best quality: 2.0 Mbps (fewest compression artifacts). Lower values shrink file size with softer detail.</string>

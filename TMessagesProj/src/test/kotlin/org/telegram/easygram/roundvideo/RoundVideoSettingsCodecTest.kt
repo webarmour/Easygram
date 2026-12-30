@@ -60,6 +60,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.PREVIEW_30_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
@@ -77,7 +78,7 @@ class RoundVideoSettingsCodecTest {
     fun codecCoversEveryPersistedSettingInSchemaWithoutDuplicates() {
         val schemaKeys = RoundVideoSettingsSchema.allItems
             .map { it.key }
-            .filter { it != LIVE_PREVIEW && it != RIGHT_VERTICAL_CONTROLS }
+            .filter { it != LIVE_PREVIEW && it != RIGHT_VERTICAL_CONTROLS && it != PREVIEW_30_FPS }
         val codecKeys = RoundVideoSettingsCodec.allEncodedKeys
 
         assertEquals(

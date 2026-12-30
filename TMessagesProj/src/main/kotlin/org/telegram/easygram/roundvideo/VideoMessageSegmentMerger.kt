@@ -23,12 +23,19 @@ import kotlin.math.min
 /** Joins consecutive MP4 recordings made by the AAR after a pause. Runs off the UI thread. */
 object VideoMessageSegmentMerger {
 
-    private const val MERGE_BUFFER_BYTES = 4 * 1024 * 1024
+    private const val MERGE_BUFFER_BYTES = 1024 * 1024
     internal const val SEGMENT_GAP_US = 33_333L
+    private const val MIN_SEGMENT_GAP_US = 8_333L
+
+    data class MergeResult(
+        val width: Int,
+        val height: Int,
+        val durationMs: Long,
+    )
 
     @JvmStatic
     @Throws(IOException::class)
-    fun merge(first: File, second: File, output: File) {
+    fun merge(first: File, second: File, output: File): MergeResult {
         val firstExtractor = MediaExtractor()
         val secondExtractor = MediaExtractor()
         var muxer: MediaMuxer? = null
@@ -43,8 +50,9 @@ object VideoMessageSegmentMerger {
             if (firstVideo < 0 || secondVideo < 0 || (firstAudio < 0) != (secondAudio < 0)) {
                 throw IOException("Video segments have different tracks")
             }
+            val firstVideoFormat = firstExtractor.getTrackFormat(firstVideo)
             checkFormat(
-                firstExtractor.getTrackFormat(firstVideo),
+                firstVideoFormat,
                 secondExtractor.getTrackFormat(secondVideo),
                 video = true
             )
@@ -57,22 +65,39 @@ object VideoMessageSegmentMerger {
             }
             val activeMuxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = activeMuxer
-            val rotation = rotation(first)
+            val rotation = rotation(first, firstVideoFormat)
             if (rotation != 0) activeMuxer.setOrientationHint(rotation)
-            val videoOut = activeMuxer.addTrack(firstExtractor.getTrackFormat(firstVideo))
+            val videoOut = activeMuxer.addTrack(firstVideoFormat)
             val audioOut = if (firstAudio < 0) -1 else activeMuxer.addTrack(firstExtractor.getTrackFormat(firstAudio))
+            val gapUs = computeSegmentGapUs(firstVideoFormat)
             activeMuxer.start()
             val buffer = ByteBuffer.allocateDirect(MERGE_BUFFER_BYTES)
             val nextStartUs = copySegment(
                 firstExtractor, firstVideo, firstAudio, activeMuxer,
-                videoOut, audioOut, buffer, 0L
+                videoOut, audioOut, buffer, 0L, gapUs
             )
-            copySegment(
+            val finalEndUs = copySegment(
                 secondExtractor, secondVideo, secondAudio, activeMuxer,
-                videoOut, audioOut, buffer, nextStartUs
+                videoOut, audioOut, buffer, nextStartUs, gapUs
             )
             activeMuxer.stop()
             finished = true
+            val rawW = if (firstVideoFormat.containsKey(MediaFormat.KEY_WIDTH)) {
+                firstVideoFormat.getInteger(MediaFormat.KEY_WIDTH)
+            } else {
+                0
+            }
+            val rawH = if (firstVideoFormat.containsKey(MediaFormat.KEY_HEIGHT)) {
+                firstVideoFormat.getInteger(MediaFormat.KEY_HEIGHT)
+            } else {
+                0
+            }
+            val swap = rotation % 180 != 0
+            return MergeResult(
+                width = if (swap) rawH else rawW,
+                height = if (swap) rawW else rawH,
+                durationMs = max(1L, (finalEndUs - gapUs) / 1000L),
+            )
         } finally {
             firstExtractor.release()
             secondExtractor.release()
@@ -99,7 +124,8 @@ object VideoMessageSegmentMerger {
         videoOut: Int,
         audioOut: Int,
         buffer: ByteBuffer,
-        startUs: Long
+        startUs: Long,
+        gapUs: Long = SEGMENT_GAP_US,
     ): Long {
         var firstUs = Long.MAX_VALUE
         for (pass in 0..1) {
@@ -133,7 +159,7 @@ object VideoMessageSegmentMerger {
             }
             extractor.unselectTrack(track)
         }
-        return nextSegmentStartUs(lastUs)
+        return nextSegmentStartUs(lastUs, gapUs)
     }
 
     private fun findTrack(extractor: MediaExtractor, prefix: String): Int {
@@ -171,7 +197,29 @@ object VideoMessageSegmentMerger {
     internal fun computeSampleTimeUs(startUs: Long, sampleTimeUs: Long, firstUs: Long): Long =
         startUs + sampleTimeUs - firstUs
 
-    internal fun nextSegmentStartUs(lastUs: Long): Long = lastUs + SEGMENT_GAP_US
+    internal fun nextSegmentStartUs(lastUs: Long, gapUs: Long = SEGMENT_GAP_US): Long = lastUs + gapUs
+
+    internal fun computeSegmentGapUsForFps(fps: Float): Long {
+        if (!fps.isFinite() || fps <= 0f) return SEGMENT_GAP_US
+        return (1_000_000.0 / fps).toLong().coerceIn(MIN_SEGMENT_GAP_US, SEGMENT_GAP_US)
+    }
+
+    private fun computeSegmentGapUs(videoFormat: MediaFormat): Long {
+        val fps = try {
+            if (videoFormat.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                videoFormat.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat()
+            } else {
+                0f
+            }
+        } catch (_: Exception) {
+            try {
+                videoFormat.getFloat(MediaFormat.KEY_FRAME_RATE)
+            } catch (_: Exception) {
+                0f
+            }
+        }
+        return computeSegmentGapUsForFps(fps)
+    }
 
     internal fun parseRotation(raw: String?): Int {
         if (raw == null) return 0
@@ -182,7 +230,13 @@ object VideoMessageSegmentMerger {
         }
     }
 
-    private fun rotation(file: File): Int {
+    private fun rotation(file: File, videoFormat: MediaFormat): Int {
+        try {
+            if (videoFormat.containsKey(MediaFormat.KEY_ROTATION)) {
+                return videoFormat.getInteger(MediaFormat.KEY_ROTATION)
+            }
+        } catch (_: Exception) {
+        }
         val metadata = MediaMetadataRetriever()
         return try {
             metadata.setDataSource(file.absolutePath)

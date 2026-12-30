@@ -63,6 +63,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.PREVIEW_30_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
@@ -87,7 +88,7 @@ class RoundVideoSettingsFormatterTest {
     @Test
     fun descriptionResFor_mapsAllKnownKeysAndReturnsZeroForUnknown() {
         val allKeys = listOf(
-            LIVE_PREVIEW, MODE, REMEMBER_LAST_CAMERA, RIGHT_VERTICAL_CONTROLS, ENABLE_CONCURRENT_PREWARM, CONCURRENT_PREWARM_FPS,
+            LIVE_PREVIEW, MODE, REMEMBER_LAST_CAMERA, RIGHT_VERTICAL_CONTROLS, PREVIEW_30_FPS, ENABLE_CONCURRENT_PREWARM, CONCURRENT_PREWARM_FPS,
             QUALITY, FPS, BITRATE, MAX_DURATION, LOW_LIGHT_BOOST, HOLD_FPS, AE_PRIORITY,
             EXPOSURE_MODE, AE_LOCK, AWB_LOCK, FACE_AWARE_METERING, FACE_AWARE_EXPOSURE,
             EXPOSURE_STEPS, AWB, FOCUS, MANUAL_ISO, MANUAL_EXPOSURE_US, MANUAL_FOCUS_DISTANCE,
@@ -402,7 +403,7 @@ class RoundVideoSettingsFormatterTest {
         }
 
         val items = RoundVideoSettingsSchema.allItems
-        assertEquals(51, items.size)
+        assertEquals(52, items.size)
 
         val seenKeys = HashSet<String>()
         val seenValueActions = HashSet<RoundVideoValueClickAction>()

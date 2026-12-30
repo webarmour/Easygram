@@ -13,6 +13,8 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.view.MotionEvent
@@ -641,12 +643,20 @@ class RoundVideoSessionController(
                 output.parentFile?.let { parent ->
                     if (!parent.exists()) parent.mkdirs()
                 }
+                var mergeResult: VideoMessageSegmentMerger.MergeResult? = null
                 if (append) {
                     metrics?.onMergeStarted()
                     try {
-                        merged = File.createTempFile("round_video_merge_", ".mp4", cacheDir)
-                        VideoMessageSegmentMerger.merge(output, original, merged)
-                        if (!AndroidUtilities.copyFile(merged, output)) {
+                        // Write merged output in the same directory as `output` so renameTo() is
+                        // an atomic zero-copy move instead of copying 9-11 MB a second time.
+                        val mergeDir = output.parentFile?.takeIf { it.isDirectory } ?: cacheDir
+                        merged = File.createTempFile("round_video_merge_", ".mp4", mergeDir)
+                        mergeResult = VideoMessageSegmentMerger.merge(output, original, merged)
+                        val moved = runCatching {
+                            if (output.exists()) output.delete()
+                            merged.renameTo(output)
+                        }.getOrDefault(false)
+                        if (!moved && !AndroidUtilities.copyFile(merged, output)) {
                             throw IOException("Could not save merged video message")
                         }
                         original.delete()
@@ -669,7 +679,18 @@ class RoundVideoSessionController(
                     }
                 }
                 if (output.isFile && output.length() > 0L) {
-                    probedInfo = createVideoInfo(output, durationMs)
+                    probedInfo = if (mergeResult != null && mergeResult.width > 0 && mergeResult.height > 0) {
+                        buildVideoEditedInfo(
+                            path = output.absolutePath,
+                            fileLength = output.length(),
+                            width = mergeResult.width,
+                            height = mergeResult.height,
+                            durationMs = mergeResult.durationMs,
+                            frameRate = DEFAULT_FRAME_RATE,
+                        )
+                    } else {
+                        createVideoInfo(output, durationMs)
+                    }
                 }
             } catch (e: Exception) {
                 failure = e
@@ -755,25 +776,59 @@ class RoundVideoSessionController(
     }
 
     private fun createVideoInfo(mp4: File, durationMs: Long): VideoEditedInfo {
-        var width = DEFAULT_VIDEO_SIZE_PX
-        var height = DEFAULT_VIDEO_SIZE_PX
+        var width = 0
+        var height = 0
         var actualDuration = durationMs
-        val metadata = MediaMetadataRetriever()
+
+        // Fast in-process probe via MediaExtractor avoids mediaserver IPC (30-80 ms).
+        val extractor = MediaExtractor()
         try {
-            metadata.setDataSource(mp4.absolutePath)
-            val w = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-            val h = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-            val d = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-            if (w != null) width = w.toInt()
-            if (h != null) height = h.toInt()
-            if (d != null) actualDuration = d.toLong()
-        } catch (e: Exception) {
-            FileLog.e(e)
+            extractor.setDataSource(mp4.absolutePath)
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val mime = format.getString(MediaFormat.KEY_MIME)
+                if (mime != null && mime.startsWith("video/")) {
+                    val rawW = if (format.containsKey(MediaFormat.KEY_WIDTH)) format.getInteger(MediaFormat.KEY_WIDTH) else 0
+                    val rawH = if (format.containsKey(MediaFormat.KEY_HEIGHT)) format.getInteger(MediaFormat.KEY_HEIGHT) else 0
+                    val rotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) format.getInteger(MediaFormat.KEY_ROTATION) else 0
+                    val swap = rotation % 180 != 0
+                    width = if (swap) rawH else rawW
+                    height = if (swap) rawW else rawH
+                    if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                        val extractedMs = format.getLong(MediaFormat.KEY_DURATION) / 1000L
+                        if (extractedMs > 0L) actualDuration = extractedMs
+                    }
+                    break
+                }
+            }
+        } catch (_: Exception) {
         } finally {
             try {
-                metadata.release()
-            } catch (e: IOException) {
+                extractor.release()
+            } catch (_: Exception) {
+            }
+        }
+
+        if (width <= 0 || height <= 0) {
+            width = DEFAULT_VIDEO_SIZE_PX
+            height = DEFAULT_VIDEO_SIZE_PX
+            val metadata = MediaMetadataRetriever()
+            try {
+                metadata.setDataSource(mp4.absolutePath)
+                val w = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                val h = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                val d = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                if (w != null) width = w.toInt()
+                if (h != null) height = h.toInt()
+                if (d != null) actualDuration = d.toLong()
+            } catch (e: Exception) {
                 FileLog.e(e)
+            } finally {
+                try {
+                    metadata.release()
+                } catch (e: IOException) {
+                    FileLog.e(e)
+                }
             }
         }
         return buildVideoEditedInfo(

@@ -69,6 +69,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SELECTED_PRESET
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.PREVIEW_30_FPS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoSettingsCodec
 import org.telegram.easygram.roundvideo.RoundVideoSizeLimitRiskAnalyzer
@@ -542,7 +543,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         if (row.type == CHECK) {
             val fallback = RoundVideoSettingsFormatter.checkFallbackFor(key)
             val edit = p.edit().putBoolean(key, !p.getBoolean(key, fallback))
-            if (key != REMEMBER_LAST_CAMERA && key != RIGHT_VERTICAL_CONTROLS) {
+            if (key != REMEMBER_LAST_CAMERA && key != RIGHT_VERTICAL_CONTROLS && key != PREVIEW_30_FPS) {
                 edit.remove(SELECTED_PRESET)
             }
             edit.apply()

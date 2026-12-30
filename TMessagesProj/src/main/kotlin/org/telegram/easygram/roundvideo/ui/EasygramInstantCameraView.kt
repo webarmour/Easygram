@@ -49,6 +49,7 @@ import org.telegram.messenger.MediaController
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
+import org.telegram.messenger.Utilities
 import org.telegram.messenger.VideoEditedInfo
 import org.telegram.messenger.utils.Choreographer60FpsContent
 import org.telegram.ui.ActionBar.Theme
@@ -119,6 +120,7 @@ class EasygramInstantCameraView(
     private var flashOnDrawable: RLottieDrawable? = null
     private var flashOffDrawable: RLottieDrawable? = null
     private var lastBitmap: Bitmap? = null
+    private var lastBitmapLoadRequested: Boolean = false
 
     private var cameraFile: File? = null
     private var videoEditedInfo: VideoEditedInfo? = null
@@ -146,6 +148,7 @@ class EasygramInstantCameraView(
     private var heavyOperationsStopped: Boolean = false
     private var recordingClockRegistered: Boolean = false
     private var lastPreviewUiFrameRealtimeNs: Long = 0L
+    private var lastUiDispatchRealtimeNs: Long = 0L
 
     private var pointerId1: Int = -1
     private var pointerId2: Int = -1
@@ -612,6 +615,7 @@ class EasygramInstantCameraView(
         if (recordingClockRegistered == active) return
         recordingClockRegistered = active
         lastPreviewUiFrameRealtimeNs = 0L
+        lastUiDispatchRealtimeNs = 0L
         if (active) {
             Choreographer60FpsContent.getInstance().addFrameCallback(recordingUiFallback, 30)
         } else {
@@ -622,6 +626,11 @@ class EasygramInstantCameraView(
 
     private fun updateRecordingUiFrame() {
         if (!isRecording || !roundVideoSession.isRecorderActive) return
+        val nowNs = SystemClock.elapsedRealtimeNanos()
+        if (lastUiDispatchRealtimeNs != 0L && nowNs - lastUiDispatchRealtimeNs < UI_FRAME_MIN_INTERVAL_NS) {
+            return
+        }
+        lastUiDispatchRealtimeNs = nowNs
         recordedTime = max(0L, System.currentTimeMillis() - recordStartTime + recordPlusTime)
         val denom = roundVideoSession.progressDenominatorMs()
         progressView.setProgress(if (denom > 0f) min(1f, recordedTime / denom) else 0f)
@@ -629,19 +638,30 @@ class EasygramInstantCameraView(
     }
 
     private fun showInitialPlaceholder() {
-        if (lastBitmap == null) {
-            try {
-                val file = File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg")
-                if (file.isFile) {
-                    lastBitmap = BitmapFactory.decodeFile(file.absolutePath)
-                }
-            } catch (_: Throwable) {
-            }
-        }
-        if (lastBitmap != null) {
-            textureOverlayView.setImageBitmap(lastBitmap)
+        val cached = lastBitmap
+        if (cached != null) {
+            textureOverlayView.setImageBitmap(cached)
         } else {
             textureOverlayView.setImageResource(R.drawable.icplaceholder)
+            if (!lastBitmapLoadRequested) {
+                lastBitmapLoadRequested = true
+                Utilities.globalQueue.postRunnable {
+                    val decoded = try {
+                        val file = File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg")
+                        if (file.isFile) BitmapFactory.decodeFile(file.absolutePath) else null
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (decoded != null) {
+                        AndroidUtilities.runOnUIThread {
+                            lastBitmap = decoded
+                            if (needDrawFlickerStub && textureOverlayView.visibility == VISIBLE) {
+                                textureOverlayView.setImageBitmap(decoded)
+                            }
+                        }
+                    }
+                }
+            }
         }
         needDrawFlickerStub = true
         textureOverlayView.animate().cancel()
@@ -1177,5 +1197,6 @@ class EasygramInstantCameraView(
 
     companion object {
         private const val UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L
+        private const val UI_FRAME_MIN_INTERVAL_NS = 32_000_000L
     }
 }

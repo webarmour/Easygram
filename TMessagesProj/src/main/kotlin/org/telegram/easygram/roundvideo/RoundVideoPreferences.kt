@@ -50,6 +50,7 @@ object RoundVideoPreferences {
     const val LIVE_PREVIEW = "live_preview"
     const val REMEMBER_LAST_CAMERA = "remember_last_camera"
     const val RIGHT_VERTICAL_CONTROLS = "right_vertical_controls"
+    const val PREVIEW_30_FPS = "preview_30_fps"
     const val LAST_CAMERA_REAR = "last_camera_rear"
     const val MODE = "mode"
     const val SELECTED_PRESET = "selected_preset"
@@ -134,6 +135,7 @@ object RoundVideoPreferences {
     const val DEFAULT_TORCH_ENABLED = false
     const val DEFAULT_TAP_TO_FOCUS = true
     const val DEFAULT_RIGHT_VERTICAL_CONTROLS = false
+    const val DEFAULT_PREVIEW_30_FPS = false
 
     // Defaults for new Easygram installs (existing SharedPreferences always take precedence).
     // Resetting CustomRecorder options also returns to these defaults.
@@ -174,6 +176,10 @@ object RoundVideoPreferences {
     @JvmStatic
     fun isRightVerticalControlsEnabled(context: Context): Boolean =
         prefs(context).getBoolean(RIGHT_VERTICAL_CONTROLS, DEFAULT_RIGHT_VERTICAL_CONTROLS)
+
+    @JvmStatic
+    fun isPreview30FpsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(PREVIEW_30_FPS, DEFAULT_PREVIEW_30_FPS)
 
     @JvmStatic
     fun lastCameraWasRear(context: Context): Boolean = prefs(context).getBoolean(LAST_CAMERA_REAR, false)
@@ -264,6 +270,7 @@ object RoundVideoPreferences {
         }
         if (activePreset != null) {
             val presetCfg = RoundVideoPresets.presetConfigForDevice(activePreset, support.asQuery())
+                .copy(preview30FpsDuringRecording = p.getBoolean(PREVIEW_30_FPS, DEFAULT_PREVIEW_30_FPS))
             if (BuildVars.LOGS_ENABLED) {
                 Log.i("RoundVideoDiag", "recordingMode=PRESET($activePreset) config=$presetCfg")
             }
@@ -440,6 +447,7 @@ object RoundVideoPreferences {
             instantZoom = instantZoom,
             torchEnabled = torchEnabled,
             tapToFocusEnabled = tapToFocusEnabled,
+            preview30FpsDuringRecording = p.getBoolean(PREVIEW_30_FPS, DEFAULT_PREVIEW_30_FPS),
         )
         if (BuildVars.LOGS_ENABLED) {
             Log.i("RoundVideoDiag", "Built RecordingConfig=$customConfig")
