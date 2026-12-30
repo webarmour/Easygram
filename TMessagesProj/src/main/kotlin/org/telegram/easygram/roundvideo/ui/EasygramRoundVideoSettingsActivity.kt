@@ -92,7 +92,10 @@ import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
+import androidx.recyclerview.widget.DefaultItemAnimator
+import androidx.recyclerview.widget.DiffUtil
 import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.CubicBezierInterpolator
 import org.telegram.ui.Components.EditTextBoldCursor
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.OutlineTextContainerView
@@ -107,6 +110,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         val type: Int,
         val key: String?,
         val title: String,
+        val collapsed: Boolean = false,
     )
 
     private val rows = ArrayList<Row>()
@@ -148,8 +152,8 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     private fun getString(resource: Int): String = LocaleController.getString(resource)
 
-    private fun addHeader(sectionId: String, title: String) {
-        rows.add(Row(HEADER, sectionId, title))
+    private fun addHeader(sectionId: String, title: String, collapsed: Boolean) {
+        rows.add(Row(HEADER, sectionId, title, collapsed))
     }
 
     private fun addValue(key: String, title: String) {
@@ -169,6 +173,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
     }
 
     private fun toggleSectionCollapsed(sectionId: String) {
+        val oldRows = ArrayList(rows)
         if (!collapsedSections.add(sectionId)) {
             collapsedSections.remove(sectionId)
         }
@@ -176,7 +181,36 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             .putStringSet(COLLAPSED_SECTIONS, HashSet(collapsedSections))
             .apply()
         createRows()
-        adapter?.notifyDataSetChanged()
+        val listAdapter = adapter ?: return
+        val newRows = rows
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldRows.size
+            override fun getNewListSize(): Int = newRows.size
+
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                val oldRow = oldRows[oldItemPosition]
+                val newRow = newRows[newItemPosition]
+                return oldRow.type == newRow.type && oldRow.key == newRow.key
+            }
+
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                val oldRow = oldRows[oldItemPosition]
+                val newRow = newRows[newItemPosition]
+                return oldRow.title == newRow.title && oldRow.collapsed == newRow.collapsed
+            }
+
+            override fun getChangePayload(oldItemPosition: Int, newItemPosition: Int): Any? {
+                val oldRow = oldRows[oldItemPosition]
+                val newRow = newRows[newItemPosition]
+                return if (oldRow.type == HEADER && oldRow.collapsed != newRow.collapsed) {
+                    PAYLOAD_COLLAPSE
+                } else {
+                    null
+                }
+            }
+        }, false)
+        diff.dispatchUpdatesTo(listAdapter)
+        listView?.invalidate()
     }
 
     private fun createRows() {
@@ -184,7 +218,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         for ((index, section) in RoundVideoSettingsSchema.sections.withIndex()) {
             val sectionId = "section_$index"
             val collapsed = sectionId in collapsedSections
-            addHeader(sectionId, getString(section.headerResId))
+            addHeader(sectionId, getString(section.headerResId), collapsed)
             if (!collapsed) {
                 for (item in section.items) {
                     when (item.kind) {
@@ -200,20 +234,20 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 if (section.isDurationLimitNote) {
                     rows.add(Row(NOTE, LIMIT_INFO, ""))
                 } else {
-                    rows.add(Row(NOTE, null, getString(section.noteResId)))
+                    rows.add(Row(NOTE, "note_$sectionId", getString(section.noteResId)))
                 }
             } else {
-                rows.add(Row(SHADOW, null, ""))
+                rows.add(Row(SHADOW, "shadow_$sectionId", ""))
             }
             if (index == 0) {
                 val codeCollapsed = SETTINGS_CODE_SECTION in collapsedSections
-                addHeader(SETTINGS_CODE_SECTION, getString(R.string.RVHeaderSettingsCode))
+                addHeader(SETTINGS_CODE_SECTION, getString(R.string.RVHeaderSettingsCode), codeCollapsed)
                 if (!codeCollapsed) {
                     rows.add(Row(CODE_INPUT, SETTINGS_CODE_INPUT, ""))
                     rows.add(Row(CODE_COPY, SETTINGS_CODE_COPY, getString(R.string.RVSettingsCodeCopy)))
                     rows.add(Row(NOTE, SETTINGS_CODE_INFO, getString(R.string.RVSettingsCodeInfo)))
                 } else {
-                    rows.add(Row(SHADOW, null, ""))
+                    rows.add(Row(SHADOW, "shadow_$SETTINGS_CODE_SECTION", ""))
                 }
             }
         }
@@ -256,6 +290,14 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         recycler.clipToPadding = false
         actionBar.setAdaptiveBackground(recycler)
         recycler.layoutManager = LinearLayoutManager(context)
+        recycler.itemAnimator = DefaultItemAnimator().apply {
+            supportsChangeAnimations = false
+            setDelayAnimations(false)
+            addDuration = 240L
+            removeDuration = 200L
+            moveDuration = 260L
+            setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+        }
         recycler.isVerticalScrollBarEnabled = false
         val listAdapter = ListAdapter(context)
         adapter = listAdapter
@@ -1584,6 +1626,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
         init {
             background = Theme.getSelectorDrawable(false)
+            setPadding(0, AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(4f))
             addView(
                 headerCell,
                 LayoutHelper.createFrame(
@@ -1610,17 +1653,22 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             )
         }
 
-        fun bind(title: String, collapsed: Boolean) {
+        fun bind(title: String, collapsed: Boolean, animated: Boolean = false) {
             headerCell.setText(title)
-            if (collapsed) {
-                setPadding(0, AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(4f))
-            } else {
-                setPadding(0, AndroidUtilities.dp(7f), 0, 0)
-            }
-            chevronView.rotation = if (collapsed) {
+            val targetRotation = if (collapsed) {
                 if (LocaleController.isRTL) 90f else -90f
             } else {
                 0f
+            }
+            chevronView.animate().cancel()
+            if (animated) {
+                chevronView.animate()
+                    .rotation(targetRotation)
+                    .setDuration(220L)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                    .start()
+            } else {
+                chevronView.rotation = targetRotation
             }
         }
     }
@@ -1697,12 +1745,30 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             return RecyclerListView.Holder(view)
         }
 
+        override fun onBindViewHolder(
+            holder: RecyclerView.ViewHolder,
+            position: Int,
+            payloads: MutableList<Any?>,
+        ) {
+            if (payloads.contains(PAYLOAD_COLLAPSE) && holder.itemView is CollapsibleHeaderCell) {
+                val row = rows[position]
+                holder.itemView.bind(
+                    title = row.title,
+                    collapsed = row.collapsed,
+                    animated = true,
+                )
+                return
+            }
+            super.onBindViewHolder(holder, position, payloads)
+        }
+
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val row = rows[position]
             when (row.type) {
                 HEADER -> (holder.itemView as CollapsibleHeaderCell).bind(
                     title = row.title,
-                    collapsed = row.key != null && row.key in collapsedSections,
+                    collapsed = row.collapsed,
+                    animated = false,
                 )
                 SHADOW -> Unit
                 NOTE -> {
@@ -1774,6 +1840,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     companion object {
         private const val REQUEST_CAMERA_PERMISSION = 20841
+        private const val PAYLOAD_COLLAPSE = "collapse"
 
         private const val SIZE_RISK_WARNING = "size_risk_warning"
         private const val SETTINGS_CODE_SECTION = "settings_code_section"
