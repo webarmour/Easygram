@@ -16730,7 +16730,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else {
             timeString = LocaleController.getInstance().getFormatterDay().format((long) (messageObject.messageOwner.date) * 1000);
         }
-        if (currentMessageObject.messageOwner.localArchiveDeleted) {
+        if (org.telegram.easygram.archive.MessageArchiveStorage.SHOW_DELETED_MESSAGES_ENABLED && currentMessageObject.messageOwner.localArchiveDeleted) {
             boolean wasEdited = (currentMessageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_EDITED) != 0
                     || currentMessageObject.messageOwner.edit_date != 0;
             String label = getString(wasEdited ? R.string.MessageArchiveEditedAndDeleted : R.string.MessageArchiveDeleted);

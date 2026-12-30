@@ -184,7 +184,7 @@ class MessageArchiveStorage private constructor(num: Int) : BaseController(num) 
         maxId: Int,
         count: Int,
     ) {
-        if (result?.messages == null || dialogId == 0L || DialogObject.isEncryptedDialog(dialogId)) {
+        if (!SHOW_DELETED_MESSAGES_ENABLED || result?.messages == null || dialogId == 0L || DialogObject.isEncryptedDialog(dialogId)) {
             return
         }
         val storage = messagesStorage
@@ -264,6 +264,9 @@ class MessageArchiveStorage private constructor(num: Int) : BaseController(num) 
         chatsToLoad: ArrayList<Long>,
         animatedEmojiToLoad: ArrayList<Long>,
     ): Int {
+        if (!SHOW_DELETED_MESSAGES_ENABLED) {
+            return 0
+        }
         val database = storage.database ?: return 0
         val fileLoader = FileLoader.getInstance(currentAccount)
         var minLoaded = Int.MAX_VALUE
@@ -388,6 +391,12 @@ class MessageArchiveStorage private constructor(num: Int) : BaseController(num) 
     )
 
     companion object {
+        /**
+         * Temporarily hides showing remotely deleted messages in chats.
+         * Flip back to `true` to restore the feature without re-implementing it.
+         */
+        const val SHOW_DELETED_MESSAGES_ENABLED = false
+
         private const val ARCHIVE_MEDIA_DIR_NAME = "message_archive_media"
         private const val BOUNDED_PAGE_LIMIT = 500
 

@@ -63,6 +63,7 @@ import android.os.Bundle;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.os.Vibrator;
+import org.telegram.easygram.archive.MessageArchiveStorage;
 import org.telegram.easygram.archive.MessageHistoryDialog;
 import org.telegram.easygram.chat.ChatHeaderSwapHelper;
 import org.telegram.easygram.chat.ExternalMediaSender;
@@ -28432,7 +28433,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                if (chatMode == MODE_DEFAULT && thanos && !locallyDeleted && obj.getId() > 0 && !obj.isEphemeral() && !obj.isOutOwner()) {
+                if (MessageArchiveStorage.SHOW_DELETED_MESSAGES_ENABLED && chatMode == MODE_DEFAULT && thanos && !locallyDeleted && obj.getId() > 0 && !obj.isEphemeral() && !obj.isOutOwner()) {
                     MessageObject.markAsArchivedDeleted(obj.messageOwner);
                     obj.forceUpdate = true;
                     if (editingMessageObject == obj) {

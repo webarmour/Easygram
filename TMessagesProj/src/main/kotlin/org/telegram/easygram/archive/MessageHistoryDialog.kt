@@ -46,7 +46,7 @@ object MessageHistoryDialog {
         isEphemeral: Boolean,
     ): Boolean {
         val owner = message.messageOwner ?: return false
-        val hasHistory = owner.localArchiveDeleted ||
+        val hasHistory = (MessageArchiveStorage.SHOW_DELETED_MESSAGES_ENABLED && owner.localArchiveDeleted) ||
             (owner.flags and TLRPC.MESSAGE_FLAG_EDITED) != 0 ||
             owner.edit_date != 0
         return chatMode == defaultChatMode && message.id > 0 && !isEphemeral && hasHistory
@@ -101,7 +101,7 @@ object MessageHistoryDialog {
             )
             val timestamp = if (version.edit_date != 0) version.edit_date else version.date
             header.append(" · ").append(LocaleController.formatDateTime(timestamp.toLong(), false))
-            if (version.localArchiveDeleted && i == versions.size - 1) {
+            if (MessageArchiveStorage.SHOW_DELETED_MESSAGES_ENABLED && version.localArchiveDeleted && i == versions.size - 1) {
                 header.append(" · ").append(LocaleController.getString(R.string.MessageArchiveDeleted))
             }
             val headerView = TextView(context)
