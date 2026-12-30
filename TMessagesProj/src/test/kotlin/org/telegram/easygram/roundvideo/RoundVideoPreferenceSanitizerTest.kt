@@ -54,7 +54,7 @@ class RoundVideoPreferenceSanitizerTest {
         assertFalse(prefs.getBoolean(RoundVideoPreferences.REAR_GL_ZOOM, true))
         assertEquals("OFF", prefs.getString(RoundVideoPreferences.NOISE, null))
         assertEquals("OEM_DEFAULT", prefs.getString(RoundVideoPreferences.STABILIZATION, null))
-        assertEquals("ON", prefs.getString(RoundVideoPreferences.OPTICAL_STABILIZATION, null))
+        assertEquals("OFF", prefs.getString(RoundVideoPreferences.OPTICAL_STABILIZATION, null))
         assertEquals("HIGH_QUALITY", prefs.getString(RoundVideoPreferences.EDGE, null))
         assertEquals("HIGH_QUALITY", prefs.getString(RoundVideoPreferences.COLOR_CORRECTION, null))
         assertEquals("HIGH_QUALITY", prefs.getString(RoundVideoPreferences.TONEMAP, null))

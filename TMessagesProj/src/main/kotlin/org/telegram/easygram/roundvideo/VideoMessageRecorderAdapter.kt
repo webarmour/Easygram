@@ -51,6 +51,7 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
 
     interface Listener {
         fun onCameraReady()
+        fun onPreviewFrameRendered() {}
         fun onRecordingStarted()
         fun onRecordingPaused(videoFile: File, durationMs: Long)
         fun onVideoNoteReady(videoFile: File, durationMs: Long)
@@ -180,18 +181,20 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         if (recorder == null || completion != Completion.NONE || recordStarted || startRequested ||
             !pendingStart || !cameraReadyForStart || !previewHasFrame || startDelayScheduled
         ) {
-            Log.d(
-                TAG,
-                "scheduleRecordingStartIfReady NOT ready yet:" +
-                    " recorder=${recorder != null}" +
-                    " completion=$completion" +
-                    " recordStarted=$recordStarted" +
-                    " startRequested=$startRequested" +
-                    " pendingStart=$pendingStart" +
-                    " cameraReadyForStart=$cameraReadyForStart" +
-                    " previewHasFrame=$previewHasFrame" +
-                    " startDelayScheduled=$startDelayScheduled"
-            )
+            if (BuildVars.LOGS_ENABLED) {
+                Log.d(
+                    TAG,
+                    "scheduleRecordingStartIfReady NOT ready yet:" +
+                        " recorder=${recorder != null}" +
+                        " completion=$completion" +
+                        " recordStarted=$recordStarted" +
+                        " startRequested=$startRequested" +
+                        " pendingStart=$pendingStart" +
+                        " cameraReadyForStart=$cameraReadyForStart" +
+                        " previewHasFrame=$previewHasFrame" +
+                        " startDelayScheduled=$startDelayScheduled"
+                )
+            }
             return
         }
         val delayMs = RoundVideoPreferences.recordingStartDelayMs(applicationContext)
@@ -450,26 +453,28 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         // The AAR callback may run on a camera or worker thread; this method runs on main.
         if (recorder == null || completion == Completion.SEND || completion == Completion.DISCARD) return
         sessionMetrics?.onRecorderState(state)
-        Log.i(
-            TAG,
-            "onRecorderState:" +
-                " cameraReady=${state.cameraReady}" +
-                " isBusy=${state.isBusy}" +
-                " isRecording=${state.isRecording}" +
-                " isSwitching=${state.isSwitchingCamera}" +
-                " role=${state.activeCameraRole}" +
-                " status=\"${state.status}\"" +
-                " selectedFpsRange=${state.selectedFpsRange}" +
-                " supportedFpsRanges=${state.supportedFpsRanges}" +
-                " fpsHoldActive=${state.fpsHoldActive}" +
-                " cfgFps=${state.config.frameRate}" +
-                " cfgHoldFps=${state.config.holdFpsInLowLight}" +
-                " cfgQuality=${state.config.quality}" +
-                " supportedQualities=${state.capabilities.supportedQualities}" +
-                " startRequested=$startRequested" +
-                " pendingStart=$pendingStart" +
-                " recordStarted=$recordStarted"
-        )
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i(
+                TAG,
+                "onRecorderState:" +
+                    " cameraReady=${state.cameraReady}" +
+                    " isBusy=${state.isBusy}" +
+                    " isRecording=${state.isRecording}" +
+                    " isSwitching=${state.isSwitchingCamera}" +
+                    " role=${state.activeCameraRole}" +
+                    " status=\"${state.status}\"" +
+                    " selectedFpsRange=${state.selectedFpsRange}" +
+                    " supportedFpsRanges=${state.supportedFpsRanges}" +
+                    " fpsHoldActive=${state.fpsHoldActive}" +
+                    " cfgFps=${state.config.frameRate}" +
+                    " cfgHoldFps=${state.config.holdFpsInLowLight}" +
+                    " cfgQuality=${state.config.quality}" +
+                    " supportedQualities=${state.capabilities.supportedQualities}" +
+                    " startRequested=$startRequested" +
+                    " pendingStart=$pendingStart" +
+                    " recordStarted=$recordStarted"
+            )
+        }
         if (startRequested && state.isRecording) {
             startRequested = false
             recordStarted = true
@@ -577,8 +582,12 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
 
     private fun attachPreview(texture: SurfaceTexture?, width: Int, height: Int) {
         val activeRecorder = recorder
-        Log.i(TAG, "attachPreview: recorder=${activeRecorder != null} texture=${texture != null} w=$width h=$height")
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i(TAG, "attachPreview: recorder=${activeRecorder != null} texture=${texture != null} w=$width h=$height")
+        }
         if (activeRecorder == null || texture == null || width <= 0 || height <= 0) return
+        val bufferSide = computePreviewBufferSide(width, height)
+        texture.setDefaultBufferSize(bufferSide, bufferSide)
         val oldSurface = surface
         if (oldSurface != null) {
             activeRecorder.detachPreview()
@@ -588,8 +597,8 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         surface = newSurface
         val display = preview.display
         val rotation = display?.rotation ?: Surface.ROTATION_0
-        sessionMetrics?.onPreviewAttached(width, height)
-        activeRecorder.attachPreview(newSurface, width, height, rotation)
+        sessionMetrics?.onPreviewAttached(bufferSide, bufferSide)
+        activeRecorder.attachPreview(newSurface, bufferSide, bufferSide, rotation)
     }
 
     private fun disposeRecorder() {
@@ -619,18 +628,33 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
     }
 
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-        Log.i(TAG, "onSurfaceTextureAvailable: w=$w h=$h")
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i(TAG, "onSurfaceTextureAvailable: w=$w h=$h")
+        }
         attachPreview(st, w, h)
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
-        Log.i(TAG, "onSurfaceTextureSizeChanged: w=$w h=$h surface=${surface != null}")
-        // Do not recreate the camera pipeline during an active recording.
-        if (surface == null) attachPreview(st, w, h)
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i(TAG, "onSurfaceTextureSizeChanged: w=$w h=$h surface=${surface != null}")
+        }
+        if (w <= 0 || h <= 0) return
+        val existingSurface = surface
+        if (existingSurface == null) {
+            attachPreview(st, w, h)
+        } else {
+            val activeRecorder = recorder ?: return
+            val bufferSide = computePreviewBufferSide(w, h)
+            st.setDefaultBufferSize(bufferSide, bufferSide)
+            val rotation = preview.display?.rotation ?: Surface.ROTATION_0
+            activeRecorder.attachPreview(existingSurface, bufferSide, bufferSide, rotation)
+        }
     }
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-        Log.i(TAG, "onSurfaceTextureDestroyed")
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i(TAG, "onSurfaceTextureDestroyed")
+        }
         recorder?.detachPreview()
         surface?.release()
         surface = null
@@ -638,16 +662,24 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
     }
 
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-        if (!previewHasFrame && recorder != null && completion == Completion.NONE) {
+        if (recorder == null || completion != Completion.NONE) return
+        if (!previewHasFrame) {
             previewHasFrame = true
             sessionMetrics?.onFirstPreviewFrame()
-            Log.i(TAG, "onSurfaceTextureUpdated: first preview frame received!")
+            if (BuildVars.LOGS_ENABLED) {
+                Log.i(TAG, "onSurfaceTextureUpdated: first preview frame received!")
+            }
             scheduleRecordingStartIfReady()
         }
+        listener.onPreviewFrameRendered()
     }
 
     companion object {
         private const val TAG = "RoundVideoDiag"
+        internal const val MAX_PREVIEW_BUFFER_PX = 720
+
+        internal fun computePreviewBufferSide(width: Int, height: Int): Int =
+            max(1, min(MAX_PREVIEW_BUFFER_PX, min(width, height)))
 
         internal fun clampZoom(ratio: Float, minZoom: Float, maxZoom: Float): Float =
             max(minZoom, min(maxZoom, ratio))

@@ -4429,6 +4429,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     if (hasRecordVideo && isInVideoMode()) {
                         try {
                             io.github.webarmour.videomessagerecorder.VideoMessageRecorder.prewarm(getContext());
+                            org.telegram.easygram.roundvideo.RoundVideoCameraSupport.prewarm(getContext());
                         } catch (Throwable ignored) {
                         }
                     }

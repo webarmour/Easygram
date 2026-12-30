@@ -12,6 +12,7 @@ import android.content.SharedPreferences
 import io.github.webarmour.videomessagerecorder.camera.RecordingConfig
 import org.telegram.easygram.roundvideo.RoundVideoCameraScope
 import org.telegram.easygram.roundvideo.RoundVideoCameraSupportQuery
+import org.telegram.easygram.roundvideo.RoundVideoDeviceTier
 import org.telegram.easygram.roundvideo.RoundVideoPreferenceSanitizer
 import org.telegram.easygram.roundvideo.RoundVideoPreferences
 import org.telegram.easygram.roundvideo.SizeLimitRiskAssessment
@@ -64,6 +65,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TAP_TO_FOCUS
@@ -113,6 +115,7 @@ internal object RoundVideoSettingsFormatter {
         LIVE_PREVIEW -> R.string.RVDescLivePreview
         MODE -> R.string.RVDescMode
         REMEMBER_LAST_CAMERA -> R.string.RVDescRememberCamera
+        RIGHT_VERTICAL_CONTROLS -> R.string.RVDescRightVerticalControls
         ENABLE_CONCURRENT_PREWARM -> R.string.RVDescEnableConcurrentPrewarm
         CONCURRENT_PREWARM_FPS -> R.string.RVDescConcurrentPrewarmFps
         QUALITY -> R.string.RVDescQuality
@@ -257,48 +260,56 @@ internal object RoundVideoSettingsFormatter {
         else -> null
     }
 
-    fun enumLabelResFor(value: String?): Int = when (value) {
-        "OEM_DEFAULT" -> R.string.RVOemDefault
-        "OFF" -> R.string.RVOff
-        "ON" -> R.string.RVOn
-        "AUTO" -> R.string.RVAutomatic
-        "FAST" -> R.string.RVFast
-        "HIGH_QUALITY" -> R.string.RVHighQuality
-        "MINIMAL" -> R.string.RVMinimal
-        "CONTINUOUS_VIDEO" -> R.string.RVContinuousFocus
-        "MANUAL" -> R.string.RVManual
-        "VIDEO" -> R.string.RVForVideo
-        "PREVIEW" -> R.string.RVForPreview
-        "ISO" -> R.string.RVIsoPriority
-        "SHUTTER" -> R.string.RVShutterPriority
-        "HZ_50" -> R.string.RV50Hz
-        "HZ_60" -> R.string.RV60Hz
-        "DAYLIGHT" -> R.string.RVDaylight
-        "CLOUDY_DAYLIGHT" -> R.string.RVCloudy
-        "INCANDESCENT" -> R.string.RVIncandescent
-        "FLUORESCENT" -> R.string.RVFluorescent
-        "WARM_FLUORESCENT" -> R.string.RVWarmFluorescent
-        "TWILIGHT" -> R.string.RVTwilight
-        "SHADE" -> R.string.RVShade
-        "CCT" -> R.string.RVColorTemperature
-        "BILINEAR" -> R.string.RVDownscaleBilinear
-        "SUPERSAMPLED" -> R.string.RVDownscaleSupersampled
-        "VBR" -> R.string.RVBitrateModeVbr
-        "CBR" -> R.string.RVBitrateModeCbr
-        "CQ" -> R.string.RVBitrateModeCq
-        "MIC" -> R.string.RVAudioSourceMic
-        "CAMCORDER" -> R.string.RVAudioSourceCamcorder
-        "VOICE_RECOGNITION" -> R.string.RVAudioSourceVoiceRecognition
-        "VOICE_COMMUNICATION" -> R.string.RVAudioSourceVoiceCommunication
-        "UNPROCESSED" -> R.string.RVAudioSourceUnprocessed
-        else -> 0
+    @JvmOverloads
+    fun enumLabelResFor(value: String?, key: String? = null): Int {
+        if (key == FOCUS && value == "AUTO") {
+            return R.string.RVFocusSingleShot
+        }
+        return when (value) {
+            "OEM_DEFAULT" -> R.string.RVOemDefault
+            "OFF" -> R.string.RVOff
+            "ON" -> R.string.RVOn
+            "AUTO" -> R.string.RVAutomatic
+            "FAST" -> R.string.RVFast
+            "HIGH_QUALITY" -> R.string.RVHighQuality
+            "MINIMAL" -> R.string.RVMinimal
+            "CONTINUOUS_VIDEO" -> R.string.RVContinuousFocus
+            "MANUAL" -> R.string.RVManual
+            "VIDEO" -> R.string.RVForVideo
+            "PREVIEW" -> R.string.RVForPreview
+            "ISO" -> R.string.RVIsoPriority
+            "SHUTTER" -> R.string.RVShutterPriority
+            "HZ_50" -> R.string.RV50Hz
+            "HZ_60" -> R.string.RV60Hz
+            "DAYLIGHT" -> R.string.RVDaylight
+            "CLOUDY_DAYLIGHT" -> R.string.RVCloudy
+            "INCANDESCENT" -> R.string.RVIncandescent
+            "FLUORESCENT" -> R.string.RVFluorescent
+            "WARM_FLUORESCENT" -> R.string.RVWarmFluorescent
+            "TWILIGHT" -> R.string.RVTwilight
+            "SHADE" -> R.string.RVShade
+            "CCT" -> R.string.RVColorCorrectionCct
+            "BILINEAR" -> R.string.RVDownscaleBilinear
+            "SUPERSAMPLED" -> R.string.RVDownscaleSupersampled
+            "VBR" -> R.string.RVBitrateModeVbr
+            "CBR" -> R.string.RVBitrateModeCbr
+            "CQ" -> R.string.RVBitrateModeCq
+            "MIC" -> R.string.RVAudioSourceMic
+            "CAMCORDER" -> R.string.RVAudioSourceCamcorder
+            "VOICE_RECOGNITION" -> R.string.RVAudioSourceVoiceRecognition
+            "VOICE_COMMUNICATION" -> R.string.RVAudioSourceVoiceCommunication
+            "UNPROCESSED" -> R.string.RVAudioSourceUnprocessed
+            else -> 0
+        }
     }
 
+    @JvmOverloads
     fun readableEnum(
         value: String?,
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+        key: String? = null,
     ): String {
-        val resId = enumLabelResFor(value)
+        val resId = enumLabelResFor(value, key)
         return if (resId != 0) {
             strings.getString(resId)
         } else {
@@ -345,6 +356,31 @@ internal object RoundVideoSettingsFormatter {
         denominator: Int,
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
     ): String = strings.formatString(R.string.RVShutterFraction, denominator)
+
+    fun exposureTimeLabel(
+        exposureUs: Long,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String {
+        val denominator = when (exposureUs) {
+            1_000L -> 1000
+            2_000L -> 500
+            4_000L -> 250
+            8_000L -> 125
+            10_000L -> 100
+            16_666L, 16_667L -> 60
+            33_333L, 33_334L -> 30
+            else -> if (exposureUs in 1L..1_000_000L && 1_000_000L % exposureUs == 0L) {
+                (1_000_000L / exposureUs).toInt()
+            } else {
+                0
+            }
+        }
+        return if (denominator > 0) {
+            fractionLabel(denominator, strings)
+        } else {
+            strings.formatString(R.string.RVMicroseconds, exposureUs)
+        }
+    }
 
     fun dioptersLabel(
         value: Float,
@@ -473,11 +509,11 @@ internal object RoundVideoSettingsFormatter {
         if (LIVE_PREVIEW == key) {
             return support != null && support.rowAvailable(LIVE_PREVIEW)
         }
-        if (isActionRow || MODE == key) return true
-        if (isAutomatic) return false
+        if (isActionRow || MODE == key || RIGHT_VERTICAL_CONTROLS == key) return true
         if (REMEMBER_LAST_CAMERA == key) {
             return support != null && support.hasMultipleCameras()
         }
+        if (isAutomatic) return false
         if (MAX_DURATION == key) return true
         if (ENABLE_CONCURRENT_PREWARM == key) {
             return support != null && support.isPrewarmAvailable()
@@ -637,11 +673,13 @@ internal object RoundVideoSettingsFormatter {
             TAP_TO_FOCUS -> automaticConfig.tapToFocusEnabled
             REAR_GL_ZOOM -> automaticConfig.enableRearGlZoom
             REMEMBER_LAST_CAMERA -> prefs.getBoolean(REMEMBER_LAST_CAMERA, false)
+            RIGHT_VERTICAL_CONTROLS -> prefs.getBoolean(RIGHT_VERTICAL_CONTROLS, RoundVideoPreferences.DEFAULT_RIGHT_VERTICAL_CONTROLS)
             else -> false
         }
     }
 
     /** AUTO shows the shared preferred profile; actual capture may use device fallbacks. */
+    @JvmOverloads
     fun formatAutomaticValue(
         key: String?,
         automaticConfig: RecordingConfig,
@@ -649,8 +687,13 @@ internal object RoundVideoSettingsFormatter {
         maxDurationSec: Int,
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
         locale: Locale = Locale.getDefault(),
+        activePreset: RoundVideoDeviceTier? = null,
     ): String = when (key) {
-        MODE -> strings.getString(R.string.RVAutomatic)
+        MODE -> if (activePreset != null) {
+            strings.getString(presetLabelRes(activePreset))
+        } else {
+            strings.getString(R.string.RVAutomatic)
+        }
         QUALITY -> formatAutomaticQuality(automaticConfig.outputSize.width, automaticConfig.outputSize.height)
         FPS -> "${automaticConfig.frameRate} FPS"
         CONCURRENT_PREWARM_FPS -> "${automaticConfig.concurrentPrewarmFps} FPS"
@@ -658,11 +701,11 @@ internal object RoundVideoSettingsFormatter {
         AE_PRIORITY -> readableEnum(automaticConfig.aePriority.name, strings)
         EXPOSURE_MODE -> readableEnum(automaticConfig.exposureMode.name, strings)
         MANUAL_ISO -> "ISO ${automaticConfig.manualIso}"
-        MANUAL_EXPOSURE_US -> strings.formatString(R.string.RVMicroseconds, automaticConfig.manualExposureTimeUs)
+        MANUAL_EXPOSURE_US -> exposureTimeLabel(automaticConfig.manualExposureTimeUs, strings)
         MANUAL_FOCUS_DISTANCE -> dioptersLabel(automaticConfig.manualFocusDistance, strings, locale)
         EXPOSURE_STEPS -> strings.formatString(R.string.RVSteps, automaticConfig.exposureCompensationSteps)
-        AWB -> readableEnum(automaticConfig.awb.name, strings)
-        FOCUS -> readableEnum(automaticConfig.focus.name, strings)
+        AWB -> readableEnum(automaticConfig.awb.name, strings, AWB)
+        FOCUS -> readableEnum(automaticConfig.focus.name, strings, FOCUS)
         ANTIBANDING -> readableEnum(automaticConfig.antibanding.name, strings)
         ZOOM -> zoomLabel(automaticConfig.zoomRatio, strings, locale)
         NOISE -> readableEnum(automaticConfig.noiseReduction.name, strings)
@@ -697,11 +740,7 @@ internal object RoundVideoSettingsFormatter {
         strings: RoundVideoStringResolver = LocaleControllerStringResolver,
         locale: Locale = Locale.getDefault(),
     ): String = when (key) {
-        MODE -> if (p.getBoolean(MODE, true)) {
-            strings.getString(R.string.RVManualSettings)
-        } else {
-            strings.getString(R.string.RVAutomatic)
-        }
+        MODE -> formatModeValue(p, strings)
         QUALITY -> qualityLabelFor(p.getString(QUALITY, "MAX"))
         FPS -> "${p.getInt(FPS, 60)} FPS"
         CONCURRENT_PREWARM_FPS -> {
@@ -726,24 +765,28 @@ internal object RoundVideoSettingsFormatter {
         AE_LOCK -> if (p.getBoolean(AE_LOCK, false)) strings.getString(R.string.RVOn) else strings.getString(R.string.RVOff)
         AWB_LOCK -> if (p.getBoolean(AWB_LOCK, false)) strings.getString(R.string.RVOn) else strings.getString(R.string.RVOff)
         MANUAL_ISO -> "ISO ${p.getInt(MANUAL_ISO, 400)}"
-        MANUAL_EXPOSURE_US -> strings.formatString(R.string.RVMicroseconds, p.getInt(MANUAL_EXPOSURE_US, 10000))
+        MANUAL_EXPOSURE_US -> exposureTimeLabel(p.getInt(MANUAL_EXPOSURE_US, 10000).toLong(), strings)
         MANUAL_FOCUS_DISTANCE -> dioptersLabel(
             java.lang.Float.intBitsToFloat(p.getInt(MANUAL_FOCUS_DISTANCE, java.lang.Float.floatToIntBits(0f))),
             strings,
             locale,
         )
         EXPOSURE_STEPS -> strings.formatString(R.string.RVSteps, p.getInt(EXPOSURE_STEPS, -4))
-        AWB -> readableEnum(p.getString(AWB, "AUTO"), strings)
-        FOCUS -> readableEnum(p.getString(FOCUS, "CONTINUOUS_VIDEO"), strings)
-        ANTIBANDING -> readableEnum(p.getString(ANTIBANDING, "AUTO"), strings)
+        AWB -> readableEnum(p.getString(AWB, "AUTO"), strings, AWB)
+        FOCUS -> readableEnum(p.getString(FOCUS, "CONTINUOUS_VIDEO"), strings, FOCUS)
+        ANTIBANDING -> readableEnum(p.getString(ANTIBANDING, "AUTO"), strings, ANTIBANDING)
         ZOOM -> zoomLabel(
             java.lang.Float.intBitsToFloat(p.getInt(ZOOM, java.lang.Float.floatToIntBits(0.8f))),
             strings,
             locale,
         )
-        NOISE -> readableEnum(p.getString(NOISE, "OFF"), strings)
-        STABILIZATION -> readableEnum(p.getString(STABILIZATION, "OEM_DEFAULT"), strings)
-        OPTICAL_STABILIZATION -> readableEnum(p.getString(OPTICAL_STABILIZATION, "ON"), strings)
+        NOISE -> readableEnum(p.getString(NOISE, "OFF"), strings, NOISE)
+        STABILIZATION -> readableEnum(p.getString(STABILIZATION, "OEM_DEFAULT"), strings, STABILIZATION)
+        OPTICAL_STABILIZATION -> readableEnum(
+            p.getString(OPTICAL_STABILIZATION, RoundVideoPreferences.DEFAULT_OPTICAL_STABILIZATION.name),
+            strings,
+            OPTICAL_STABILIZATION,
+        )
         EDGE -> readableEnum(p.getString(EDGE, "HIGH_QUALITY"), strings)
         COLOR_CORRECTION -> readableEnum(p.getString(COLOR_CORRECTION, "HIGH_QUALITY"), strings)
         TONEMAP -> readableEnum(p.getString(TONEMAP, "HIGH_QUALITY"), strings)
@@ -811,16 +854,49 @@ internal object RoundVideoSettingsFormatter {
         return availableLabels.toTypedArray() to availableValues.toTypedArray()
     }
 
+    fun formatModeValue(
+        p: SharedPreferences,
+        strings: RoundVideoStringResolver = LocaleControllerStringResolver,
+    ): String {
+        if (!p.getBoolean(MODE, true)) {
+            return strings.getString(R.string.RVAutomatic)
+        }
+        return when (RoundVideoDeviceTier.fromStorageValue(p.getString(RoundVideoPreferences.SELECTED_PRESET, null))) {
+            RoundVideoDeviceTier.FLAGSHIP -> strings.getString(R.string.RVPresetFlagship)
+            RoundVideoDeviceTier.MIDRANGE -> strings.getString(R.string.RVPresetMidrange)
+            RoundVideoDeviceTier.BUDGET -> strings.getString(R.string.RVPresetBudget)
+            null -> strings.getString(R.string.RVManualSettings)
+        }
+    }
+
+    fun presetLabelRes(tier: RoundVideoDeviceTier): Int = when (tier) {
+        RoundVideoDeviceTier.FLAGSHIP -> R.string.RVPresetFlagship
+        RoundVideoDeviceTier.MIDRANGE -> R.string.RVPresetMidrange
+        RoundVideoDeviceTier.BUDGET -> R.string.RVPresetBudget
+    }
+
     fun saveChoice(prefs: SharedPreferences, key: String, selected: String) {
         val edit = prefs.edit()
         when (key) {
-            MODE -> edit.putBoolean(key, selected.toBoolean())
+            MODE -> {
+                edit.putBoolean(key, selected.toBoolean())
+                edit.remove(RoundVideoPreferences.SELECTED_PRESET)
+            }
             FPS, CONCURRENT_PREWARM_FPS, BITRATE, MAX_DURATION, EXPOSURE_STEPS,
             MANUAL_ISO, MANUAL_EXPOSURE_US, COLOR_TEMPERATURE, AUDIO_BITRATE,
             GL_SHARPENING, I_FRAME_INTERVAL, VIDEO_QP_MAX, AUDIO_CHANNELS,
-            -> edit.putInt(key, selected.toInt())
-            ZOOM, MANUAL_FOCUS_DISTANCE -> edit.putInt(key, java.lang.Float.floatToIntBits(selected.toFloat()))
-            else -> edit.putString(key, selected)
+            -> {
+                edit.putInt(key, selected.toInt())
+                edit.remove(RoundVideoPreferences.SELECTED_PRESET)
+            }
+            ZOOM, MANUAL_FOCUS_DISTANCE -> {
+                edit.putInt(key, java.lang.Float.floatToIntBits(selected.toFloat()))
+                edit.remove(RoundVideoPreferences.SELECTED_PRESET)
+            }
+            else -> {
+                edit.putString(key, selected)
+                edit.remove(RoundVideoPreferences.SELECTED_PRESET)
+            }
         }
         edit.apply()
     }

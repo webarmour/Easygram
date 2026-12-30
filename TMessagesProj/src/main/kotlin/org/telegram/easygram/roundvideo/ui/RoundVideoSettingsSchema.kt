@@ -55,6 +55,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TAP_TO_FOCUS
@@ -255,6 +256,7 @@ internal object RoundVideoSettingsSchema {
                 check(ENABLE_CONCURRENT_PREWARM, R.string.RVEnableConcurrentPrewarm),
                 value(CONCURRENT_PREWARM_FPS, R.string.RVConcurrentPrewarmFps),
                 check(REMEMBER_LAST_CAMERA, R.string.RVRememberCamera),
+                check(RIGHT_VERTICAL_CONTROLS, R.string.RVRightVerticalControls),
             ),
         ),
     )

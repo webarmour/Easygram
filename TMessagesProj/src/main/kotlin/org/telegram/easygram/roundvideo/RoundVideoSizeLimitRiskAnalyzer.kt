@@ -113,7 +113,8 @@ object RoundVideoSizeLimitRiskAnalyzer {
             RoundVideoPreferences.PREFS_NAME,
             Context.MODE_PRIVATE,
         )
-        val automatic = RoundVideoPreferences.isAutomatic(context)
+        val automatic = RoundVideoPreferences.isAutomatic(context) ||
+            RoundVideoPreferences.activePreset(context) != null
         val maxDuration = RoundVideoPreferences.maxRecordingDurationSeconds(context)
         return analyze(prefs, automatic, maxDuration, Build.VERSION.SDK_INT)
     }
@@ -124,7 +125,8 @@ object RoundVideoSizeLimitRiskAnalyzer {
             RoundVideoPreferences.PREFS_NAME,
             Context.MODE_PRIVATE,
         )
-        val automatic = RoundVideoPreferences.isAutomatic(context)
+        val automatic = RoundVideoPreferences.isAutomatic(context) ||
+            RoundVideoPreferences.activePreset(context) != null
         val maxDuration = RoundVideoPreferences.maxRecordingDurationSeconds(context)
         return evaluateBannerState(prefs, automatic, maxDuration, Build.VERSION.SDK_INT)
     }
@@ -135,7 +137,8 @@ object RoundVideoSizeLimitRiskAnalyzer {
             RoundVideoPreferences.PREFS_NAME,
             Context.MODE_PRIVATE,
         )
-        val automatic = RoundVideoPreferences.isAutomatic(context)
+        val automatic = RoundVideoPreferences.isAutomatic(context) ||
+            RoundVideoPreferences.activePreset(context) != null
         val maxDuration = RoundVideoPreferences.maxRecordingDurationSeconds(context)
         dismissWarning(prefs, automatic, maxDuration, Build.VERSION.SDK_INT)
     }

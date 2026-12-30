@@ -351,7 +351,7 @@ internal data class RoundVideoConfigSnapshot(
             rearGlZoom = false,
             noiseReduction = "off",
             stabilization = "oem_default",
-            opticalStabilization = "on",
+            opticalStabilization = "off",
             edge = "high_quality",
             colorCorrection = "high_quality",
             tonemap = "high_quality",

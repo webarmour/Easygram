@@ -103,7 +103,7 @@ class RoundVideoConfigTelemetryTest {
         assertEquals("br=128,src=mic,ch=1,ns=0,agc=0", params["audio_cfg"])
         assertEquals("meter", params["face_metering"])
         assertEquals("oem_default", params["stabilization"])
-        assertEquals("on", params["optical_stab"])
+        assertEquals("off", params["optical_stab"])
         assertEquals("off", params["noise_reduction"])
         for ((k, v) in params) {
             assertTrue("Key too long: $k", k.length <= EasygramTelemetry.MAX_PARAM_KEY_LEN)
@@ -136,7 +136,7 @@ class RoundVideoConfigTelemetryTest {
             faceAwareMetering = true,
             faceAwareExposure = true,
             stabilization = StabilizationSetting.PREVIEW,
-            opticalStabilization = OpticalStabilizationSetting.OFF,
+            opticalStabilization = OpticalStabilizationSetting.ON,
             noiseReduction = NoiseReductionSetting.HIGH_QUALITY,
             edgeEnhancement = EdgeSetting.OFF,
             tonemap = TonemapSetting.FAST,
@@ -192,7 +192,7 @@ class RoundVideoConfigTelemetryTest {
         assertTrue(diff.contains("llb=1"))
         assertTrue(diff.contains("fexp=1"))
         assertTrue(diff.contains("stab=prv"))
-        assertTrue(diff.contains("ois=off"))
+        assertTrue(diff.contains("ois=on"))
         assertTrue(diff.contains("nr=hq"))
         assertTrue(diff.contains("em=man"))
         assertTrue(diff.contains("iso=800"))
@@ -218,7 +218,7 @@ class RoundVideoConfigTelemetryTest {
         assertEquals("meter_exp", params["face_metering"])
         assertEquals("1.2_gl", params["zoom_cfg"])
         assertEquals("preview", params["stabilization"])
-        assertEquals("off", params["optical_stab"])
+        assertEquals("on", params["optical_stab"])
         assertEquals("high_quality", params["noise_reduction"])
 
         val keys = snap.buildCrashlyticsKeys()

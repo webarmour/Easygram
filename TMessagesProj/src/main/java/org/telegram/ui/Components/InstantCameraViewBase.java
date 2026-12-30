@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import org.telegram.easygram.roundvideo.RoundVideoPreferences;
+import org.telegram.easygram.roundvideo.ui.EasygramInstantCameraView;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.VideoEditedInfo;
@@ -70,7 +71,7 @@ public abstract class InstantCameraViewBase extends FrameLayout {
             boolean isNewDesign
     ) {
         return RoundVideoPreferences.useCustomRecorder(context)
-                ? new InstantCameraView(context, delegate, resourcesProvider, isNewDesign)
+                ? new EasygramInstantCameraView(context, delegate, resourcesProvider, isNewDesign)
                 : new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign);
     }
 

@@ -59,11 +59,17 @@ import io.github.webarmour.videomessagerecorder.camera.TonemapSetting
 import io.github.webarmour.videomessagerecorder.camera.VideoBitrateModeSetting
 import org.telegram.easygram.roundvideo.RoundVideoCameraSupport
 import org.telegram.easygram.roundvideo.RoundVideoCameraSupportQuery
+import org.telegram.easygram.roundvideo.RoundVideoDeviceTier
 import org.telegram.easygram.roundvideo.RoundVideoPreferences
+import org.telegram.easygram.roundvideo.RoundVideoPresets
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.COLLAPSED_SECTIONS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.LIVE_PREVIEW
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MAX_DURATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.MODE
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.SELECTED_PRESET
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoSettingsCodec
 import org.telegram.easygram.roundvideo.RoundVideoSizeLimitRiskAnalyzer
 import org.telegram.easygram.roundvideo.SizeLimitRiskAssessment
@@ -80,6 +86,7 @@ import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.HeaderCell
 import org.telegram.ui.Cells.RadioCell
+import org.telegram.ui.Cells.ShadowSectionCell
 import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Cells.TextInfoPrivacyCell
@@ -114,10 +121,23 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
     private var previewController: RoundVideoLivePreviewController? = null
     private var currentSizeRiskState: SizeLimitRiskBannerState = SizeLimitRiskBannerState.none()
     private var pendingCodeInput: String = ""
+    private val collapsedSections = LinkedHashSet<String>()
 
     private fun automatic(): Boolean {
         val context = parentActivity ?: return false
         return RoundVideoPreferences.isAutomatic(context)
+    }
+
+    private fun activePreset(): RoundVideoDeviceTier? {
+        val context = parentActivity ?: return null
+        return RoundVideoPreferences.activePreset(context)
+    }
+
+    private fun isPresetOrAutomatic(): Boolean = automatic() || activePreset() != null
+
+    private fun effectiveNonManualConfig(): RecordingConfig {
+        val preset = activePreset() ?: return automaticConfig
+        return RoundVideoPresets.presetConfigForDevice(preset, cameraSupportQuery)
     }
 
     private fun recomputeSizeRiskState(context: Context?): SizeLimitRiskBannerState {
@@ -127,8 +147,8 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     private fun getString(resource: Int): String = LocaleController.getString(resource)
 
-    private fun addHeader(title: String) {
-        rows.add(Row(HEADER, null, title))
+    private fun addHeader(sectionId: String, title: String) {
+        rows.add(Row(HEADER, sectionId, title))
     }
 
     private fun addValue(key: String, title: String) {
@@ -139,29 +159,61 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         rows.add(Row(CHECK, key, title))
     }
 
+    private fun loadCollapsedSections() {
+        collapsedSections.clear()
+        val saved = prefs().getStringSet(COLLAPSED_SECTIONS, null)
+        if (saved != null) {
+            collapsedSections.addAll(saved)
+        }
+    }
+
+    private fun toggleSectionCollapsed(sectionId: String) {
+        if (!collapsedSections.add(sectionId)) {
+            collapsedSections.remove(sectionId)
+        }
+        prefs().edit()
+            .putStringSet(COLLAPSED_SECTIONS, HashSet(collapsedSections))
+            .apply()
+        createRows()
+        adapter?.notifyDataSetChanged()
+    }
+
     private fun createRows() {
         rows.clear()
         for ((index, section) in RoundVideoSettingsSchema.sections.withIndex()) {
-            addHeader(getString(section.headerResId))
-            for (item in section.items) {
-                when (item.kind) {
-                    RoundVideoSettingRowKind.CHECK -> addCheck(item.key, getString(item.titleResId))
-                    RoundVideoSettingRowKind.VALUE -> addValue(item.key, getString(item.titleResId))
+            val sectionId = "section_$index"
+            val collapsed = sectionId in collapsedSections
+            addHeader(sectionId, getString(section.headerResId))
+            if (!collapsed) {
+                for (item in section.items) {
+                    when (item.kind) {
+                        RoundVideoSettingRowKind.CHECK -> addCheck(item.key, getString(item.titleResId))
+                        RoundVideoSettingRowKind.VALUE -> addValue(item.key, getString(item.titleResId))
+                    }
                 }
             }
             if (section.includeSizeRiskBanner && currentSizeRiskState.visible) {
                 rows.add(Row(WARNING, SIZE_RISK_WARNING, ""))
             }
-            if (section.isDurationLimitNote) {
-                rows.add(Row(NOTE, LIMIT_INFO, ""))
+            if (!collapsed) {
+                if (section.isDurationLimitNote) {
+                    rows.add(Row(NOTE, LIMIT_INFO, ""))
+                } else {
+                    rows.add(Row(NOTE, null, getString(section.noteResId)))
+                }
             } else {
-                rows.add(Row(NOTE, null, getString(section.noteResId)))
+                rows.add(Row(SHADOW, null, ""))
             }
             if (index == 0) {
-                addHeader(getString(R.string.RVHeaderSettingsCode))
-                rows.add(Row(CODE_INPUT, SETTINGS_CODE_INPUT, ""))
-                rows.add(Row(CODE_COPY, SETTINGS_CODE_COPY, getString(R.string.RVSettingsCodeCopy)))
-                rows.add(Row(NOTE, SETTINGS_CODE_INFO, getString(R.string.RVSettingsCodeInfo)))
+                val codeCollapsed = SETTINGS_CODE_SECTION in collapsedSections
+                addHeader(SETTINGS_CODE_SECTION, getString(R.string.RVHeaderSettingsCode))
+                if (!codeCollapsed) {
+                    rows.add(Row(CODE_INPUT, SETTINGS_CODE_INPUT, ""))
+                    rows.add(Row(CODE_COPY, SETTINGS_CODE_COPY, getString(R.string.RVSettingsCodeCopy)))
+                    rows.add(Row(NOTE, SETTINGS_CODE_INFO, getString(R.string.RVSettingsCodeInfo)))
+                } else {
+                    rows.add(Row(SHADOW, null, ""))
+                }
             }
         }
         rows.add(Row(ACTION, RESET, getString(R.string.RVReset)))
@@ -174,12 +226,13 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
     }
 
     override fun createView(context: Context): View {
-        val support = RoundVideoCameraSupport(context)
+        val support = RoundVideoCameraSupport.get(context)
         cameraSupport = support
         cameraSupportQuery = support.asQuery()
         // Ensure defaults exist and clamp any unsupported preferences to this device's capabilities.
         RoundVideoPreferences.recordingStartDelayMs(context)
         RoundVideoPreferences.sanitizePreferences(context, support)
+        loadCollapsedSections()
         currentSizeRiskState = recomputeSizeRiskState(context)
         createRows()
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
@@ -386,7 +439,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         sdkInt = Build.VERSION.SDK_INT,
         isActionRow = row.type == ACTION || row.type == CODE_COPY,
         key = row.key,
-        isAutomatic = automatic(),
+        isAutomatic = isPresetOrAutomatic(),
         prefs = prefs(),
         support = cameraSupportQuery,
     )
@@ -438,6 +491,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                 }
             }
             is RoundVideoSettingsCodec.ApplyResult.Success -> {
+                prefs().edit().remove(SELECTED_PRESET).apply()
                 pendingCodeInput = ""
                 inputView.clearInputAndFocus()
                 refresh()
@@ -467,6 +521,10 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
     private fun onRowClicked(position: Int) {
         if (position < 0 || position >= rows.size) return
         val row = rows[position]
+        if (row.type == HEADER && row.key != null) {
+            toggleSectionCollapsed(row.key)
+            return
+        }
         if (row.type == CODE_COPY) {
             if (editable(row)) {
                 copyCurrentSettingsCode()
@@ -483,7 +541,11 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         }
         if (row.type == CHECK) {
             val fallback = RoundVideoSettingsFormatter.checkFallbackFor(key)
-            p.edit().putBoolean(key, !p.getBoolean(key, fallback)).apply()
+            val edit = p.edit().putBoolean(key, !p.getBoolean(key, fallback))
+            if (key != REMEMBER_LAST_CAMERA && key != RIGHT_VERTICAL_CONTROLS) {
+                edit.remove(SELECTED_PRESET)
+            }
+            edit.apply()
             RoundVideoPreferences.sanitizePreferences(context, cameraSupport)
             refresh()
             notifyPreviewSettingsChanged(key)
@@ -497,12 +559,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         }
         val action = RoundVideoSettingsSchema.valueClickActionFor(key) ?: return
         val handled: Unit = when (action) {
-            RoundVideoValueClickAction.MODE -> choose(
-                key,
-                getString(R.string.RVHeaderMode),
-                arrayOf(getString(R.string.RVAutomatic), getString(R.string.RVManualSettings)),
-                arrayOf("false", "true"),
-            )
+            RoundVideoValueClickAction.MODE -> showModePicker(context)
             RoundVideoValueClickAction.QUALITY -> choose(
                 key,
                 row.title,
@@ -678,7 +735,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
 
     private fun <T : Enum<T>> chooseEnums(key: String, title: String, choices: Array<T>) {
         val values = Array(choices.size) { choices[it].name }
-        val labels = Array(choices.size) { RoundVideoSettingsFormatter.readableEnum(values[it]) }
+        val labels = Array(choices.size) { RoundVideoSettingsFormatter.readableEnum(values[it], key = key) }
         choose(key, title, labels, values)
     }
 
@@ -856,6 +913,212 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         showDialog(sheet)
     }
 
+    private fun showModePicker(context: Context) {
+        val detectedTier = RoundVideoPresets.detectDeviceTier(context, cameraSupportQuery)
+        val p = prefs()
+        val isManual = p.getBoolean(MODE, RoundVideoPreferences.DEFAULT_MANUAL_MODE)
+        val activePreset = if (isManual) {
+            RoundVideoDeviceTier.fromStorageValue(p.getString(SELECTED_PRESET, null))
+        } else {
+            null
+        }
+
+        // Order: Automatic, Flagship, Midrange, Budget, Manual.
+        val optionIds = arrayOf(
+            "auto",
+            RoundVideoDeviceTier.FLAGSHIP.storageValue,
+            RoundVideoDeviceTier.MIDRANGE.storageValue,
+            RoundVideoDeviceTier.BUDGET.storageValue,
+            "manual",
+        )
+        val optionLabels = arrayOf(
+            getString(R.string.RVAutomatic),
+            getString(R.string.RVPresetFlagship),
+            getString(R.string.RVPresetMidrange),
+            getString(R.string.RVPresetBudget),
+            getString(R.string.RVManualSettings),
+        )
+        var selectedIndex = when {
+            !isManual -> 0
+            activePreset == RoundVideoDeviceTier.FLAGSHIP -> 1
+            activePreset == RoundVideoDeviceTier.MIDRANGE -> 2
+            activePreset == RoundVideoDeviceTier.BUDGET -> 3
+            else -> 4
+        }
+
+        val itemsContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(8f))
+        }
+        val radioCells = ArrayList<RadioCell>(optionIds.size)
+        var dialogToDismiss: DialogInterface? = null
+
+        for (i in optionIds.indices) {
+            val tierForRow = RoundVideoDeviceTier.fromStorageValue(optionIds[i])
+            if (tierForRow != null && tierForRow == detectedTier) {
+                val badge = TextView(context).apply {
+                    text = getString(R.string.RVPresetYourDevice)
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
+                    typeface = AndroidUtilities.bold()
+                    setTextColor(Theme.getColor(Theme.key_dialogTextBlue2, resourceProvider))
+                    gravity = (if (LocaleController.isRTL) Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL
+                    setPadding(
+                        AndroidUtilities.dp(21f),
+                        AndroidUtilities.dp(8f),
+                        AndroidUtilities.dp(21f),
+                        0,
+                    )
+                }
+                itemsContainer.addView(
+                    badge,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+
+            val cell = RadioCell(context, true, 21, resourceProvider).apply {
+                background = Theme.getSelectorDrawable(false)
+                setText(optionLabels[i], i == selectedIndex, i < optionIds.lastIndex)
+                setOnClickListener {
+                    if (selectedIndex != i) {
+                        selectedIndex = i
+                        for (j in radioCells.indices) {
+                            radioCells[j].setChecked(j == i, true)
+                        }
+                        when (optionIds[i]) {
+                            "auto" -> {
+                                prefs().edit()
+                                    .putBoolean(MODE, false)
+                                    .remove(SELECTED_PRESET)
+                                    .apply()
+                            }
+                            "manual" -> {
+                                prefs().edit()
+                                    .putBoolean(MODE, true)
+                                    .remove(SELECTED_PRESET)
+                                    .apply()
+                            }
+                            else -> {
+                                val chosenTier = RoundVideoDeviceTier.fromStorageValue(optionIds[i])
+                                if (chosenTier != null) {
+                                    RoundVideoPresets.selectPreset(prefs(), chosenTier)
+                                }
+                            }
+                        }
+                        RoundVideoPreferences.sanitizePreferences(parentActivity, cameraSupport)
+                        refresh()
+                        notifyPreviewSettingsChanged(MODE)
+                    }
+                    dialogToDismiss?.dismiss()
+                }
+            }
+            radioCells.add(cell)
+            itemsContainer.addView(
+                cell,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+
+        if (previewEnabled) {
+            val root = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            val header = FrameLayout(context)
+            val titleView = TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
+                typeface = AndroidUtilities.bold()
+                setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider))
+                gravity = Gravity.CENTER_VERTICAL
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                text = getString(R.string.RVHeaderMode)
+            }
+            header.addView(
+                titleView,
+                LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.MATCH_PARENT.toFloat(),
+                    Gravity.START or Gravity.CENTER_VERTICAL,
+                    22f,
+                    0f,
+                    56f,
+                    0f,
+                ),
+            )
+            val closeButton = ImageView(context).apply {
+                setImageResource(R.drawable.msg_close)
+                scaleType = ImageView.ScaleType.CENTER
+                colorFilter = PorterDuffColorFilter(
+                    Theme.getColor(Theme.key_dialogIcon, resourceProvider),
+                    PorterDuff.Mode.MULTIPLY,
+                )
+                background = Theme.createSelectorDrawable(
+                    Theme.getColor(Theme.key_listSelector, resourceProvider),
+                    Theme.RIPPLE_MASK_CIRCLE_20DP,
+                )
+                contentDescription = getString(R.string.RVCancel)
+            }
+            header.addView(
+                closeButton,
+                LayoutHelper.createFrame(36, 36f, Gravity.END or Gravity.CENTER_VERTICAL, 0f, 0f, 10f, 0f),
+            )
+            root.addView(
+                header,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(52f)),
+            )
+            val divider = View(context).apply {
+                setBackgroundColor(Theme.getColor(Theme.key_divider, resourceProvider))
+            }
+            root.addView(
+                divider,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1),
+            )
+            val maxListHeightPx = (context.resources.displayMetrics.heightPixels * 0.42f)
+                .toInt()
+                .coerceAtLeast(AndroidUtilities.dp(220f))
+            val scrollView = MaxHeightScrollView(context, maxListHeightPx).apply {
+                isVerticalScrollBarEnabled = true
+            }
+            scrollView.addView(
+                itemsContainer,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            root.addView(
+                scrollView,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            val sheet = BottomSheet.Builder(context, false, resourceProvider)
+                .setCustomView(root)
+                .setApplyTopPadding(false)
+                .create()
+            sheet.setDimBehind(false)
+            closeButton.setOnClickListener { sheet.dismiss() }
+            val estimatedSheetHeight = AndroidUtilities.dp(72f) +
+                minOf(maxListHeightPx, optionIds.size * AndroidUtilities.dp(50f) + AndroidUtilities.dp(26f))
+            floatingPreviewView?.ensureAboveBottomRegion(estimatedSheetHeight)
+            showDialog(sheet)
+            return
+        }
+
+        val dialog = AlertDialog.Builder(context, resourceProvider)
+            .setTitle(getString(R.string.RVHeaderMode))
+            .setView(itemsContainer)
+            .create()
+        dialogToDismiss = dialog
+        showDialog(dialog)
+    }
+
     private fun showDelay() {
         val context = parentActivity ?: return
         val input = EditText(context)
@@ -884,7 +1147,10 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     input.error = getString(R.string.RVDelayRange)
                     return@setOnClickListener
                 }
-                prefs().edit().putInt(RECORDING_START_DELAY, ms).apply()
+                prefs().edit()
+                    .putInt(RECORDING_START_DELAY, ms)
+                    .remove(SELECTED_PRESET)
+                    .apply()
                 dialog.dismiss()
                 refresh()
             }
@@ -899,10 +1165,12 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         builder.setMessage(getString(R.string.RVResetInfo))
         builder.setPositiveButton(getString(R.string.RVResetAction)) { _, _ ->
             prefs().edit().clear().apply()
+            collapsedSections.clear()
             // Re-create defaults immediately and clamp them to hardware capabilities.
             val currentContext = parentActivity ?: return@setPositiveButton
             RoundVideoPreferences.recordingStartDelayMs(currentContext)
             RoundVideoPreferences.sanitizePreferences(currentContext, cameraSupport)
+            createRows()
             refresh()
             notifyPreviewSettingsChanged(null)
         }
@@ -914,10 +1182,10 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         if (key == LIVE_PREVIEW) return previewEnabled
         return RoundVideoSettingsFormatter.isRowChecked(
             key = key,
-            isAutomatic = automatic(),
+            isAutomatic = isPresetOrAutomatic(),
             prefs = prefs(),
             support = cameraSupportQuery,
-            automaticConfig = automaticConfig,
+            automaticConfig = effectiveNonManualConfig(),
         )
     }
 
@@ -932,8 +1200,15 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         } else {
             0
         }
-        return if (automatic()) {
-            RoundVideoSettingsFormatter.formatAutomaticValue(key, automaticConfig, startDelayMs, maxDurationSec)
+        val preset = activePreset()
+        return if (automatic() || preset != null) {
+            RoundVideoSettingsFormatter.formatAutomaticValue(
+                key = key,
+                automaticConfig = effectiveNonManualConfig(),
+                startDelayMs = startDelayMs,
+                maxDurationSec = maxDurationSec,
+                activePreset = preset,
+            )
         } else {
             RoundVideoSettingsFormatter.formatManualValue(key, p, startDelayMs, maxDurationSec)
         }
@@ -1129,8 +1404,10 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                         event.keyCode == KeyEvent.KEYCODE_ENTER &&
                         event.action == KeyEvent.ACTION_DOWN
                     if (actionId == EditorInfo.IME_ACTION_DONE || isEnter) {
-                        if (pendingCodeInput.isNotBlank()) {
-                            applySettingsCode(pendingCodeInput, this@SettingsCodeInputView)
+                        val currentText = text?.toString().orEmpty()
+                        pendingCodeInput = currentText
+                        if (currentText.isNotBlank()) {
+                            applySettingsCode(currentText, this@SettingsCodeInputView)
                         } else {
                             AndroidUtilities.hideKeyboard(this)
                         }
@@ -1203,7 +1480,9 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             applyButton = ButtonWithCounterView(context, resourceProvider).setRound().apply {
                 setText(getString(R.string.RVSettingsCodeApply), false)
                 setOnClickListener {
-                    applySettingsCode(pendingCodeInput, this@SettingsCodeInputView)
+                    val currentText = editText.text?.toString().orEmpty()
+                    pendingCodeInput = currentText
+                    applySettingsCode(currentText, this@SettingsCodeInputView)
                 }
             }
             val buttonParams = LinearLayout.LayoutParams(
@@ -1283,6 +1562,68 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         }
     }
 
+    private inner class CollapsibleHeaderCell(context: Context) : FrameLayout(context) {
+        private val headerCell = HeaderCell(
+            context,
+            Theme.key_windowBackgroundWhiteBlueHeader,
+            20,
+            0,
+            0,
+            false,
+            resourceProvider,
+        )
+        private val chevronView = ImageView(context).apply {
+            setImageResource(R.drawable.news_chevron_down)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            colorFilter = PorterDuffColorFilter(
+                Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader, resourceProvider),
+                PorterDuff.Mode.SRC_IN,
+            )
+        }
+
+        init {
+            background = Theme.getSelectorDrawable(false)
+            addView(
+                headerCell,
+                LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.WRAP_CONTENT.toFloat(),
+                    Gravity.FILL_HORIZONTAL or Gravity.CENTER_VERTICAL,
+                    0f,
+                    0f,
+                    if (LocaleController.isRTL) 0f else 36f,
+                    0f,
+                ),
+            )
+            addView(
+                chevronView,
+                LayoutHelper.createFrame(
+                    16,
+                    16f,
+                    (if (LocaleController.isRTL) Gravity.LEFT else Gravity.RIGHT) or Gravity.CENTER_VERTICAL,
+                    if (LocaleController.isRTL) 20f else 0f,
+                    0f,
+                    if (LocaleController.isRTL) 0f else 20f,
+                    0f,
+                ),
+            )
+        }
+
+        fun bind(title: String, collapsed: Boolean) {
+            headerCell.setText(title)
+            if (collapsed) {
+                setPadding(0, AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(4f))
+            } else {
+                setPadding(0, AndroidUtilities.dp(7f), 0, 0)
+            }
+            chevronView.rotation = if (collapsed) {
+                if (LocaleController.isRTL) 90f else -90f
+            } else {
+                0f
+            }
+        }
+    }
+
     private inner class ListAdapter(
         private val context: Context,
     ) : RecyclerListView.SelectionAdapter() {
@@ -1293,13 +1634,15 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
             val position = holder.adapterPosition
             if (position < 0 || position >= rows.size) return false
             val row = rows[position]
+            if (row.type == HEADER && row.key != null) return true
             return (row.type == VALUE || row.type == CHECK || row.type == ACTION || row.type == CODE_COPY) &&
                 editable(row)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
             val view: View = when (type) {
-                HEADER -> HeaderCell(context)
+                HEADER -> CollapsibleHeaderCell(context)
+                SHADOW -> ShadowSectionCell(context, 12)
                 NOTE -> TextInfoPrivacyCell(context)
                 WARNING -> SizeRiskBannerView(context)
                 CODE_INPUT -> SettingsCodeInputView(context)
@@ -1356,7 +1699,11 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val row = rows[position]
             when (row.type) {
-                HEADER -> (holder.itemView as HeaderCell).setText(row.title)
+                HEADER -> (holder.itemView as CollapsibleHeaderCell).bind(
+                    title = row.title,
+                    collapsed = row.key != null && row.key in collapsedSections,
+                )
+                SHADOW -> Unit
                 NOTE -> {
                     if (LIMIT_INFO == row.key) {
                         val maxSec = RoundVideoPreferences.maxAllowedDurationSeconds(parentActivity)
@@ -1390,10 +1737,10 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     val description = container.getChildAt(1) as TextView
                     description.text = RoundVideoSettingsFormatter.formatRowDescription(
                         key = row.key,
-                        isAutomatic = automatic(),
+                        isAutomatic = isPresetOrAutomatic(),
                         prefs = prefs(),
                         support = cameraSupportQuery,
-                        automaticConfig = automaticConfig,
+                        automaticConfig = effectiveNonManualConfig(),
                     )
                     description.alpha = if (rowEditable) 1f else 0.5f
                 }
@@ -1411,10 +1758,10 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
                     val description = container.getChildAt(1) as TextView
                     description.text = RoundVideoSettingsFormatter.formatRowDescription(
                         key = row.key,
-                        isAutomatic = automatic(),
+                        isAutomatic = isPresetOrAutomatic(),
                         prefs = prefs(),
                         support = cameraSupportQuery,
-                        automaticConfig = automaticConfig,
+                        automaticConfig = effectiveNonManualConfig(),
                     )
                     description.alpha = if (rowEditable) 1f else 0.5f
                 }
@@ -1428,6 +1775,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         private const val REQUEST_CAMERA_PERMISSION = 20841
 
         private const val SIZE_RISK_WARNING = "size_risk_warning"
+        private const val SETTINGS_CODE_SECTION = "settings_code_section"
         private const val SETTINGS_CODE_INPUT = "settings_code_input"
         private const val SETTINGS_CODE_COPY = "settings_code_copy"
         private const val SETTINGS_CODE_INFO = "settings_code_info"
@@ -1443,5 +1791,6 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         private const val WARNING = 5
         private const val CODE_INPUT = 6
         private const val CODE_COPY = 7
+        private const val SHADOW = 8
     }
 }

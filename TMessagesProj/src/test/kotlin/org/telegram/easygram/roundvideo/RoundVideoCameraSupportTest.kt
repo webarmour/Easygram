@@ -158,4 +158,13 @@ class RoundVideoCameraSupportTest {
         // Max streaming size smaller than all available stream sizes -> false.
         assertFalse(RoundVideoCameraSupport.supportsBokehFromSizes(640, 30, 640, 480, widths, heights, durations))
     }
+
+    @Test
+    fun previewBufferSide_capsLargeTextureViewsAt720PxAndPreservesSmallerSizes() {
+        assertEquals(720, VideoMessageRecorderAdapter.computePreviewBufferSide(1080, 1080))
+        assertEquals(720, VideoMessageRecorderAdapter.computePreviewBufferSide(960, 1280))
+        assertEquals(540, VideoMessageRecorderAdapter.computePreviewBufferSide(540, 720))
+        assertEquals(1, VideoMessageRecorderAdapter.computePreviewBufferSide(0, -10))
+        assertEquals(60, RoundVideoCameraSupport.MAX_CONCURRENT_PREWARM_FPS)
+    }
 }

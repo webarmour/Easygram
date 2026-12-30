@@ -25,7 +25,9 @@ import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.util.Log
 import android.util.Size
+import org.telegram.messenger.BuildVars
 import java.util.Arrays
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -53,6 +55,7 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
     private var faceExposureAvailable: Boolean = false
 
     // Video encoder & audio capture capabilities (device-global).
+    private var cachedCodecInfos: Array<MediaCodecInfo> = emptyArray()
     private var supportedVideoBitrateModes: Set<String> = emptySet()
     private var videoComplexitySupported: Boolean = false
     private var videoQpBoundsSupported: Boolean = false
@@ -88,16 +91,18 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                     for (id in manager.cameraIdList) {
                         val c = manager.getCameraCharacteristics(id)
                         val facing = c.get(CameraCharacteristics.LENS_FACING)
-                        val fpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-                        Log.i(
-                            TAG,
-                            "CameraSupport cameraId=$id" +
-                                " facing=$facing" +
-                                " fpsRanges=${Arrays.toString(fpsRanges)}" +
-                                " maxAeRegions=${c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE)}" +
-                                " maxAfRegions=${c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF)}" +
-                                " faceDetectModes=${Arrays.toString(c.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES))}"
-                        )
+                        if (BuildVars.LOGS_ENABLED) {
+                            val fpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                            Log.i(
+                                TAG,
+                                "CameraSupport cameraId=$id" +
+                                    " facing=$facing" +
+                                    " fpsRanges=${Arrays.toString(fpsRanges)}" +
+                                    " maxAeRegions=${c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE)}" +
+                                    " maxAfRegions=${c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF)}" +
+                                    " faceDetectModes=${Arrays.toString(c.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES))}"
+                            )
+                        }
                         if (facing == CameraMetadata.LENS_FACING_FRONT && front == null) {
                             front = c
                         }
@@ -140,38 +145,41 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
             }
             probeVideoEncoderCapabilities()
             probeAudioCapabilities(context)
-            Log.i(
-                TAG,
-                "CameraSupport summary: selectedCameras=${cameras.size}" +
-                    " prewarmAvailable=$prewarmAvailable" +
-                    " faceMeteringAvailable=$faceMeteringAvailable" +
-                    " faceExposureAvailable=$faceExposureAvailable" +
-                    " fps24=${optionAvailable("fps", "24")}" +
-                    " fps30=${optionAvailable("fps", "30")}" +
-                    " fps60=${optionAvailable("fps", "60")}" +
-                    " hold_fps=${optionAvailable("hold_fps", "true")}" +
-                    " zoom0.8=${optionAvailable("zoom", "0.8")}" +
-                    " zoom1.0=${optionAvailable("zoom", "1.0")}" +
-                    " oversampleMax60=${canOversampleSource("MAX", 60)}" +
-                    " oversampleMax30=${canOversampleSource("MAX", 30)}" +
-                    " bitrateModes=$supportedVideoBitrateModes" +
-                    " videoComplexity=$videoComplexitySupported" +
-                    " videoQpBounds=$videoQpBoundsSupported" +
-                    " unprocessedAudio=$unprocessedAudioSupported" +
-                    " stereoAudio=$stereoAudioSupported" +
-                    " audioNs=$audioNoiseSuppressorAvailable" +
-                    " audioAgc=$audioAutoGainControlAvailable" +
-                    " bokehMax30=${canPortraitBokeh("MAX", 30)}" +
-                    " instantZoom=${optionAvailable("instant_zoom", "true")}" +
-                    " torch=${optionAvailable("torch_enabled", "true")}" +
-                    " tapToFocus=${optionAvailable("tap_to_focus", "true")}"
-            )
+            if (BuildVars.LOGS_ENABLED) {
+                Log.i(
+                    TAG,
+                    "CameraSupport summary: selectedCameras=${cameras.size}" +
+                        " prewarmAvailable=$prewarmAvailable" +
+                        " faceMeteringAvailable=$faceMeteringAvailable" +
+                        " faceExposureAvailable=$faceExposureAvailable" +
+                        " fps24=${optionAvailable("fps", "24")}" +
+                        " fps30=${optionAvailable("fps", "30")}" +
+                        " fps60=${optionAvailable("fps", "60")}" +
+                        " hold_fps=${optionAvailable("hold_fps", "true")}" +
+                        " zoom0.8=${optionAvailable("zoom", "0.8")}" +
+                        " zoom1.0=${optionAvailable("zoom", "1.0")}" +
+                        " oversampleMax60=${canOversampleSource("MAX", 60)}" +
+                        " oversampleMax30=${canOversampleSource("MAX", 30)}" +
+                        " bitrateModes=$supportedVideoBitrateModes" +
+                        " videoComplexity=$videoComplexitySupported" +
+                        " videoQpBounds=$videoQpBoundsSupported" +
+                        " unprocessedAudio=$unprocessedAudioSupported" +
+                        " stereoAudio=$stereoAudioSupported" +
+                        " audioNs=$audioNoiseSuppressorAvailable" +
+                        " audioAgc=$audioAutoGainControlAvailable" +
+                        " bokehMax30=${canPortraitBokeh("MAX", 30)}" +
+                        " instantZoom=${optionAvailable("instant_zoom", "true")}" +
+                        " torch=${optionAvailable("torch_enabled", "true")}" +
+                        " tapToFocus=${optionAvailable("tap_to_focus", "true")}"
+                )
+            }
         }
     }
 
     private fun probeVideoEncoderCapabilities() {
         try {
             val codecInfos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            cachedCodecInfos = codecInfos
             val selected = selectPreferredAvcEncoder(codecInfos, 640, 640, 30.0)
                 ?: selectPreferredAvcEncoder(codecInfos, 320, 320, 30.0)
                 ?: selectPreferredAvcEncoder(codecInfos, null, null, null)
@@ -215,7 +223,12 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
             ) > 0
             var aacStereoOk = true
             try {
-                val aacEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
+                val infos = if (cachedCodecInfos.isNotEmpty()) {
+                    cachedCodecInfos
+                } else {
+                    MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                }
+                val aacEncoders = infos.filter { info ->
                     info.isEncoder && info.supportedTypes.any {
                         it.equals(MediaFormat.MIMETYPE_AUDIO_AAC, ignoreCase = true)
                     }
@@ -302,6 +315,39 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
         val targetShortSide = qualityMinSidePx(quality ?: "MAX")
         if (targetShortSide <= 0) return false
         return cameras.any { cameraSupportsBokeh(it, targetShortSide, fps) }
+    }
+
+    override fun canSupportQualityAtFps(quality: String?, fps: Int): Boolean {
+        if (cameras.isEmpty()) return false
+        val targetShortSide = qualityMinSidePx(quality ?: "MAX")
+        if (targetShortSide <= 0 || fps <= 0) return false
+        val maxFrameDurationNs = 1_000_000_000L / fps
+        for (c in cameras) {
+            val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return false
+            val sizes = map.getOutputSizes(SurfaceTexture::class.java) ?: return false
+            val hasRateCompatibleStream = sizes.any { supported ->
+                if (min(supported.width, supported.height) < targetShortSide) {
+                    false
+                } else {
+                    val minDur = try {
+                        map.getOutputMinFrameDuration(SurfaceTexture::class.java, supported)
+                    } catch (_: Throwable) {
+                        0L
+                    }
+                    minDur <= 0L || minDur <= maxFrameDurationNs
+                }
+            }
+            if (!hasRateCompatibleStream) return false
+        }
+        if (cachedCodecInfos.isNotEmpty()) {
+            return selectPreferredAvcEncoder(
+                cachedCodecInfos,
+                targetShortSide,
+                targetShortSide,
+                fps.toDouble(),
+            ) != null
+        }
+        return true
     }
 
     override fun optionCameraScope(key: String, value: String): RoundVideoCameraScope {
@@ -547,6 +593,42 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
 
     companion object {
         private const val TAG = "RoundVideoDiag"
+        const val MAX_CONCURRENT_PREWARM_FPS = 60
+
+        @Volatile
+        private var cachedInstance: RoundVideoCameraSupport? = null
+        private val cacheLock = Any()
+        private val prewarming = AtomicBoolean(false)
+
+        /** Returns the process-cached capability snapshot, probing once if needed. */
+        @JvmStatic
+        fun get(context: Context): RoundVideoCameraSupport {
+            cachedInstance?.let { return it }
+            val appContext = context.applicationContext ?: context
+            return synchronized(cacheLock) {
+                cachedInstance ?: RoundVideoCameraSupport(appContext).also {
+                    cachedInstance = it
+                }
+            }
+        }
+
+        /** Asynchronously prewarms the process-cached capability snapshot off the UI thread. */
+        @JvmStatic
+        fun prewarm(context: Context) {
+            if (cachedInstance != null || !prewarming.compareAndSet(false, true)) return
+            val appContext = context.applicationContext ?: context
+            Thread({
+                try {
+                    get(appContext)
+                } catch (_: Throwable) {
+                } finally {
+                    prewarming.set(false)
+                }
+            }, "RoundVideoSupportPrewarm").apply {
+                isDaemon = true
+                start()
+            }
+        }
 
         private val QUALITY_VALUES = arrayOf("COMPACT", "DEFAULT_TELEGRAM", "MEDIUM", "HIGH", "MAX")
         private val FPS_VALUES = arrayOf("24", "30", "60")
@@ -883,7 +965,10 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
                     false
                 }
                 "fps", "concurrent_prewarm_fps" -> {
-                    val requested = value.toInt()
+                    val requested = value.toIntOrNull() ?: return false
+                    if (key == "concurrent_prewarm_fps" && requested > MAX_CONCURRENT_PREWARM_FPS) {
+                        return false
+                    }
                     val ranges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return false
                     var anyStandardUpper = false
                     for (supported in ranges) {

@@ -31,6 +31,7 @@ internal interface RoundVideoCameraSupportQuery {
     fun canHoldFps(fps: Int): Boolean
     fun canOversampleSource(quality: String?, fps: Int): Boolean
     fun canPortraitBokeh(quality: String?, fps: Int): Boolean
+    fun canSupportQualityAtFps(quality: String?, fps: Int): Boolean = true
     fun isPrewarmAvailable(): Boolean
     fun hasMultipleCameras(): Boolean
     fun isFaceMeteringAvailable(): Boolean
@@ -155,6 +156,28 @@ object RoundVideoPreferenceSanitizer {
         if (!support.optionAvailable(RoundVideoPreferences.FPS, fps.toString())) {
             fps = support.firstSupported(RoundVideoPreferences.FPS, "30", "60", "30", "24").toInt()
             edit.putInt(RoundVideoPreferences.FPS, fps)
+        }
+
+        if (!support.canSupportQualityAtFps(normalizedQuality, fps)) {
+            val qualityCandidates = arrayOf("MAX", "HIGH", "MEDIUM", "DEFAULT_TELEGRAM", "COMPACT")
+            val requestedSide = RoundVideoCameraSupport.qualityMinSidePx(normalizedQuality ?: "MAX")
+            val fallbackAtFps = qualityCandidates.firstOrNull { candidate ->
+                val side = RoundVideoCameraSupport.qualityMinSidePx(candidate)
+                side in 1..maxOf(requestedSide, 640) &&
+                    support.optionAvailable(RoundVideoPreferences.QUALITY, candidate) &&
+                    support.canSupportQualityAtFps(candidate, fps)
+            }
+            if (fallbackAtFps != null) {
+                normalizedQuality = fallbackAtFps
+                if (normalizedQuality != rawQuality) {
+                    edit.putString(RoundVideoPreferences.QUALITY, normalizedQuality)
+                }
+            } else if (fps > 30 && support.optionAvailable(RoundVideoPreferences.FPS, "30") &&
+                support.canSupportQualityAtFps(normalizedQuality, 30)
+            ) {
+                fps = 30
+                edit.putInt(RoundVideoPreferences.FPS, fps)
+            }
         }
 
         val holdFps = p.getBoolean(RoundVideoPreferences.HOLD_FPS, RoundVideoPreferences.DEFAULT_HOLD_FPS)
@@ -314,7 +337,9 @@ object RoundVideoPreferenceSanitizer {
             } catch (_: Exception) {
             }
         }
-        if (!support.optionAvailable(RoundVideoPreferences.CONCURRENT_PREWARM_FPS, prewarmFps.toString())) {
+        if (prewarmFps > RoundVideoCameraSupport.MAX_CONCURRENT_PREWARM_FPS ||
+            !support.optionAvailable(RoundVideoPreferences.CONCURRENT_PREWARM_FPS, prewarmFps.toString())
+        ) {
             prewarmFps = support.firstSupported(
                 RoundVideoPreferences.CONCURRENT_PREWARM_FPS,
                 "30",
@@ -361,9 +386,9 @@ object RoundVideoPreferenceSanitizer {
             RoundVideoPreferences.COLOR_CORRECTION,
             p.getString(RoundVideoPreferences.COLOR_CORRECTION, RoundVideoPreferences.DEFAULT_COLOR_CORRECTION.name),
             "OEM_DEFAULT",
-            "HIGH_QUALITY",
-            "FAST",
             "OEM_DEFAULT",
+            "FAST",
+            "HIGH_QUALITY",
             "CCT",
         )
         edit.putString(RoundVideoPreferences.COLOR_CORRECTION, colorCorrection)
@@ -585,9 +610,9 @@ object RoundVideoPreferenceSanitizer {
                     RoundVideoPreferences.DEFAULT_OPTICAL_STABILIZATION.name,
                 ),
                 "OFF",
-                "ON",
                 "OFF",
                 "OEM_DEFAULT",
+                "ON",
             ),
         )
         edit.putString(
@@ -597,10 +622,10 @@ object RoundVideoPreferenceSanitizer {
                 RoundVideoPreferences.EDGE,
                 p.getString(RoundVideoPreferences.EDGE, RoundVideoPreferences.DEFAULT_EDGE.name),
                 "OEM_DEFAULT",
-                "HIGH_QUALITY",
-                "FAST",
-                "OFF",
                 "OEM_DEFAULT",
+                "FAST",
+                "HIGH_QUALITY",
+                "OFF",
             ),
         )
         edit.putString(
@@ -610,9 +635,9 @@ object RoundVideoPreferenceSanitizer {
                 RoundVideoPreferences.TONEMAP,
                 p.getString(RoundVideoPreferences.TONEMAP, RoundVideoPreferences.DEFAULT_TONEMAP.name),
                 "OEM_DEFAULT",
-                "HIGH_QUALITY",
-                "FAST",
                 "OEM_DEFAULT",
+                "FAST",
+                "HIGH_QUALITY",
             ),
         )
         edit.putString(
@@ -620,12 +645,12 @@ object RoundVideoPreferenceSanitizer {
             sanitizeMode(
                 support,
                 RoundVideoPreferences.HOT_PIXEL,
-                p.getString(RoundVideoPreferences.HOT_PIXEL, "FAST"),
+                p.getString(RoundVideoPreferences.HOT_PIXEL, "OEM_DEFAULT"),
+                "OEM_DEFAULT",
                 "OEM_DEFAULT",
                 "FAST",
                 "HIGH_QUALITY",
                 "OFF",
-                "OEM_DEFAULT",
             ),
         )
         edit.putString(
@@ -633,12 +658,12 @@ object RoundVideoPreferenceSanitizer {
             sanitizeMode(
                 support,
                 RoundVideoPreferences.SHADING,
-                p.getString(RoundVideoPreferences.SHADING, "FAST"),
+                p.getString(RoundVideoPreferences.SHADING, "OEM_DEFAULT"),
+                "OEM_DEFAULT",
                 "OEM_DEFAULT",
                 "FAST",
                 "HIGH_QUALITY",
                 "OFF",
-                "OEM_DEFAULT",
             ),
         )
         edit.putString(
@@ -646,12 +671,12 @@ object RoundVideoPreferenceSanitizer {
             sanitizeMode(
                 support,
                 RoundVideoPreferences.DISTORTION,
-                p.getString(RoundVideoPreferences.DISTORTION, "FAST"),
+                p.getString(RoundVideoPreferences.DISTORTION, "OEM_DEFAULT"),
                 "OFF",
+                "OEM_DEFAULT",
                 "FAST",
                 "HIGH_QUALITY",
                 "OFF",
-                "OEM_DEFAULT",
             ),
         )
         edit.putString(
@@ -659,12 +684,12 @@ object RoundVideoPreferenceSanitizer {
             sanitizeMode(
                 support,
                 RoundVideoPreferences.ABERRATION,
-                p.getString(RoundVideoPreferences.ABERRATION, "FAST"),
+                p.getString(RoundVideoPreferences.ABERRATION, "OEM_DEFAULT"),
+                "OEM_DEFAULT",
                 "OEM_DEFAULT",
                 "FAST",
                 "HIGH_QUALITY",
                 "OFF",
-                "OEM_DEFAULT",
             ),
         )
 

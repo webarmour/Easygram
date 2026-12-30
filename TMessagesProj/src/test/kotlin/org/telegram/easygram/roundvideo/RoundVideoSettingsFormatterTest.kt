@@ -63,6 +63,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TAP_TO_FOCUS
@@ -86,7 +87,7 @@ class RoundVideoSettingsFormatterTest {
     @Test
     fun descriptionResFor_mapsAllKnownKeysAndReturnsZeroForUnknown() {
         val allKeys = listOf(
-            LIVE_PREVIEW, MODE, REMEMBER_LAST_CAMERA, ENABLE_CONCURRENT_PREWARM, CONCURRENT_PREWARM_FPS,
+            LIVE_PREVIEW, MODE, REMEMBER_LAST_CAMERA, RIGHT_VERTICAL_CONTROLS, ENABLE_CONCURRENT_PREWARM, CONCURRENT_PREWARM_FPS,
             QUALITY, FPS, BITRATE, MAX_DURATION, LOW_LIGHT_BOOST, HOLD_FPS, AE_PRIORITY,
             EXPOSURE_MODE, AE_LOCK, AWB_LOCK, FACE_AWARE_METERING, FACE_AWARE_EXPOSURE,
             EXPOSURE_STEPS, AWB, FOCUS, MANUAL_ISO, MANUAL_EXPOSURE_US, MANUAL_FOCUS_DISTANCE,
@@ -129,7 +130,11 @@ class RoundVideoSettingsFormatterTest {
     fun readableEnum_usesStringResourceOrReadableLowercaseFallback() {
         assertEquals("str:${R.string.RVOemDefault}", RoundVideoSettingsFormatter.readableEnum("OEM_DEFAULT", strings))
         assertEquals("str:${R.string.RVHighQuality}", RoundVideoSettingsFormatter.readableEnum("HIGH_QUALITY", strings))
-        assertEquals("str:${R.string.RVColorTemperature}", RoundVideoSettingsFormatter.readableEnum("CCT", strings))
+        assertEquals("str:${R.string.RVForVideo}", RoundVideoSettingsFormatter.readableEnum("VIDEO", strings))
+        assertEquals("str:${R.string.RVForPreview}", RoundVideoSettingsFormatter.readableEnum("PREVIEW", strings))
+        assertEquals("str:${R.string.RVAutomatic}", RoundVideoSettingsFormatter.readableEnum("AUTO", strings))
+        assertEquals("str:${R.string.RVFocusSingleShot}", RoundVideoSettingsFormatter.readableEnum("AUTO", strings, FOCUS))
+        assertEquals("str:${R.string.RVColorCorrectionCct}", RoundVideoSettingsFormatter.readableEnum("CCT", strings))
         assertEquals("str:${R.string.RV50Hz}", RoundVideoSettingsFormatter.readableEnum("HZ_50", strings))
         assertEquals("str:${R.string.RV60Hz}", RoundVideoSettingsFormatter.readableEnum("HZ_60", strings))
         assertEquals("custom mode", RoundVideoSettingsFormatter.readableEnum("CUSTOM_MODE", strings))
@@ -317,6 +322,10 @@ class RoundVideoSettingsFormatterTest {
         assertEquals("fmt:${R.string.RVDiopters}:[2.5]", RoundVideoSettingsFormatter.formatManualValue(MANUAL_FOCUS_DISTANCE, prefs, 200L, 30, strings, Locale.US))
         assertEquals("fmt:${R.string.RVKbps}:[128]", RoundVideoSettingsFormatter.formatManualValue(AUDIO_BITRATE, prefs, 200L, 30, strings, Locale.US))
         assertEquals("5600 K", RoundVideoSettingsFormatter.formatManualValue(COLOR_TEMPERATURE, prefs, 200L, 30, strings, Locale.US))
+        assertEquals("fmt:${R.string.RVShutterFraction}:[100]", RoundVideoSettingsFormatter.formatManualValue(MANUAL_EXPOSURE_US, prefs, 200L, 30, strings, Locale.US))
+        prefs.edit().putInt(MANUAL_EXPOSURE_US, 16_667).apply()
+        assertEquals("fmt:${R.string.RVShutterFraction}:[60]", RoundVideoSettingsFormatter.formatManualValue(MANUAL_EXPOSURE_US, prefs, 200L, 30, strings, Locale.US))
+        assertEquals("str:${R.string.RVOff}", RoundVideoSettingsFormatter.formatManualValue(OPTICAL_STABILIZATION, prefs, 200L, 30, strings, Locale.US))
         assertEquals("fmt:${R.string.RVMilliseconds}:[200]", RoundVideoSettingsFormatter.formatManualValue(RECORDING_START_DELAY, prefs, 200L, 30, strings, Locale.US))
         assertEquals("fmt:${R.string.RVSeconds}:[30]", RoundVideoSettingsFormatter.formatManualValue(MAX_DURATION, prefs, 200L, 30, strings, Locale.US))
     }
@@ -393,7 +402,7 @@ class RoundVideoSettingsFormatterTest {
         }
 
         val items = RoundVideoSettingsSchema.allItems
-        assertEquals(50, items.size)
+        assertEquals(51, items.size)
 
         val seenKeys = HashSet<String>()
         val seenValueActions = HashSet<RoundVideoValueClickAction>()

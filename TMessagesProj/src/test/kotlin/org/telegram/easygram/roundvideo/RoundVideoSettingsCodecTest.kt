@@ -60,6 +60,7 @@ import org.telegram.easygram.roundvideo.RoundVideoPreferences.QUALITY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REAR_GL_ZOOM
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.RECORDING_START_DELAY
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.REMEMBER_LAST_CAMERA
+import org.telegram.easygram.roundvideo.RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.SHADING
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.STABILIZATION
 import org.telegram.easygram.roundvideo.RoundVideoPreferences.TAP_TO_FOCUS
@@ -76,7 +77,7 @@ class RoundVideoSettingsCodecTest {
     fun codecCoversEveryPersistedSettingInSchemaWithoutDuplicates() {
         val schemaKeys = RoundVideoSettingsSchema.allItems
             .map { it.key }
-            .filter { it != LIVE_PREVIEW }
+            .filter { it != LIVE_PREVIEW && it != RIGHT_VERTICAL_CONTROLS }
         val codecKeys = RoundVideoSettingsCodec.allEncodedKeys
 
         assertEquals(
@@ -202,6 +203,93 @@ class RoundVideoSettingsCodecTest {
 
         // Re-encoding the target must produce the exact same code.
         assertEquals(code, RoundVideoSettingsCodec.encode(rawTarget))
+    }
+
+    @Test
+    fun applyingOemDefaultNoiseAndIspProfileOverSeededDefaultsUpdatesAllFieldsImmediately() {
+        val source = InMemorySharedPreferences()
+        RoundVideoPreferences.seedMissingDefaults(source)
+        source.edit()
+            .putBoolean(MODE, true)
+            .putString(NOISE, "OEM_DEFAULT")
+            .putString(COLOR_CORRECTION, "OEM_DEFAULT")
+            .putString(DISTORTION, "OEM_DEFAULT")
+            .putString(STABILIZATION, "OEM_DEFAULT")
+            .putString(OPTICAL_STABILIZATION, "OFF")
+            .putString(EDGE, "HIGH_QUALITY")
+            .putString(TONEMAP, "HIGH_QUALITY")
+            .putString(HOT_PIXEL, "HIGH_QUALITY")
+            .putString(SHADING, "HIGH_QUALITY")
+            .putString(ABERRATION, "HIGH_QUALITY")
+            .putString(ANTIBANDING, "AUTO")
+            .putInt(I_FRAME_INTERVAL, 2)
+            .putInt(MAX_DURATION, 30)
+            .putInt(AUDIO_CHANNELS, 2)
+            .putBoolean(ENABLE_CONCURRENT_PREWARM, true)
+            .putInt(CONCURRENT_PREWARM_FPS, 30)
+            .putBoolean(REMEMBER_LAST_CAMERA, true)
+            .putBoolean(FACE_AWARE_METERING, false)
+            .putBoolean(TAP_TO_FOCUS, false)
+            .putBoolean(INSTANT_ZOOM, false)
+            .putInt(RECORDING_START_DELAY, 350)
+            .putInt(ZOOM, java.lang.Float.floatToIntBits(1.0f))
+            .apply()
+
+        val code = RoundVideoSettingsCodec.encode(source)
+
+        val target = InMemorySharedPreferences()
+        RoundVideoPreferences.seedMissingDefaults(target)
+        assertEquals("OFF", target.getString(NOISE, null))
+        assertFalse(target.getBoolean(ENABLE_CONCURRENT_PREWARM, true))
+
+        val result = RoundVideoSettingsCodec.applyCode(code, target, FakeCameraSupportQuery())
+        assertEquals(
+            RoundVideoSettingsCodec.ApplyResult.Success(
+                appliedFieldCount = 54,
+                adjustedToDefaultCount = 0,
+                ignoredExtraFieldCount = 0,
+            ),
+            result,
+        )
+        assertEquals("OEM_DEFAULT", target.getString(NOISE, null))
+        assertEquals("OEM_DEFAULT", target.getString(COLOR_CORRECTION, null))
+        assertEquals("OEM_DEFAULT", target.getString(DISTORTION, null))
+        assertEquals("OEM_DEFAULT", target.getString(STABILIZATION, null))
+        assertEquals("OFF", target.getString(OPTICAL_STABILIZATION, null))
+        assertEquals("HIGH_QUALITY", target.getString(HOT_PIXEL, null))
+        assertEquals("HIGH_QUALITY", target.getString(SHADING, null))
+        assertEquals("HIGH_QUALITY", target.getString(ABERRATION, null))
+        assertEquals("AUTO", target.getString(ANTIBANDING, null))
+        assertEquals(2, target.getInt(I_FRAME_INTERVAL, -1))
+        assertEquals(2, target.getInt(AUDIO_CHANNELS, -1))
+        assertTrue(target.getBoolean(ENABLE_CONCURRENT_PREWARM, false))
+        assertEquals(30, target.getInt(CONCURRENT_PREWARM_FPS, -1))
+        assertEquals(350, target.getInt(RECORDING_START_DELAY, -1))
+        assertEquals(code, RoundVideoSettingsCodec.encode(target))
+    }
+
+    @Test
+    fun userDual60PrewarmCode_decodesCleanlyAndPreserves60FpsPrewarmWhenSupported() {
+        val target = InMemorySharedPreferences()
+        val result = RoundVideoSettingsCodec.applyCode(
+            "EGV1-NsUeHgASMICCcQMAAFBAAA0APA2wQEFevIClwA",
+            target,
+            FakeCameraSupportQuery(),
+        )
+        assertEquals(
+            RoundVideoSettingsCodec.ApplyResult.Success(
+                appliedFieldCount = 54,
+                adjustedToDefaultCount = 0,
+                ignoredExtraFieldCount = 0,
+            ),
+            result,
+        )
+        assertTrue(target.getBoolean(MODE, false))
+        assertEquals("MAX", target.getString(QUALITY, null))
+        assertEquals(60, target.getInt(FPS, -1))
+        assertTrue(target.getBoolean(ENABLE_CONCURRENT_PREWARM, false))
+        assertEquals(60, target.getInt(CONCURRENT_PREWARM_FPS, -1))
+        assertEquals(350, target.getInt(RECORDING_START_DELAY, -1))
     }
 
     @Test

@@ -33,6 +33,7 @@ import io.github.webarmour.videomessagerecorder.camera.StabilizationSetting
 import io.github.webarmour.videomessagerecorder.camera.TonemapSetting
 import io.github.webarmour.videomessagerecorder.camera.VideoBitrateModeSetting
 import io.github.webarmour.videomessagerecorder.camera.VideoQuality
+import org.telegram.messenger.BuildVars
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -48,8 +49,10 @@ object RoundVideoPreferences {
     const val RECORDER = "recorder"
     const val LIVE_PREVIEW = "live_preview"
     const val REMEMBER_LAST_CAMERA = "remember_last_camera"
+    const val RIGHT_VERTICAL_CONTROLS = "right_vertical_controls"
     const val LAST_CAMERA_REAR = "last_camera_rear"
     const val MODE = "mode"
+    const val SELECTED_PRESET = "selected_preset"
     const val QUALITY = "quality"
     const val FPS = "fps"
     const val BITRATE = "bitrate"
@@ -105,6 +108,7 @@ object RoundVideoPreferences {
     const val TORCH_ENABLED = "torch_enabled"
     const val TAP_TO_FOCUS = "tap_to_focus"
     const val SIZE_RISK_DISMISSED_FINGERPRINT = "size_risk_dismissed_fingerprint"
+    const val COLLAPSED_SECTIONS = "collapsed_sections"
 
     const val DEFAULT_MAX_DURATION_SECONDS = 60
     const val DEFAULT_RECORDING_START_DELAY_MS = 200
@@ -129,6 +133,7 @@ object RoundVideoPreferences {
     const val DEFAULT_INSTANT_ZOOM = true
     const val DEFAULT_TORCH_ENABLED = false
     const val DEFAULT_TAP_TO_FOCUS = true
+    const val DEFAULT_RIGHT_VERTICAL_CONTROLS = false
 
     // Defaults for new Easygram installs (existing SharedPreferences always take precedence).
     // Resetting CustomRecorder options also returns to these defaults.
@@ -149,7 +154,7 @@ object RoundVideoPreferences {
     @JvmField val DEFAULT_ANTIBANDING: AntibandingSetting = AntibandingSetting.AUTO
     @JvmField val DEFAULT_NOISE: NoiseReductionSetting = NoiseReductionSetting.OFF
     @JvmField val DEFAULT_STABILIZATION: StabilizationSetting = StabilizationSetting.OEM_DEFAULT
-    @JvmField val DEFAULT_OPTICAL_STABILIZATION: OpticalStabilizationSetting = OpticalStabilizationSetting.ON
+    @JvmField val DEFAULT_OPTICAL_STABILIZATION: OpticalStabilizationSetting = OpticalStabilizationSetting.OFF
     @JvmField val DEFAULT_EDGE: EdgeSetting = EdgeSetting.HIGH_QUALITY
     @JvmField val DEFAULT_COLOR_CORRECTION: ColorCorrectionSetting = ColorCorrectionSetting.HIGH_QUALITY
     @JvmField val DEFAULT_TONEMAP: TonemapSetting = TonemapSetting.HIGH_QUALITY
@@ -161,7 +166,14 @@ object RoundVideoPreferences {
     fun isAutomatic(context: Context): Boolean = !prefs(context).getBoolean(MODE, DEFAULT_MANUAL_MODE)
 
     @JvmStatic
+    fun activePreset(context: Context): RoundVideoDeviceTier? = RoundVideoPresets.activePreset(prefs(context))
+
+    @JvmStatic
     fun rememberLastCamera(context: Context): Boolean = prefs(context).getBoolean(REMEMBER_LAST_CAMERA, false)
+
+    @JvmStatic
+    fun isRightVerticalControlsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(RIGHT_VERTICAL_CONTROLS, DEFAULT_RIGHT_VERTICAL_CONTROLS)
 
     @JvmStatic
     fun lastCameraWasRear(context: Context): Boolean = prefs(context).getBoolean(LAST_CAMERA_REAR, false)
@@ -174,6 +186,8 @@ object RoundVideoPreferences {
     @JvmStatic
     fun isTapToFocusEnabled(context: Context): Boolean {
         if (isAutomatic(context)) return DEFAULT_TAP_TO_FOCUS
+        val preset = activePreset(context)
+        if (preset != null) return RoundVideoPresets.presetConfig(preset).tapToFocusEnabled
         val p = prefs(context)
         val focus = fromPref(p, FOCUS, FocusSetting::class.java, DEFAULT_FOCUS)
         return focus != FocusSetting.MANUAL && p.getBoolean(TAP_TO_FOCUS, DEFAULT_TAP_TO_FOCUS)
@@ -199,6 +213,8 @@ object RoundVideoPreferences {
     @JvmStatic
     fun recordingStartDelayMs(context: Context): Long {
         if (isAutomatic(context)) return DEFAULT_RECORDING_START_DELAY_MS.toLong()
+        val preset = activePreset(context)
+        if (preset != null) return RoundVideoPresets.presetStartDelayMs(preset)
         val saved = prefs(context).getInt(RECORDING_START_DELAY, DEFAULT_RECORDING_START_DELAY_MS)
         return clampRecordingStartDelayMs(false, saved)
     }
@@ -217,27 +233,41 @@ object RoundVideoPreferences {
     @JvmStatic
     fun maxRecordingDurationSeconds(context: Context): Int {
         if (isAutomatic(context)) return 30
+        val preset = activePreset(context)
+        if (preset != null) return RoundVideoPresets.presetMaxDurationSeconds(preset)
         val configured = prefs(context).getInt(MAX_DURATION, DEFAULT_MAX_DURATION_SECONDS)
         return clampRecordingDurationSeconds(false, configured, maxAllowedDurationSeconds(context))
     }
 
     @JvmStatic
     fun recordingMode(context: Context): RecordingMode {
-        val support = RoundVideoCameraSupport(context)
+        val support = RoundVideoCameraSupport.get(context)
         val p = prefs(context)
         sanitizePreferences(context, support)
         val manualMode = p.getBoolean(MODE, DEFAULT_MANUAL_MODE)
-        Log.i(
-            "RoundVideoDiag",
-            "prefs dump: mode(manual)=$manualMode" +
-                " allPrefs=${p.all}" +
-                " startDelayMs=${recordingStartDelayMs(context)}" +
-                " maxDurationSec=${maxRecordingDurationSeconds(context)}",
-        )
+        val activePreset = RoundVideoPresets.activePreset(p)
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i(
+                "RoundVideoDiag",
+                "prefs dump: mode(manual)=$manualMode preset=$activePreset" +
+                    " allPrefs=${p.all}" +
+                    " startDelayMs=${recordingStartDelayMs(context)}" +
+                    " maxDurationSec=${maxRecordingDurationSeconds(context)}",
+            )
+        }
         if (!manualMode) {
-            val autoCfg = RecordingMode.Auto.preferredConfig
-            Log.i("RoundVideoDiag", "recordingMode=AUTO preferredConfig=$autoCfg")
+            if (BuildVars.LOGS_ENABLED) {
+                val autoCfg = RecordingMode.Auto.preferredConfig
+                Log.i("RoundVideoDiag", "recordingMode=AUTO preferredConfig=$autoCfg")
+            }
             return RecordingMode.Auto
+        }
+        if (activePreset != null) {
+            val presetCfg = RoundVideoPresets.presetConfigForDevice(activePreset, support.asQuery())
+            if (BuildVars.LOGS_ENABLED) {
+                Log.i("RoundVideoDiag", "recordingMode=PRESET($activePreset) config=$presetCfg")
+            }
+            return RecordingMode.Custom(presetCfg)
         }
 
         val d = RecordingConfig()
@@ -272,6 +302,7 @@ object RoundVideoPreferences {
         val enablePrewarm = p.getBoolean(ENABLE_CONCURRENT_PREWARM, DEFAULT_ENABLE_CONCURRENT_PREWARM) &&
             support.isPrewarmAvailable()
         val prewarmFps = p.getInt(CONCURRENT_PREWARM_FPS, DEFAULT_CONCURRENT_PREWARM_FPS)
+            .coerceIn(1, RoundVideoCameraSupport.MAX_CONCURRENT_PREWARM_FPS)
 
         val requestedFps = p.getInt(FPS, DEFAULT_FPS)
         val requestedHoldFps = p.getBoolean(HOLD_FPS, DEFAULT_HOLD_FPS) && support.canHoldFps(requestedFps)
@@ -326,26 +357,28 @@ object RoundVideoPreferences {
             focus != FocusSetting.MANUAL &&
             support.rowAvailable(TAP_TO_FOCUS)
 
-        Log.i(
-            "RoundVideoDiag",
-            "recordingMode=CUSTOM check vs hardware:" +
-                " storedQuality=$storedQuality -> $quality (supported=${support.optionAvailable(QUALITY, storedQuality ?: "MAX")})" +
-                " requestedFps=$requestedFps (supported=${support.optionAvailable(FPS, requestedFps.toString())})" +
-                " holdFps=$requestedHoldFps (supported=${support.canHoldFps(requestedFps)})" +
-                " requestedZoom=$requestedZoom (supported=${support.optionAvailable(ZOOM, String.format(Locale.US, "%.1f", requestedZoom))})" +
-                " opticalStab=$opticalStabilization (supported=${support.optionAvailable(OPTICAL_STABILIZATION, opticalStabilization.name)})" +
-                " stab=$stabilization (supported=${support.optionAvailable(STABILIZATION, stabilization.name)})" +
-                " noise=$noise (supported=${support.optionAvailable(NOISE, noise.name)})" +
-                " faceMetering=$faceMetering (avail=${support.isFaceMeteringAvailable()})" +
-                " faceExposure=$faceExposure (avail=${support.isFaceExposureAvailable()})" +
-                " oversample=$oversampleSource (avail=${support.canOversampleSource(storedQuality, requestedFps)})" +
-                " downscale=$downscaleFilter glSharp=$glSharpeningPercent%" +
-                " iFrame=${iFrameIntervalSeconds}s bitrateMode=$videoBitrateMode" +
-                " maxComplexity=$encoderMaxComplexity opRate=$encoderOperatingRate qpMax=$videoQpMax" +
-                " audioSource=$audioSource ch=$audioChannels ns=$audioNoiseSuppressor agc=$audioAutoGainControl" +
-                " bokeh=$portraitBokeh (avail=${support.canPortraitBokeh(storedQuality, requestedFps)})" +
-                " instantZoom=$instantZoom torch=$torchEnabled tapToFocus=$tapToFocusEnabled",
-        )
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i(
+                "RoundVideoDiag",
+                "recordingMode=CUSTOM check vs hardware:" +
+                    " storedQuality=$storedQuality -> $quality (supported=${support.optionAvailable(QUALITY, storedQuality ?: "MAX")})" +
+                    " requestedFps=$requestedFps (supported=${support.optionAvailable(FPS, requestedFps.toString())})" +
+                    " holdFps=$requestedHoldFps (supported=${support.canHoldFps(requestedFps)})" +
+                    " requestedZoom=$requestedZoom (supported=${support.optionAvailable(ZOOM, String.format(Locale.US, "%.1f", requestedZoom))})" +
+                    " opticalStab=$opticalStabilization (supported=${support.optionAvailable(OPTICAL_STABILIZATION, opticalStabilization.name)})" +
+                    " stab=$stabilization (supported=${support.optionAvailable(STABILIZATION, stabilization.name)})" +
+                    " noise=$noise (supported=${support.optionAvailable(NOISE, noise.name)})" +
+                    " faceMetering=$faceMetering (avail=${support.isFaceMeteringAvailable()})" +
+                    " faceExposure=$faceExposure (avail=${support.isFaceExposureAvailable()})" +
+                    " oversample=$oversampleSource (avail=${support.canOversampleSource(storedQuality, requestedFps)})" +
+                    " downscale=$downscaleFilter glSharp=$glSharpeningPercent%" +
+                    " iFrame=${iFrameIntervalSeconds}s bitrateMode=$videoBitrateMode" +
+                    " maxComplexity=$encoderMaxComplexity opRate=$encoderOperatingRate qpMax=$videoQpMax" +
+                    " audioSource=$audioSource ch=$audioChannels ns=$audioNoiseSuppressor agc=$audioAutoGainControl" +
+                    " bokeh=$portraitBokeh (avail=${support.canPortraitBokeh(storedQuality, requestedFps)})" +
+                    " instantZoom=$instantZoom torch=$torchEnabled tapToFocus=$tapToFocusEnabled",
+            )
+        }
 
         val customConfig = RecordingConfig(
             quality = quality,
@@ -408,7 +441,9 @@ object RoundVideoPreferences {
             torchEnabled = torchEnabled,
             tapToFocusEnabled = tapToFocusEnabled,
         )
-        Log.i("RoundVideoDiag", "Built RecordingConfig=$customConfig")
+        if (BuildVars.LOGS_ENABLED) {
+            Log.i("RoundVideoDiag", "Built RecordingConfig=$customConfig")
+        }
         return RecordingMode.Custom(customConfig)
     }
 
@@ -421,7 +456,7 @@ object RoundVideoPreferences {
                     seedMissingDefaults(p)
                 }
             }
-            sanitizePreferences(context, RoundVideoCameraSupport(context))
+            sanitizePreferences(context, RoundVideoCameraSupport.get(context))
         }
         return p
     }
@@ -442,12 +477,12 @@ object RoundVideoPreferences {
         if (!p.contains(ANTIBANDING)) e.putString(ANTIBANDING, DEFAULT_INITIAL_ANTIBANDING)
         if (!p.contains(ZOOM)) e.putInt(ZOOM, java.lang.Float.floatToIntBits(DEFAULT_ZOOM))
         if (!p.contains(REAR_GL_ZOOM)) e.putBoolean(REAR_GL_ZOOM, false)
-        if (!p.contains(NOISE)) e.putString(NOISE, "OFF")
-        if (!p.contains(STABILIZATION)) e.putString(STABILIZATION, "OEM_DEFAULT")
-        if (!p.contains(OPTICAL_STABILIZATION)) e.putString(OPTICAL_STABILIZATION, "ON")
-        if (!p.contains(EDGE)) e.putString(EDGE, "HIGH_QUALITY")
-        if (!p.contains(COLOR_CORRECTION)) e.putString(COLOR_CORRECTION, "HIGH_QUALITY")
-        if (!p.contains(TONEMAP)) e.putString(TONEMAP, "HIGH_QUALITY")
+        if (!p.contains(NOISE)) e.putString(NOISE, DEFAULT_NOISE.name)
+        if (!p.contains(STABILIZATION)) e.putString(STABILIZATION, DEFAULT_STABILIZATION.name)
+        if (!p.contains(OPTICAL_STABILIZATION)) e.putString(OPTICAL_STABILIZATION, DEFAULT_OPTICAL_STABILIZATION.name)
+        if (!p.contains(EDGE)) e.putString(EDGE, DEFAULT_EDGE.name)
+        if (!p.contains(COLOR_CORRECTION)) e.putString(COLOR_CORRECTION, DEFAULT_COLOR_CORRECTION.name)
+        if (!p.contains(TONEMAP)) e.putString(TONEMAP, DEFAULT_TONEMAP.name)
         if (!p.contains(AUDIO_BITRATE)) e.putInt(AUDIO_BITRATE, DEFAULT_AUDIO_BITRATE)
         if (!p.contains(RECORDING_START_DELAY)) e.putInt(RECORDING_START_DELAY, DEFAULT_RECORDING_START_DELAY_MS)
         if (!p.contains(MAX_DURATION)) e.putInt(MAX_DURATION, DEFAULT_MAX_DURATION_SECONDS)
@@ -478,6 +513,10 @@ object RoundVideoPreferences {
 
     internal fun isThirtySecondProfile(p: SharedPreferences): Boolean {
         val automatic = !p.getBoolean(MODE, DEFAULT_MANUAL_MODE)
+        val preset = RoundVideoPresets.activePreset(p)
+        if (preset != null) {
+            return RoundVideoPresets.presetMaxDurationSeconds(preset) <= 30
+        }
         val quality = p.getString(QUALITY, DEFAULT_QUALITY)
         val bitrate = p.getInt(BITRATE, DEFAULT_BITRATE)
         val bitrateMode = p.getString(VIDEO_BITRATE_MODE, DEFAULT_VIDEO_BITRATE_MODE.name)
@@ -501,6 +540,8 @@ object RoundVideoPreferences {
     }
 
     internal fun maxAllowedDurationSeconds(p: SharedPreferences): Int {
+        val preset = RoundVideoPresets.activePreset(p)
+        if (preset != null) return RoundVideoPresets.presetMaxDurationSeconds(preset)
         if (isThirtySecondProfile(p)) return 30
         val effectiveBitrate = min(MAX_BITRATE, p.getInt(BITRATE, DEFAULT_BITRATE))
         return if (effectiveBitrate >= 1_500_000) 45 else 60
