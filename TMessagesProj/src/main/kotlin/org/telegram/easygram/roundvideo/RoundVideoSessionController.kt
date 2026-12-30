@@ -97,6 +97,7 @@ class RoundVideoSessionController(
     private var recordedFile: File? = null
     private var finishing: Boolean = false
     private var resuming: Boolean = false
+    private var stopNotificationSent: Boolean = false
     private var stopState: Int = 0
     private var notify: Boolean = false
     private var scheduleDate: Int = 0
@@ -192,6 +193,7 @@ class RoundVideoSessionController(
                 return true
             }
             resuming = true
+            stopNotificationSent = false
             host.releasePreviewPlayer()
             host.onCustomHeavyOperationsChanged(true)
             MediaController.getInstance().requestRecordAudioFocus(true)
@@ -273,6 +275,18 @@ class RoundVideoSessionController(
         }
         pinchStartZoomRatio = activeRecorder.zoomRatio
         return false
+    }
+
+    val currentZoomRatio: Float
+        get() = recorder?.zoomRatio ?: 1f
+
+    val maxZoomRatio: Float
+        get() = recorder?.maxZoom ?: 1f
+
+    fun setZoomRatio(ratio: Float) {
+        val activeRecorder = recorder ?: return
+        host.cancelZoomTransition()
+        activeRecorder.zoom(ratio)
     }
 
     /** Hot-path pinch-to-zoom handler — zero allocations. */
@@ -363,6 +377,7 @@ class RoundVideoSessionController(
         pinchStartZoomRatio = 1f
         recordedFile = null
         resuming = false
+        stopNotificationSent = false
         stopState = 0
         sessionEverRecorded = false
         sessionHadPause = false
@@ -552,11 +567,14 @@ class RoundVideoSessionController(
         if (state == 3) {
             host.recordPlusTime = totalRecordedTime
         }
-        NotificationCenter.getInstance(host.currentAccount).postNotificationName(
-            NotificationCenter.recordStopped,
-            host.recordingGuid,
-            computeRecordStoppedReason(totalRecordedTime, state),
-        )
+        if (!stopNotificationSent) {
+            stopNotificationSent = true
+            NotificationCenter.getInstance(host.currentAccount).postNotificationName(
+                NotificationCenter.recordStopped,
+                host.recordingGuid,
+                computeRecordStoppedReason(totalRecordedTime, state),
+            )
+        }
         if (totalRecordedTime < MIN_RECORDING_DURATION_MS) {
             sessionMetrics?.onSessionFinished(
                 outcome = RoundVideoSessionMetrics.Outcome.TOO_SHORT,
@@ -599,11 +617,14 @@ class RoundVideoSessionController(
             it.delete()
             AutoDeleteMediaTask.unlockFile(it)
         }
-        NotificationCenter.getInstance(host.currentAccount).postNotificationName(
-            NotificationCenter.recordStopped,
-            host.recordingGuid,
-            if (byGesture) 0 else 6,
-        )
+        if (!stopNotificationSent) {
+            stopNotificationSent = true
+            NotificationCenter.getInstance(host.currentAccount).postNotificationName(
+                NotificationCenter.recordStopped,
+                host.recordingGuid,
+                if (byGesture) 0 else 6,
+            )
+        }
         MediaController.getInstance().requestRecordAudioFocus(false)
         host.startCameraAnimation(false, false)
     }

@@ -55,11 +55,16 @@ import org.telegram.messenger.utils.Choreographer60FpsContent
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.AnimationProperties
 import org.telegram.ui.Components.BackupImageView
+import org.telegram.ui.Components.ChatActivityEnterView
 import org.telegram.ui.Components.CubicBezierInterpolator
 import org.telegram.ui.Components.InstantCameraViewBase
 import org.telegram.ui.Components.LayoutHelper
-import org.telegram.ui.Components.RLottieDrawable
 import org.telegram.ui.Components.RoundVideoProgressView
+import org.telegram.ui.Components.ScaleStateListAnimator
+import org.telegram.ui.Components.VideoMessageDust
+import org.telegram.ui.Components.VideoMessageGenieView
+import org.telegram.ui.Components.VideoMessageGlyph
+import org.telegram.ui.Components.VideoMessageZoomDial
 import org.telegram.ui.Components.VideoPlayer
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider
@@ -97,6 +102,10 @@ class EasygramInstantCameraView(
     private val recordingGuid: Int = delegate.getClassGuid()
     private val buttonIconSize: Int = dp(if (isNewDesign) 24f else 28f)
     private val screenPosition = IntArray(2)
+    private val anchorLoc = IntArray(2)
+    private val pourLoc = IntArray(2)
+    private val genieCircle = RectF()
+    private val genieMouth = RectF()
 
     private val flashViews: FlashViews
     private val cameraContainer: CameraContainer
@@ -104,6 +113,8 @@ class EasygramInstantCameraView(
     private val previewContainer: FrameLayout
     private val textureOverlayView: BackupImageView
     private val focusRingView: RoundVideoFocusRingView
+    private val zoomDial: VideoMessageZoomDial
+    private val genieView: VideoMessageGenieView
     private val buttonsLayout: LinearLayout
     private val switchCameraButton: FlashViews.ImageViewInvertable
     private val flashButton: FlashViews.ImageViewInvertable
@@ -115,12 +126,15 @@ class EasygramInstantCameraView(
     private var progressTimer: Timer? = null
     private var visibilityAnimator: AnimatorSet? = null
     private var previewTransitionAnimator: AnimatorSet? = null
+    private var arcRevealAnimator: ValueAnimator? = null
+    private var arcFadeAnimator: ValueAnimator? = null
     private var finishZoomTransition: ValueAnimator? = null
-    private var switchCameraDrawable: RLottieDrawable? = null
-    private var flashOnDrawable: RLottieDrawable? = null
-    private var flashOffDrawable: RLottieDrawable? = null
+    private val flipGlyph = VideoMessageGlyph(VideoMessageGlyph.FLIP)
+    private val flashGlyph = VideoMessageGlyph(VideoMessageGlyph.FLASH)
     private var lastBitmap: Bitmap? = null
     private var lastBitmapLoadRequested: Boolean = false
+    private var pendingCancelBitmap: Bitmap? = null
+    private var dust: VideoMessageDust? = null
 
     private var cameraFile: File? = null
     private var videoEditedInfo: VideoEditedInfo? = null
@@ -132,8 +146,16 @@ class EasygramInstantCameraView(
     private var recordPlusTime: Long = 0L
 
     private var textureViewSize: Int = 0
+    private var circleTop: Int = 0
+    private var decidedSize: Int = 0
+    private var decidedTop: Int = 0
     private var panTranslationY: Float = 0f
     private var animationTranslationY: Float = 0f
+    private var arcFadeK: Float = 1f
+    private var closeGen: Int = 0
+    private var closeMouthShift: Float = Float.NaN
+    private var cancelledBySlide: Boolean = false
+    private var cancelledFromPreview: Boolean = false
     private var setVisibilityFromPause: Boolean = false
     private var needDrawFlickerStub: Boolean = false
     private var opened: Boolean = false
@@ -155,6 +177,7 @@ class EasygramInstantCameraView(
     private var pinchStartDistance: Float = 0f
     private var maybePinchToZoom: Boolean = false
     private var inPinchToZoom: Boolean = false
+    private var anywhereZoom: Boolean = false
 
     private val recordingUiFallback = Runnable {
         if (!isRecording || !roundVideoSession.isRecorderActive) return@Runnable
@@ -166,7 +189,7 @@ class EasygramInstantCameraView(
         }
     }
 
-    private val roundVideoSession = RoundVideoSessionController(
+    private val roundVideoSession: RoundVideoSessionController = RoundVideoSessionController(
         object : RoundVideoSessionController.Host {
             override val context: Context get() = getContext()
             override val currentAccount: Int get() = this@EasygramInstantCameraView.currentAccount
@@ -208,22 +231,33 @@ class EasygramInstantCameraView(
 
             override fun prepareUiForCustomCamera(fromPaused: Boolean, cameraFile: File): TextureView {
                 releasePreviewPlayerInternal()
+                closeGen++
+                genieView.stop()
+                dust = null
+                pendingCancelBitmap = null
+                cancelledBySlide = false
+                cancelledFromPreview = false
+                closeMouthShift = Float.NaN
                 isCancelled = false
                 isRecording = false
                 if (!fromPaused) {
+                    decidedSize = 0
+                    decidedTop = 0
                     recordedTime = 0L
                     recordPlusTime = 0L
                     progressView.setProgress(0f)
                 }
+                resetArcFade()
                 progressView.paint.alpha = 255
+                zoomDial.setShown(false)
+                zoomDial.setRatio(1f)
                 muteImageView.animate().cancel()
                 muteImageView.alpha = 0f
                 videoEditedInfo = null
                 this@EasygramInstantCameraView.cameraFile = cameraFile
 
                 showInitialPlaceholder()
-                ensureSwitchDrawable()
-                switchCameraButton.setImageDrawable(switchCameraDrawable)
+                switchCameraButton.setImageDrawable(flipGlyph)
                 flashing = false
                 customFlashUserToggled = false
                 flashButton.visibility = VISIBLE
@@ -249,6 +283,8 @@ class EasygramInstantCameraView(
 
             override fun onCustomCameraReady() {
                 hideInitialPlaceholder()
+                zoomDial.setMaxRatio(roundVideoSession.maxZoomRatio)
+                zoomDial.setRatio(roundVideoSession.currentZoomRatio)
             }
 
             override fun onCustomPreviewFrame() {
@@ -273,6 +309,8 @@ class EasygramInstantCameraView(
                 if (!customFlashUserToggled) {
                     flashing = torchActive
                 }
+                zoomDial.setMaxRatio(roundVideoSession.maxZoomRatio)
+                zoomDial.setRatio(roundVideoSession.currentZoomRatio)
                 updateFlash()
             }
 
@@ -373,13 +411,15 @@ class EasygramInstantCameraView(
             LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT,
                 LayoutHelper.MATCH_PARENT.toFloat(),
-                Gravity.CENTER,
-                14f,
-                14f,
-                14f,
-                14f,
+                Gravity.FILL,
+                CONTAINER_INSET.toFloat(),
+                CONTAINER_INSET.toFloat(),
+                CONTAINER_INSET.toFloat(),
+                CONTAINER_INSET.toFloat(),
             ),
         )
+        progressView.setArcInset(dp(CONTAINER_INSET.toFloat()).toFloat())
+        progressView.setDayTheme(themeResourcesProvider == null || !themeResourcesProvider.isDark)
 
         val blackoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ColorUtils.setAlphaComponent(Color.BLACK, 40)
@@ -411,9 +451,33 @@ class EasygramInstantCameraView(
             LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()),
         )
 
+        zoomDial = VideoMessageZoomDial(context).apply {
+            setListener { ratio ->
+                roundVideoSession.setZoomRatio(ratio)
+            }
+        }
+        previewContainer.addView(
+            zoomDial,
+            LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL),
+        )
+
         addView(
             cameraContainer,
-            LayoutParams(textureViewSize + dp(28f), textureViewSize + dp(28f), Gravity.CENTER),
+            LayoutParams(
+                textureViewSize + dp((CONTAINER_INSET * 2).toFloat()),
+                textureViewSize + dp((CONTAINER_INSET * 2).toFloat()),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ),
+        )
+
+        genieView = VideoMessageGenieView(context).apply {
+            mouthShift = VideoMessageGenieView.MouthShift {
+                if (!closeMouthShift.isNaN()) closeMouthShift else delegate.getRecordButtonSlide()
+            }
+        }
+        addView(
+            genieView,
+            LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL),
         )
 
         addView(
@@ -422,31 +486,45 @@ class EasygramInstantCameraView(
         )
 
         buttonsLayout = LinearLayout(context).apply {
-            setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
             orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
         }
         addView(
             buttonsLayout,
-            LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56f, Gravity.LEFT or Gravity.BOTTOM, 1f, 0f, 0f, 0f),
+            LayoutHelper.createFrame(
+                LayoutHelper.WRAP_CONTENT,
+                ISLAND + 6,
+                Gravity.LEFT or Gravity.TOP,
+            ),
         )
-        applyButtonsLayoutPosition()
 
-        switchCameraButton = FlashViews.ImageViewInvertable(context).apply {
-            scaleType = ImageView.ScaleType.CENTER
-            contentDescription = LocaleController.getString(R.string.AccDescrSwitchCamera)
-            setOnClickListener { onSwitchCameraTapped() }
-        }
-        buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(44, 44))
-
+        val islandSize = ISLAND + 6
         flashButton = FlashViews.ImageViewInvertable(context).apply {
             scaleType = ImageView.ScaleType.CENTER
+            setImageDrawable(flashGlyph)
             setOnClickListener {
                 flashing = !flashing
                 customFlashUserToggled = true
                 updateFlash()
             }
         }
-        buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44))
+        buttonsLayout.addView(flashButton, LayoutHelper.createLinear(islandSize, islandSize))
+        ScaleStateListAnimator.apply(flashButton, 0.08f, 1.4f)
+
+        switchCameraButton = FlashViews.ImageViewInvertable(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = LocaleController.getString(R.string.AccDescrSwitchCamera)
+            setImageDrawable(flipGlyph)
+            setOnClickListener { onSwitchCameraTapped() }
+        }
+        buttonsLayout.addView(
+            switchCameraButton,
+            LayoutHelper.createLinear(islandSize, islandSize, (ROW_GAP - 6).toFloat(), 0f, 0f, 0f),
+        )
+        ScaleStateListAnimator.apply(switchCameraButton, 0.08f, 1.4f)
+
+        applyButtonsLayoutPosition()
         updateFlash()
 
         if (!isNewDesign) {
@@ -462,7 +540,7 @@ class EasygramInstantCameraView(
             setImageResource(R.drawable.video_mute)
             alpha = 0f
         }
-        addView(muteImageView, LayoutHelper.createFrame(48, 48, Gravity.CENTER))
+        addView(muteImageView, LayoutHelper.createFrame(48, 48, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
         previewContainer.setOnClickListener {
             val player = videoPlayer ?: return@setOnClickListener
@@ -483,47 +561,63 @@ class EasygramInstantCameraView(
         if (buttonsLayout.orientation != targetOrientation) {
             buttonsLayout.orientation = targetOrientation
         }
+        val islandSizePx = dp((ISLAND + 6).toFloat())
         val lp = buttonsLayout.layoutParams as? LayoutParams ?: return
-        val targetWidth = if (rightVertical) dp(56f) else LayoutParams.WRAP_CONTENT
-        val targetHeight = if (rightVertical) LayoutParams.WRAP_CONTENT else dp(56f)
-        val targetGravity = (if (rightVertical) Gravity.RIGHT else Gravity.LEFT) or Gravity.BOTTOM
-        val targetLeftMargin = if (rightVertical) 0 else dp(1f)
-        val targetRightMargin = if (rightVertical) dp(1f) else 0
+        val targetWidth = if (rightVertical) islandSizePx else LayoutParams.WRAP_CONTENT
+        val targetHeight = if (rightVertical) LayoutParams.WRAP_CONTENT else islandSizePx
+        val targetGravity = if (rightVertical) {
+            Gravity.RIGHT or Gravity.BOTTOM
+        } else {
+            Gravity.LEFT or Gravity.TOP
+        }
+        val targetRightMargin = if (rightVertical) dp(8f) else 0
         val targetBottomMargin = if (rightVertical) dp(124f) else 0
         if (lp.width != targetWidth || lp.height != targetHeight || lp.gravity != targetGravity ||
-            lp.leftMargin != targetLeftMargin || lp.rightMargin != targetRightMargin ||
+            lp.leftMargin != 0 || lp.rightMargin != targetRightMargin ||
             lp.bottomMargin != targetBottomMargin
         ) {
             lp.width = targetWidth
             lp.height = targetHeight
             lp.gravity = targetGravity
-            lp.leftMargin = targetLeftMargin
+            lp.leftMargin = 0
             lp.rightMargin = targetRightMargin
             lp.bottomMargin = targetBottomMargin
             buttonsLayout.layoutParams = lp
+        }
+        val switchLp = switchCameraButton.layoutParams as? LinearLayout.LayoutParams
+        if (switchLp != null) {
+            val targetLeft = if (rightVertical) 0 else dp((ROW_GAP - 6).toFloat())
+            val targetTop = if (rightVertical) dp(8f) else 0
+            if (switchLp.leftMargin != targetLeft || switchLp.topMargin != targetTop) {
+                switchLp.leftMargin = targetLeft
+                switchLp.topMargin = targetTop
+                switchCameraButton.layoutParams = switchLp
+            }
+        }
+        if (rightVertical) {
+            buttonsLayout.translationX = 0f
+            buttonsLayout.translationY = 0f
+        } else {
+            placeButtonsOnControlsAnchor()
+        }
+    }
+
+    private fun placeButtonsOnControlsAnchor() {
+        if (RoundVideoPreferences.isRightVerticalControlsEnabled(context)) return
+        if (delegate.getRecordControlsAnchor(anchorLoc)) {
+            val lockCy = anchorLoc[1]
+            getLocationInWindow(anchorLoc)
+            buttonsLayout.translationX = (dp(16f) - dp(3f)).toFloat()
+            buttonsLayout.translationY = (lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3f)).toFloat()
+        } else if (measuredHeight > 0) {
+            buttonsLayout.translationX = (dp(16f) - dp(3f)).toFloat()
+            buttonsLayout.translationY = (measuredHeight - paddingBottom - dp((ISLAND + 3 + 40).toFloat())).toFloat()
         }
     }
 
     private fun onSwitchCameraTapped() {
         if (!roundVideoSession.onSwitchCameraClicked()) return
-        ensureSwitchDrawable()
-        switchCameraDrawable?.let {
-            it.setCurrentFrame(0)
-            it.start()
-        }
-    }
-
-    private fun ensureSwitchDrawable() {
-        if (switchCameraDrawable == null) {
-            switchCameraDrawable = RLottieDrawable(
-                R.raw.roundcamera_flip,
-                buttonIconSize,
-                buttonIconSize,
-            ).apply {
-                setCurrentFrame(0)
-                setCallback(switchCameraButton)
-            }
-        }
+        flipGlyph.spin()
     }
 
     private fun updateFlash() {
@@ -540,41 +634,7 @@ class EasygramInstantCameraView(
             flashButton.contentDescription = LocaleController.getString(
                 if (flashing) R.string.AccDescrCameraFlashOff else R.string.AccDescrCameraFlashOn,
             )
-            if (flashing) {
-                if (flashOnDrawable == null) {
-                    flashOnDrawable = RLottieDrawable(
-                        R.raw.roundcamera_flash_on,
-                        buttonIconSize,
-                        buttonIconSize,
-                    ).apply { setCallback(flashButton) }
-                }
-                flashButton.setImageDrawable(flashOnDrawable)
-                flashOnDrawable?.let {
-                    if (wasFlashing == null) {
-                        it.setCurrentFrame(it.framesCount - 1)
-                    } else {
-                        it.setCurrentFrame(0)
-                        it.start()
-                    }
-                }
-            } else {
-                if (flashOffDrawable == null) {
-                    flashOffDrawable = RLottieDrawable(
-                        R.raw.roundcamera_flash_off,
-                        buttonIconSize,
-                        buttonIconSize,
-                    ).apply { setCallback(flashButton) }
-                }
-                flashButton.setImageDrawable(flashOffDrawable)
-                flashOffDrawable?.let {
-                    if (wasFlashing == null) {
-                        it.setCurrentFrame(it.framesCount - 1)
-                    } else {
-                        it.setCurrentFrame(0)
-                        it.start()
-                    }
-                }
-            }
+            flashGlyph.setOff(!flashing, wasFlashing != null)
             wasFlashing = flashing
         }
     }
@@ -595,6 +655,7 @@ class EasygramInstantCameraView(
                 activity.window.attributes = attrs
             }
         }
+        progressView.setFlashK(if (enabled) 1f else 0f)
         if (enabled) {
             flashViews.flashIn(null)
         } else {
@@ -732,11 +793,15 @@ class EasygramInstantCameraView(
         videoPlayer = player
         startProgressTimer()
 
+        zoomDial.setShown(false)
+        animateArcFade(false)
+        captureFrameBitmap(dp(64f))?.let { thumb ->
+            delegate.setRecordPlaceholderFrame(thumb)
+        }
         previewTransitionAnimator?.cancel()
         previewTransitionAnimator = AnimatorSet().apply {
             playTogether(
                 ObjectAnimator.ofFloat(buttonsLayout, ALPHA, 0f),
-                ObjectAnimator.ofInt(progressView.paint, AnimationProperties.PAINT_ALPHA, 0),
                 ObjectAnimator.ofFloat(muteImageView, ALPHA, 1f),
             )
             duration = 180L
@@ -753,12 +818,12 @@ class EasygramInstantCameraView(
     }
 
     private fun restoreUiForResumedRecording() {
+        animateArcFade(true)
         previewTransitionAnimator?.cancel()
         muteImageView.animate().cancel()
         previewTransitionAnimator = AnimatorSet().apply {
             playTogether(
                 ObjectAnimator.ofFloat(buttonsLayout, ALPHA, 1f),
-                ObjectAnimator.ofInt(progressView.paint, AnimationProperties.PAINT_ALPHA, 255),
                 ObjectAnimator.ofFloat(muteImageView, ALPHA, 0f),
             )
             duration = 180L
@@ -771,6 +836,53 @@ class EasygramInstantCameraView(
                 }
             })
             start()
+        }
+    }
+
+    private fun animateArcReveal() {
+        arcRevealAnimator?.cancel()
+        resetArcFade()
+        progressView.setArcReveal(0f)
+        arcRevealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            addUpdateListener { a ->
+                progressView.setArcReveal(a.animatedValue as Float)
+            }
+            startDelay = 260L
+            duration = 380L
+            interpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            start()
+        }
+    }
+
+    private fun animateArcFade(show: Boolean) {
+        arcFadeAnimator?.cancel()
+        arcRevealAnimator?.cancel()
+        arcFadeAnimator = ValueAnimator.ofFloat(arcFadeK, if (show) 1f else 0f).apply {
+            addUpdateListener { a ->
+                arcFadeK = a.animatedValue as Float
+                progressView.setArcFade(arcFadeK)
+                progressView.setArcReveal(0.7f + 0.3f * arcFadeK)
+            }
+            duration = if (show) 320L else 240L
+            interpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            start()
+        }
+    }
+
+    private fun resetArcFade() {
+        arcFadeAnimator?.cancel()
+        arcFadeK = 1f
+        progressView.setArcFade(1f)
+    }
+
+    private fun captureFrameBitmap(maxSizePx: Int): Bitmap? {
+        val activeTv = previewPlayerTextureView ?: textureView ?: return null
+        val size = min(maxSizePx, max(1, min(activeTv.width, activeTv.height)))
+        if (size <= 1) return null
+        return try {
+            activeTv.getBitmap(size, size)
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -823,10 +935,28 @@ class EasygramInstantCameraView(
         factory: BlurredBackgroundDrawableViewFactory,
         colorProvider: BlurredBackgroundColorProvider,
     ) {
-        val drawable = factory.create(buttonsLayout, colorProvider)
-        drawable.setPadding(dp(6f))
-        drawable.setRadius(dp(21f).toFloat())
-        buttonsLayout.background = drawable
+        val dark = themeResourcesProvider != null && themeResourcesProvider.isDark
+        val base = colorProvider
+        val islandColorProvider = object : BlurredBackgroundColorProvider {
+            override fun getShadowColor(): Int = base.shadowColor
+            override fun getBackgroundColor(): Int = base.backgroundColor
+            override fun getStrokeColorTop(): Int {
+                val c = base.strokeColorTop
+                return if (Color.alpha(c) != 0) c else if (dark) 0x1FFFFFFF else 0x4DFFFFFF
+            }
+            override fun getStrokeColorBottom(): Int {
+                val c = base.strokeColorBottom
+                return if (Color.alpha(c) != 0) c else if (dark) 0x12FFFFFF else 0x2EFFFFFF
+            }
+            override fun getOutlineColor(): Int = if (dark) 0x24FFFFFF else 0x17000000
+            override fun getOutlineWidth(): Float = max(1f, AndroidUtilities.dpf2(0.5f))
+        }
+        for (button in arrayOf(flashButton, switchCameraButton)) {
+            val island = factory.create(button, islandColorProvider)
+            island.setPadding(dp(3f))
+            island.setRadius(dp(ISLAND / 2f).toFloat())
+            button.background = island
+        }
     }
 
     override fun setInternalPadding(padding: Int) {
@@ -849,26 +979,77 @@ class EasygramInstantCameraView(
         }
     }
 
+    private fun measureCircle(width: Int, height: Int): Int {
+        val roomTop = AndroidUtilities.statusBarHeight + dp(24f)
+        var controlsTop = height - dp(CONTROLS_ROOM.toFloat())
+        var rowTop = 0
+        var columnLeft = 0
+        val anchored = delegate.getRecordControlsAnchor(anchorLoc)
+        if (anchored) {
+            val lockCx = anchorLoc[0]
+            val lockCy = anchorLoc[1]
+            getLocationInWindow(anchorLoc)
+            controlsTop = lockCy - anchorLoc[1] - (dp(ISLAND.toFloat()) * 1.5f).toInt() - dp(ROW_GAP.toFloat())
+            rowTop = lockCy - anchorLoc[1] - dp(ISLAND.toFloat()) / 2
+            columnLeft = lockCx - anchorLoc[0] - dp(ISLAND.toFloat()) / 2
+        }
+        val roomBottom = controlsTop - dp(16f)
+        var newSize = max(dp(160f), min(dp(370f), min(width - dp(32f), roomBottom - roomTop)))
+        var top = min(max(roomTop, (height * 0.4f).toInt() - newSize / 2), max(roomTop, roomBottom - newSize))
+        if (anchored) {
+            val rowRoomBottom = rowTop - dp(16f)
+            val narrowSize = min(
+                min(dp(370f), width - dp(32f)),
+                min(2 * (columnLeft - dp(16f)) - width, rowRoomBottom - roomTop),
+            )
+            if (narrowSize > newSize) {
+                newSize = narrowSize
+                top = roomTop + (rowRoomBottom - roomTop - newSize) / 2
+            }
+        }
+        circleTop = top
+        return newSize
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val newSize = if (MeasureSpec.getSize(heightMeasureSpec) - paddingBottom >
-            MeasureSpec.getSize(widthMeasureSpec) * 1.3f
-        ) {
-            AndroidUtilities.roundPlayingMessageSize
-        } else {
-            AndroidUtilities.roundMessageSize
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        val anchored = delegate.getRecordControlsAnchor(anchorLoc)
+        var newSize = measureCircle(width, height)
+        var top = circleTop
+        if (!roundVideoSession.hasActiveSession) {
+            decidedSize = 0
+            decidedTop = 0
+        } else if (decidedSize > 0) {
+            newSize = decidedSize
+            top = decidedTop
+        } else if (anchored) {
+            decidedSize = newSize
+            decidedTop = top
+        }
+        val inset = dp(CONTAINER_INSET.toFloat())
+        (cameraContainer.layoutParams as LayoutParams).topMargin = top - inset
+        (muteImageView.layoutParams as LayoutParams).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            topMargin = top + newSize / 2 - dp(24f)
         }
         if (textureViewSize != newSize) {
             textureViewSize = newSize
             val lp = cameraContainer.layoutParams
-            lp.width = newSize + dp(28f)
-            lp.height = newSize + dp(28f)
-            (muteImageView.layoutParams as LayoutParams).topMargin = newSize / 2 - dp(24f)
+            lp.width = newSize + inset * 2
+            lp.height = newSize + inset * 2
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val wSpec = MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY)
         val hSpec = MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY)
         flashViews.backgroundView.measure(wSpec, hSpec)
         flashViews.foregroundView.measure(wSpec, hSpec)
+        placeButtonsOnControlsAnchor()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        placeButtonsOnControlsAnchor()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -912,22 +1093,69 @@ class EasygramInstantCameraView(
         return super.onInterceptTouchEvent(ev)
     }
 
+    private fun isInRightControlsColumn(x: Float, y: Float): Boolean {
+        if (!delegate.getRecordControlsAnchor(anchorLoc)) return false
+        val lockCx = anchorLoc[0]
+        val lockCy = anchorLoc[1]
+        getLocationInWindow(anchorLoc)
+        val localLockCx = (lockCx - anchorLoc[0]).toFloat()
+        val localLockCy = (lockCy - anchorLoc[1]).toFloat()
+        return x >= localLockCx - dp(36f) && y >= localLockCy - dp(130f)
+    }
+
+    private fun handleAnywhereZoom(event: MotionEvent) {
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            anywhereZoom = isRecording && roundVideoSession.isRecorderActive && event.pointerCount == 1
+        }
+        if (!anywhereZoom) return
+        if (event.pointerCount > 1) {
+            cancelZoomDialTouch(event)
+            anywhereZoom = false
+            return
+        }
+        if (action == MotionEvent.ACTION_UP && !zoomDial.isDragging) {
+            // Plain tap in empty space does nothing (matches Telegram 13.5.0 vmAnywhereZoom).
+            cancelZoomDialTouch(event)
+        } else {
+            zoomDial.handleTouch(event)
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            anywhereZoom = false
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!roundVideoSession.isRecorderActive) {
             return false
         }
+        if (anywhereZoom && event.actionMasked != MotionEvent.ACTION_DOWN) {
+            handleAnywhereZoom(event)
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (!roundVideoSession.shouldInterceptTouch(event, isRecording, cameraContainer)) {
+                if (event.y > measuredHeight - paddingBottom || isInRightControlsColumn(event.x, event.y)) {
                     return false
                 }
+                if (!roundVideoSession.shouldInterceptTouch(event, isRecording, cameraContainer)) {
+                    if (isRecording && event.pointerCount == 1) {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        handleAnywhereZoom(event)
+                        return true
+                    }
+                    return false
+                }
+                anywhereZoom = false
                 parent?.requestDisallowInterceptTouchEvent(true)
                 roundVideoSession.onTouchDown(event, cameraContainer)
+                routeToZoomDial(event)
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!isRecording) return false
+                cancelZoomDialTouch(event)
                 roundVideoSession.onTouchDown(event, cameraContainer)
                 if (event.pointerCount == 2) {
                     pointerId1 = event.getPointerId(0)
@@ -950,7 +1178,10 @@ class EasygramInstantCameraView(
                     }
                     if (inPinchToZoom) {
                         roundVideoSession.applyPinchZoom(dist / pinchStartDistance)
+                        zoomDial.setRatio(roundVideoSession.currentZoomRatio)
                     }
+                } else if (event.pointerCount == 1) {
+                    routeToZoomDial(event)
                 }
                 return true
             }
@@ -958,8 +1189,12 @@ class EasygramInstantCameraView(
             MotionEvent.ACTION_UP,
             MotionEvent.ACTION_CANCEL,
             -> {
-                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                val dialDragging = zoomDial.isDragging
+                if (event.actionMasked == MotionEvent.ACTION_UP && !dialDragging) {
                     roundVideoSession.onTouchUp(event, cameraContainer)
+                }
+                if (event.pointerCount <= 1 || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    routeToZoomDial(event)
                 }
                 if (inPinchToZoom) {
                     inPinchToZoom = false
@@ -976,6 +1211,29 @@ class EasygramInstantCameraView(
             }
         }
         return false
+    }
+
+    private fun routeToZoomDial(event: MotionEvent) {
+        val local = MotionEvent.obtain(event)
+        try {
+            local.offsetLocation(
+                -(cameraContainer.x + progressView.x + previewContainer.x),
+                -(cameraContainer.y + progressView.y + previewContainer.y),
+            )
+            zoomDial.handleTouch(local)
+        } finally {
+            local.recycle()
+        }
+    }
+
+    private fun cancelZoomDialTouch(event: MotionEvent) {
+        val cancel = MotionEvent.obtain(event)
+        try {
+            cancel.action = MotionEvent.ACTION_CANCEL
+            routeToZoomDial(cancel)
+        } finally {
+            cancel.recycle()
+        }
     }
 
     private fun checkPointerIds(ev: MotionEvent): Boolean {
@@ -1001,7 +1259,27 @@ class EasygramInstantCameraView(
     }
 
     override fun startAnimation(open: Boolean, fromPaused: Boolean) {
+        val delayBackdropFade = !open && !fromPaused && cancelledFromPreview
+        if (delayBackdropFade) {
+            val gen = closeGen
+            postDelayed({
+                if (gen == closeGen) {
+                    dispatchAnimationState(false, false)
+                }
+            }, 260L)
+        } else {
+            dispatchAnimationState(open, fromPaused)
+        }
         visibilityAnimator?.cancel()
+        visibilityAnimator = null
+        arcRevealAnimator?.cancel()
+        arcFadeAnimator?.cancel()
+        if (!open) {
+            zoomDial.setShown(false)
+        }
+        if (tryStartGenieOrDustAnimation(open, fromPaused)) {
+            return
+        }
         opened = open
         val anim = AnimatorSet()
         visibilityAnimator = anim
@@ -1027,9 +1305,11 @@ class EasygramInstantCameraView(
         anim.playTogether(animators)
         anim.duration = 180L
         anim.interpolator = DecelerateInterpolator()
+        val gen = closeGen
         if (!open) {
             anim.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
+                    if (gen != closeGen) return
                     if (visibilityAnimator === animation) {
                         visibilityAnimator = null
                         hideCamera(true)
@@ -1040,6 +1320,7 @@ class EasygramInstantCameraView(
             })
         } else {
             translationX = 0f
+            animateArcReveal()
             anim.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (visibilityAnimator === animation) {
@@ -1049,7 +1330,112 @@ class EasygramInstantCameraView(
             })
         }
         anim.start()
-        dispatchAnimationState(open, fromPaused)
+    }
+
+    private fun tryStartGenieOrDustAnimation(open: Boolean, fromPaused: Boolean): Boolean {
+        if (fromPaused || measuredWidth <= 0 || measuredHeight <= 0) return false
+        val inset = dp(CONTAINER_INSET.toFloat()).toFloat()
+        val size = if (textureViewSize > 0) textureViewSize else measureCircle(measuredWidth, measuredHeight)
+        val left = (measuredWidth - size) / 2f
+        val top = if (cameraContainer.height > 0) {
+            cameraContainer.y + inset
+        } else {
+            ((cameraContainer.layoutParams as? LayoutParams)?.topMargin ?: (circleTop - inset.toInt())) + inset
+        }
+        genieCircle.set(left, top, left + size, top + size)
+
+        var picture: Bitmap? = null
+        if (!open) {
+            picture = pendingCancelBitmap ?: captureFrameBitmap(min(size, dp(240f)))
+            pendingCancelBitmap = null
+            val bySlide = cancelledBySlide
+            val fromPreview = cancelledFromPreview
+            cancelledBySlide = false
+            cancelledFromPreview = false
+            if ((fromPreview || bySlide) && picture != null && delegate.getRecordTrashAnchor(pourLoc)) {
+                val trashX = pourLoc[0]
+                val trashY = pourLoc[1]
+                getLocationInWindow(anchorLoc)
+                val windowCircle = RectF(genieCircle).apply {
+                    offset(anchorLoc[0].toFloat(), anchorLoc[1].toFloat())
+                }
+                if (delegate.dustRecordCircle(picture, windowCircle, null)) {
+                    val newDust = VideoMessageDust(
+                        picture,
+                        RectF(genieCircle),
+                        (trashX - anchorLoc[0]).toFloat(),
+                        (trashY - anchorLoc[1]).toFloat(),
+                        null,
+                        if (bySlide) 1.6f else 1f,
+                    )
+                    dust = newDust
+                    val gen = closeGen
+                    genieView.startDust(newDust) {
+                        if (gen != closeGen) return@startDust
+                        dust = null
+                        hideCamera(true)
+                        setVisibilityFromPause = false
+                        setVisibility(INVISIBLE)
+                    }
+                    opened = false
+                    (parent as? View)?.invalidate()
+                    cameraContainer.animate().cancel()
+                    cameraContainer.alpha = 0f
+                    buttonsLayout.animate().alpha(0f).setDuration(160L).start()
+                    muteImageView.alpha = 0f
+                    return true
+                }
+            }
+        }
+        if (!delegate.getRecordControlsAnchor(anchorLoc)) return false
+        val lockCx = anchorLoc[0]
+        val lockCy = anchorLoc[1]
+        getLocationInWindow(anchorLoc)
+        val buttonCx = lockCx - anchorLoc[0] + dp(VM_COLUMN_SHIFT.toFloat()).toFloat()
+        val buttonCy = lockCy - anchorLoc[1] + dp(97f).toFloat()
+        val mouthR = dp(20f).toFloat()
+        genieMouth.set(buttonCx - mouthR, buttonCy - mouthR, buttonCx + mouthR, buttonCy + mouthR)
+        opened = open
+        cameraContainer.animate().cancel()
+        cameraContainer.scaleX = 1f
+        cameraContainer.scaleY = 1f
+        cameraContainer.translationX = 0f
+        animationTranslationY = 0f
+        updateTranslationY()
+        cameraContainer.alpha = 0f
+        val gen = closeGen
+        genieView.start(
+            open,
+            picture ?: lastBitmap,
+            genieCircle,
+            genieMouth,
+            if (open && needDrawFlickerStub) 40f / 255f else 0f,
+        ) { wasOpen ->
+            if (gen != closeGen) return@start
+            if (wasOpen) {
+                cameraContainer.alpha = 1f
+            } else {
+                hideCamera(true)
+                setVisibilityFromPause = false
+                setVisibility(INVISIBLE)
+            }
+        }
+
+        visibilityAnimator = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(buttonsLayout, ALPHA, if (open) 1f else 0f),
+                ObjectAnimator.ofFloat(muteImageView, ALPHA, 0f),
+            )
+            startDelay = if (open) 120L else 0L
+            duration = if (open) 260L else 180L
+            interpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            start()
+        }
+        if (open) {
+            translationX = 0f
+            animateArcReveal()
+        }
+        return true
     }
 
     override fun getCameraRect(): RectF {
@@ -1096,6 +1482,12 @@ class EasygramInstantCameraView(
     }
 
     override fun cancel(byGesture: Boolean) {
+        cancelledBySlide = byGesture
+        cancelledFromPreview = !byGesture && videoPlayer != null
+        closeMouthShift = if (byGesture) min(0f, delegate.getRecordButtonSlide()) else Float.NaN
+        videoPlayer?.pause()
+        val snapSize = min(if (textureViewSize > 0) textureViewSize else dp(240f), dp(240f))
+        pendingCancelBitmap = captureFrameBitmap(snapSize)
         releasePreviewPlayerInternal()
         if (frontFlashing || !previousWindowBrightness.isNaN()) {
             frontFlashing = false
@@ -1120,6 +1512,11 @@ class EasygramInstantCameraView(
     }
 
     override fun hideCamera(async: Boolean) {
+        genieView.stop()
+        dust = null
+        pendingCancelBitmap = null
+        decidedSize = 0
+        decidedTop = 0
         roundVideoSession.onHideCamera()
         destroy(async)
         cameraContainer.translationX = 0f
@@ -1198,5 +1595,10 @@ class EasygramInstantCameraView(
     companion object {
         private const val UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L
         private const val UI_FRAME_MIN_INTERVAL_NS = 32_000_000L
+        private const val ISLAND = 44
+        private const val ROW_GAP = 20
+        private const val CONTAINER_INSET = 32
+        private const val CONTROLS_ROOM = 250
+        private const val VM_COLUMN_SHIFT = 12
     }
 }

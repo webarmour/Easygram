@@ -108,6 +108,7 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
     private var lastNotifiedFlashAvailable: Boolean? = null
     private var lastNotifiedTorchActive: Boolean? = null
     private var lastNotifiedTapToFocusAvailable: Boolean? = null
+    private var lastNotifiedMaxZoom: Float = Float.NaN
 
     private val dispatchZoom = Runnable {
         zoomDispatchPending = false
@@ -274,6 +275,7 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         lastNotifiedFlashAvailable = null
         lastNotifiedTorchActive = null
         lastNotifiedTapToFocusAvailable = null
+        lastNotifiedMaxZoom = Float.NaN
 
         val recordingMode = RoundVideoPreferences.recordingMode(applicationContext)
         val startDelayMs = RoundVideoPreferences.recordingStartDelayMs(applicationContext)
@@ -439,6 +441,12 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
             return currentZoomRatio
         }
 
+    val maxZoom: Float
+        get() {
+            requireMainThread()
+            return maxZoomRatio
+        }
+
     /**
      * Call from Telegram's UI destruction path, not after `stopRecording()`.
      */
@@ -515,12 +523,14 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         if (isFront != lastNotifiedIsFront ||
             flashAvailable != lastNotifiedFlashAvailable ||
             torchActive != lastNotifiedTorchActive ||
-            tapToFocusAvailable != lastNotifiedTapToFocusAvailable
+            tapToFocusAvailable != lastNotifiedTapToFocusAvailable ||
+            maxZoomRatio != lastNotifiedMaxZoom
         ) {
             lastNotifiedIsFront = isFront
             lastNotifiedFlashAvailable = flashAvailable
             lastNotifiedTorchActive = torchActive
             lastNotifiedTapToFocusAvailable = tapToFocusAvailable
+            lastNotifiedMaxZoom = maxZoomRatio
             listener.onCameraStateChanged(
                 isFront = isFront,
                 flashAvailable = flashAvailable,
