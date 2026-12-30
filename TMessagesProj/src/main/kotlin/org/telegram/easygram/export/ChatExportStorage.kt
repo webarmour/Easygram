@@ -17,6 +17,7 @@ import androidx.collection.LongSparseArray
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.FileLog
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.BufferedOutputStream
 import java.io.BufferedWriter
 import java.io.File
@@ -43,8 +44,8 @@ internal object ChatExportStorage {
         messagesByKey: Map<String, TLRPC.Message>,
         mediaByMessageKey: Map<String, ExportMediaDescriptor>,
         mediaList: ArrayList<ExportMediaDescriptor>,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>,
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>,
         exportedMediaCount: Int,
         onProgress: (stage: Int, current: Int, total: Int) -> Unit
     ) {
@@ -90,8 +91,8 @@ internal object ChatExportStorage {
         messages: ArrayList<TLRPC.Message>,
         messagesByKey: Map<String, TLRPC.Message>,
         mediaByMessageKey: Map<String, ExportMediaDescriptor>,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>,
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>,
         exportedMediaCount: Int
     ) {
         BufferedWriter(OutputStreamWriter(FileOutputStream(htmlFile), StandardCharsets.UTF_8), 65536).use { writer ->

@@ -19,6 +19,9 @@ import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.SecureDocument
 import org.telegram.messenger.SecureDocumentKey
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.TLGen_InputPeer_inputPeerUser
+import org.telegram.tlgen.TLGen_SecureFile_secureFile
+import org.telegram.tlgen.TLGen_User_user
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
@@ -201,9 +204,9 @@ class EasygramNetworkTest {
 
     @Test
     fun `media gate allows avatars stickers and custom emoji while blocking heavy media`() {
-        val user = TLRPC.TL_user()
+        val user = TLGen_User_user()
         val avatarLoc = ImageLocation().apply {
-            photoPeer = TLRPC.TL_inputPeerUser()
+            photoPeer = TLGen_InputPeer_inputPeerUser()
         }
         assertFalse(
             EasygramNetworkMediaGate.isHeavyMediaLoad(
@@ -278,7 +281,7 @@ class EasygramNetworkTest {
         // Encrypted passport SecureDocument must be gated in Free mode
         val secureDoc = SecureDocument(
             SecureDocumentKey(ByteArray(32), ByteArray(16)),
-            TLRPC.TL_secureFile(),
+            TLGen_SecureFile_secureFile(),
             "",
             ByteArray(32),
             ByteArray(32),

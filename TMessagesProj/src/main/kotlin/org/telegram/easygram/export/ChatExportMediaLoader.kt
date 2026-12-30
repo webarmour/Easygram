@@ -16,6 +16,7 @@ import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.NotificationCenter
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -32,8 +33,8 @@ internal class ChatExportMediaLoader(
 
     fun resolveAndDownloadMedia(
         mediaList: ArrayList<ExportMediaDescriptor>,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>
     ): Int {
         val fileLoader = FileLoader.getInstance(config.currentAccount)
         val total = mediaList.size
@@ -95,8 +96,8 @@ internal class ChatExportMediaLoader(
     private fun downloadMediaFile(
         fileLoader: FileLoader,
         desc: ExportMediaDescriptor,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>
     ): File? {
         val expectedFileName = when {
             desc.photo != null && desc.photoSize != null -> FileLoader.getAttachFileName(desc.photoSize)

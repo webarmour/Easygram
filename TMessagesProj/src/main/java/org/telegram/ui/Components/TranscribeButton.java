@@ -942,7 +942,7 @@ public class TranscribeButton {
 
     /** Checks the server-reported subscription flag on the current user. */
     public static boolean hasRealPremium(int account) {
-        org.telegram.tgnet.TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+        TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
         return self != null && self.premium;
     }
 
@@ -1279,7 +1279,7 @@ public class TranscribeButton {
             FileLog.d("local transcription of msg_id=" + messageObject.getId() + " with " + route);
         }
         final Integer key = reqInfoHash(messageObject);
-        final org.telegram.ui.Dictation.DictationAsr.Context ctx = org.telegram.ui.Dictation.DictationAsr.contextFor(account, dialogId, messageObject);
+        final org.telegram.ui.Dictation.DictationAsr.Context ctx = org.telegram.ui.Dictation.DictationAsr.contextFor(messageObject.currentAccount, dialogId, messageObject);
         localCancels.put(key, org.telegram.ui.Dictation.DictationAsr.transcribeFile(path, route, ctx, new org.telegram.ui.Dictation.DictationAsr.FileListener() {
             @Override
             public void onModelMissing(String language) {

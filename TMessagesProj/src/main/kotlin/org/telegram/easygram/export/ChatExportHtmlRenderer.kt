@@ -16,6 +16,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.BufferedWriter
 import java.io.IOException
 import java.net.URLEncoder
@@ -35,8 +36,8 @@ internal class ChatExportHtmlRenderer(
         messages: ArrayList<TLRPC.Message>,
         messagesByKey: Map<String, TLRPC.Message>,
         mediaByMessageKey: Map<String, ExportMediaDescriptor>,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>,
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>,
         exportedMediaCount: Int
     ) {
         val locale = LocaleController.getInstance().currentLocale ?: Locale.getDefault()
@@ -318,8 +319,8 @@ internal class ChatExportHtmlRenderer(
     @Throws(IOException::class)
     private fun writeSpecialMediaHtml(out: BufferedWriter, media: TLRPC.MessageMedia) {
         when {
-            media is TLRPC.TL_messageMediaWebPage && media.webpage is TLRPC.TL_webPage -> {
-                val wp = media.webpage as TLRPC.TL_webPage
+            media is TLRPC.TL_messageMediaWebPage && media.webpage is TLGen_WebPage_webPage -> {
+                val wp = media.webpage as TLGen_WebPage_webPage
                 out.write("<div class=\"webpage-card\">")
                 if (!wp.site_name.isNullOrEmpty()) {
                     out.write("<div class=\"webpage-site\">${escapeHtml(wp.site_name)}</div>")
@@ -379,7 +380,7 @@ internal class ChatExportHtmlRenderer(
                     out.write("<div class=\"media-doc-meta\">${escapeHtml(media.address)}</div>")
                 }
                 val geo = media.geo
-                if (geo is TLRPC.TL_geoPoint) {
+                if (geo is TLGen_GeoPoint_geoPoint) {
                     val coords = String.format(Locale.US, "%.6f, %.6f", geo.lat, geo._long)
                     val mapUrl = String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", geo.lat, geo._long)
                     out.write("<a class=\"webpage-title\" href=\"$mapUrl\" target=\"_blank\" rel=\"noopener\">$coords</a>")
@@ -418,8 +419,8 @@ internal class ChatExportHtmlRenderer(
 
     private fun resolveSender(
         msg: TLRPC.Message,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>,
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>,
         selfUserId: Long
     ): ExportSenderInfo {
         val mc = MessagesController.getInstance(config.currentAccount)
@@ -492,9 +493,9 @@ internal class ChatExportHtmlRenderer(
     }
 
     private fun resolveForwardSender(
-        fwd: TLRPC.MessageFwdHeader,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>
+        fwd: TLGen_MessageFwdHeader,
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>
     ): String {
         if (!fwd.from_name.isNullOrEmpty()) {
             return fwd.from_name
@@ -520,28 +521,28 @@ internal class ChatExportHtmlRenderer(
 
     private fun formatServiceMessage(
         msg: TLRPC.TL_messageService,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>
     ): String {
         val selfUserId = UserConfig.getInstance(config.currentAccount).clientUserId
         val actor = resolveSender(msg, usersMap, chatsMap, selfUserId).name
         val action = msg.action ?: return LocaleController.getString(R.string.ExportHtmlServiceMessage)
         return when {
-            action is TLRPC.TL_messageActionPinMessage ->
+            action is TLGen_MessageAction_messageActionPinMessage ->
                 "$actor: ${LocaleController.getString(R.string.ExportHtmlPinnedMessage)}"
-            action is TLRPC.TL_messageActionPhoneCall -> {
+            action is TLGen_MessageAction_messageActionPhoneCall -> {
                 val label = LocaleController.getString(R.string.ExportHtmlCall)
                 if (action.duration > 0) "$actor · $label (${formatDuration(action.duration)})" else "$actor · $label"
             }
-            action is TLRPC.TL_messageActionChatEditTitle && !action.title.isNullOrEmpty() ->
+            action is TLGen_MessageAction_messageActionChatEditTitle && !action.title.isNullOrEmpty() ->
                 "$actor → «${action.title}»"
-            action is TLRPC.TL_messageActionChatCreate && !action.title.isNullOrEmpty() ->
+            action is TLGen_MessageAction_messageActionChatCreate && !action.title.isNullOrEmpty() ->
                 "$actor · «${action.title}»"
-            action is TLRPC.TL_messageActionChannelCreate && !action.title.isNullOrEmpty() ->
+            action is TLGen_MessageAction_messageActionChannelCreate && !action.title.isNullOrEmpty() ->
                 action.title
-            action is TLRPC.TL_messageActionChatAddUser ->
+            action is TLGen_MessageAction_messageActionChatAddUser ->
                 "$actor +${action.users?.size ?: 1}"
-            action is TLRPC.TL_messageActionChatDeleteUser ->
+            action is TLGen_MessageAction_messageActionChatDeleteUser ->
                 "$actor —"
             else ->
                 "$actor · ${LocaleController.getString(R.string.ExportHtmlServiceMessage)}"

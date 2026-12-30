@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.ActionBarMenu
 import org.telegram.ui.ActionBar.ActionBarMenuItem
@@ -49,8 +50,8 @@ object ChatHeaderSwapHelper {
         currentShowAudioCallAsIcon: Boolean,
         currentShowSearchAsIcon: Boolean,
         inPreviewMode: Boolean,
-        currentUser: TLRPC.User?,
-        userInfo: TLRPC.UserFull?,
+        currentUser: TLGen_User?,
+        userInfo: TLGen_UserFull?,
         actionBar: ActionBar?,
         audioCallIconItem: ActionBarMenu.LazyItem?,
         searchIconItem: View?,

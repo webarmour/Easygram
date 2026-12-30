@@ -13,6 +13,7 @@ import org.telegram.messenger.MessageObject
 import org.telegram.messenger.SecureDocument
 import org.telegram.messenger.WebFile
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 
 /**
  * Classifies Telegram file loads so Free-tier EasyGram Network users still see chat/user avatars,
@@ -93,8 +94,8 @@ object EasygramNetworkMediaGate {
     }
 
     internal fun isAvatarOrPeerIcon(imageLocation: ImageLocation?, parentObject: Any?): Boolean {
-        if (parentObject is TLRPC.User ||
-            parentObject is TLRPC.Chat ||
+        if (parentObject is TLGen_User ||
+            parentObject is TLGen_Chat ||
             parentObject is TLRPC.UserProfilePhoto ||
             parentObject is TLRPC.ChatPhoto
         ) {
@@ -109,7 +110,7 @@ object EasygramNetworkMediaGate {
     internal fun isStickerOrCustomEmoji(document: TLRPC.Document?, parentObject: Any?): Boolean {
         if (parentObject is TLRPC.StickerSet ||
             parentObject is TLRPC.TL_messages_stickerSet ||
-            parentObject is TLRPC.InputStickerSet
+            parentObject is TLGen_InputStickerSet
         ) {
             return true
         }

@@ -36,6 +36,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
 import org.telegram.messenger.UserObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import kotlin.math.max
 import kotlin.math.min
 
@@ -117,8 +118,8 @@ class SwipeDeleteController {
     fun canSwipeDeleteForAll(
         chatMode: Int,
         message: MessageObject?,
-        currentChat: TLRPC.Chat?,
-        currentUser: TLRPC.User?,
+        currentChat: TLGen_Chat?,
+        currentUser: TLGen_User?,
         currentEncryptedChat: TLRPC.EncryptedChat?,
         clientUserId: Long,
         revokeTimePmLimit: Int,
@@ -129,7 +130,7 @@ class SwipeDeleteController {
             !message.isOut || message.id <= 0 || message.isSendError ||
             message.isEphemeral || message.isDice || message.isGiveaway ||
             message.isPaidSuggestedPostProtected ||
-            !(message.messageOwner.action == null || message.messageOwner.action is TLRPC.TL_messageActionEmpty) ||
+            !(message.messageOwner.action == null || message.messageOwner.action is TLGen_MessageAction_messageActionEmpty) ||
             !message.canDeleteMessage(false, currentChat) ||
             (currentUser != null && currentUser.id == clientUserId) ||
             (currentUser != null && currentUser.bot && !currentUser.support) ||

@@ -24,6 +24,7 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -176,7 +177,7 @@ class MessageArchiveStorage private constructor(num: Int) : BaseController(num) 
      * pending `putMessages()` of the same response, so the archived copies never reach `messages_v2`.
      */
     fun appendArchivedDeletedMessagesSync(
-        result: TLRPC.messages_Messages?,
+        result: TLGen_messages_Messages?,
         dialogId: Long,
         topicId: Long,
         loadType: Int,
@@ -252,7 +253,7 @@ class MessageArchiveStorage private constructor(num: Int) : BaseController(num) 
     @Throws(Exception::class)
     fun appendArchivedDeletedMessages(
         storage: MessagesStorage,
-        result: TLRPC.messages_Messages,
+        result: TLGen_messages_Messages,
         dialogId: Long,
         topicId: Long,
         loadType: Int,

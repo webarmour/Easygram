@@ -19,6 +19,7 @@ import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.RequestDelegate
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
@@ -31,8 +32,8 @@ internal class ChatExportMessageFetcher(
 
     @Throws(Exception::class)
     fun fetchAllMessages(
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>
     ): ArrayList<TLRPC.Message> {
         if (DialogObject.isEncryptedDialog(config.dialogId)) {
             return fetchEncryptedLocalMessages(usersMap)
@@ -69,7 +70,7 @@ internal class ChatExportMessageFetcher(
         return collected
     }
 
-    private fun fetchEncryptedLocalMessages(usersMap: LongSparseArray<TLRPC.User>): ArrayList<TLRPC.Message> {
+    private fun fetchEncryptedLocalMessages(usersMap: LongSparseArray<TLGen_User>): ArrayList<TLRPC.Message> {
         val result = ArrayList<TLRPC.Message>()
         val latch = CountDownLatch(1)
         cancellation.activeWaitLatch = latch
@@ -110,7 +111,7 @@ internal class ChatExportMessageFetcher(
                             message.out = cursor.intValue(3) != 0
                             message.dialog_id = config.dialogId
                             if (message.from_id == null) {
-                                message.from_id = TLRPC.TL_peerUser().apply {
+                                message.from_id = TLGen_Peer_peerUser().apply {
                                     user_id = if (message.out) selfId else (encChat?.user_id ?: 0L)
                                 }
                             }
@@ -170,15 +171,15 @@ internal class ChatExportMessageFetcher(
         topicId: Long,
         collected: ArrayList<TLRPC.Message>,
         seenKeys: MutableSet<String>,
-        usersMap: LongSparseArray<TLRPC.User>,
-        chatsMap: LongSparseArray<TLRPC.Chat>
+        usersMap: LongSparseArray<TLGen_User>,
+        chatsMap: LongSparseArray<TLGen_Chat>
     ): Boolean {
         val messagesController = MessagesController.getInstance(config.currentAccount)
         val connectionsManager = ConnectionsManager.getInstance(config.currentAccount)
 
         val peerTargetId = if (isSavedMode && topicId != 0L) topicId else targetDialogId
         val inputPeer = messagesController.getInputPeer(peerTargetId)
-        if (inputPeer == null || inputPeer is TLRPC.TL_inputPeerEmpty) {
+        if (inputPeer == null || inputPeer is TLGen_InputPeer_inputPeerEmpty) {
             return false
         }
 
@@ -189,21 +190,21 @@ internal class ChatExportMessageFetcher(
         var emptyPages = 0
 
         while (!cancellation.isCancelled) {
-            val request: TLObject = when {
-                isTopic && topicId != 0L -> TLRPC.TL_messages_getReplies().apply {
+            val request: org.telegram.tgnet.TLMethod<*> = when {
+                isTopic && topicId != 0L -> TLMethod_messages_getReplies().apply {
                     peer = inputPeer
                     msg_id = topicId.toInt()
                     offset_id = offsetId
                     offset_date = if (offsetId == 0) offsetDate else 0
                     limit = pageSize
                 }
-                isSavedMode && topicId != 0L -> TLRPC.TL_messages_getSavedHistory().apply {
+                isSavedMode && topicId != 0L -> TLMethod_messages_getSavedHistory().apply {
                     peer = inputPeer
                     offset_id = offsetId
                     offset_date = if (offsetId == 0) offsetDate else 0
                     limit = pageSize
                 }
-                else -> TLRPC.TL_messages_getHistory().apply {
+                else -> TLMethod_messages_getHistory().apply {
                     peer = inputPeer
                     offset_id = offsetId
                     offset_date = if (offsetId == 0) offsetDate else 0
@@ -249,7 +250,7 @@ internal class ChatExportMessageFetcher(
                 throw IOException(errText ?: "RPC error ${error.code}")
             }
 
-            val res = responseRef.get() as? TLRPC.messages_Messages ?: break
+            val res = responseRef.get() as? TLGen_messages_Messages ?: break
 
             res.users?.let { users ->
                 for (u in users) {
@@ -314,7 +315,7 @@ internal class ChatExportMessageFetcher(
             offsetId = minIdInBatch
             offsetDate = 0
 
-            if (batch.size < pageSize && res is TLRPC.TL_messages_messages) {
+            if (batch.size < pageSize && res is TLGen_messages_Messages_messages) {
                 break
             }
 

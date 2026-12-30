@@ -6326,7 +6326,7 @@ public class MessagesController extends BaseController implements NotificationCe
             channelsPts.put(channelId, pts);
             getMessagesStorage().saveChannelPts(channelId, pts);
             Utilities.stageQueue.postRunnable(() -> {
-                ArrayList<TLRPC.Updates> queued = updatesQueueChannels.get(channelId);
+                ArrayList<TLGen_Updates> queued = updatesQueueChannels.get(channelId);
                 if (queued != null && !queued.isEmpty()) {
                     processChannelsUpdatesQueue(channelId, 0);
                 }
@@ -10298,13 +10298,13 @@ public class MessagesController extends BaseController implements NotificationCe
                 // server pages don't contain remotely deleted messages, merge the kept copies back in
                 MessageArchiveStorage.getInstance(currentAccount).appendArchivedDeletedMessagesSync(messagesRes, dialogId, threadMessageId, load_type, max_id, count);
                 for (int a = 0; a < messagesRes.users.size(); a++) {
-                    TLRPC.User u = messagesRes.users.get(a);
+                    TLGen_User u = messagesRes.users.get(a);
                     if (usersDict.indexOfKey(u.id) < 0) {
                         usersDict.put(u.id, u);
                     }
                 }
                 for (int a = 0; a < messagesRes.chats.size(); a++) {
-                    TLRPC.Chat c = messagesRes.chats.get(a);
+                    TLGen_Chat c = messagesRes.chats.get(a);
                     if (chatsDict.indexOfKey(c.id) < 0) {
                         chatsDict.put(c.id, c);
                     }

@@ -12014,7 +12014,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         checkChannelRights();
         boolean isChannel = false;
         if (DialogObject.isChatDialog(dialog_id)) {
-            TLRPC.Chat chat = accountInstance.getMessagesController().getChat(-dialog_id);
+            TLGen_Chat chat = accountInstance.getMessagesController().getChat(-dialog_id);
             isChannel = ChatObject.isChannel(chat) && !chat.megagroup;
         }
         dictationController.restoreModeForDialog(isChannel, audioVideoButtonContainerForbidden);

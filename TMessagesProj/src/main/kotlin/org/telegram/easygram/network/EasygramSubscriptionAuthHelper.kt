@@ -16,6 +16,7 @@ import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
@@ -107,11 +108,11 @@ object EasygramSubscriptionAuthHelper {
             return
         }
 
-        val resolveReq = TLRPC.TL_contacts_resolveUsername().apply {
+        val resolveReq = TLMethod_contacts_resolveUsername().apply {
             username = botUsername
         }
         instance.connectionsManager.sendRequest(resolveReq) { response, _ ->
-            val resolved = response as? TLRPC.TL_contacts_resolvedPeer
+            val resolved = response as? TLGen_contacts_ResolvedPeer
             val botUser = resolved?.users?.firstOrNull()
             if (botUser != null) {
                 AndroidUtilities.runOnUIThread {
@@ -127,21 +128,20 @@ object EasygramSubscriptionAuthHelper {
     private fun requestSimpleWebViewForBot(
         instance: AccountInstance,
         userId: Long,
-        botUser: TLRPC.User,
+        botUser: TLGen_User,
         onDone: () -> Unit,
     ) {
         val inputUser = instance.messagesController.getInputUser(botUser)
-        val inputPeer = TLRPC.TL_inputPeerUser().apply {
+        val inputPeer = TLGen_InputPeer_inputPeerUser().apply {
             user_id = botUser.id
             access_hash = botUser.access_hash
         }
-        if (inputUser == null || inputUser is TLRPC.TL_inputUserEmpty || botUser.id == 0L) {
+        if (inputUser == null || inputUser is TLGen_InputUser_inputUserEmpty || botUser.id == 0L) {
             FileLog.d("EasygramNetworkAuth: empty inputUser for auth bot")
             onDone()
             return
         }
-        val req = TLRPC.TL_messages_requestWebView().apply {
-            flags = flags or TLObject.FLAG_1 // url
+        val req = TLMethod_messages_requestWebView().apply {
             peer = inputPeer
             bot = inputUser
             url = "https://${EasygramNetworkConfig.GATEWAY_HOST}/auth"
@@ -154,7 +154,7 @@ object EasygramSubscriptionAuthHelper {
                     if (error != null) {
                         FileLog.d("EasygramNetworkAuth: requestWebView failed code=${error.code} text=${error.text}")
                     }
-                    val webResult = response as? TLRPC.TL_webViewResultUrl
+                    val webResult = response as? TLGen_WebViewResult
                     val initData = extractTgWebAppData(webResult?.url)
                     if (!initData.isNullOrBlank()) {
                         EasygramNetworkPreferences.setCachedInitData(userId, initData)

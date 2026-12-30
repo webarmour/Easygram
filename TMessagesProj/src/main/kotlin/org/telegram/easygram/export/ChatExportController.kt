@@ -15,6 +15,7 @@ import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.File
 
 class ChatExportController(
@@ -44,8 +45,8 @@ class ChatExportController(
     private fun runExport() {
         var outputFile: File? = null
         try {
-            val usersMap = LongSparseArray<TLRPC.User>()
-            val chatsMap = LongSparseArray<TLRPC.Chat>()
+            val usersMap = LongSparseArray<TLGen_User>()
+            val chatsMap = LongSparseArray<TLGen_Chat>()
 
             // Seed current user and current peer
             val userConfig = UserConfig.getInstance(config.currentAccount)

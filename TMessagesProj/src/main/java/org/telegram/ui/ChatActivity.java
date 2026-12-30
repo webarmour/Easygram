@@ -4838,9 +4838,6 @@ public class ChatActivity extends BaseFragment implements
                 outlineActionBackgroundPaint.setStyle(Paint.Style.STROKE);
                 outlineActionBackgroundPaint.setStrokeCap(Paint.Cap.ROUND);
                 outlineActionBackgroundPaint.setStrokeWidth(AndroidUtilities.dp(2));
-                outlineActionBackgroundDarkenPaint.setStyle(Paint.Style.STROKE);
-                outlineActionBackgroundDarkenPaint.setStrokeCap(Paint.Cap.ROUND);
-                outlineActionBackgroundDarkenPaint.setStrokeWidth(AndroidUtilities.dp(2));
                 swipeDeleteController.attachView(this, springMultiplier);
             }
 
