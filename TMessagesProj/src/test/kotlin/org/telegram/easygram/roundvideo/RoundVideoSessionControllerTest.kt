@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.telegram.easygram.roundvideo.ui.EasygramInstantCameraView
 
 class RoundVideoSessionControllerTest {
 
@@ -107,5 +108,53 @@ class RoundVideoSessionControllerTest {
             afterFirstSegment,
         )
         assertEquals(0L, RoundVideoSessionController.computeRemainingFileSizeBudget(12_000_000L))
+    }
+
+    @Test
+    fun rightVerticalButtonsTranslation_alignsWithLockColumnAndClearsViewOnce() {
+        // 1px == 1dp scale for readable assertions.
+        val islandPx = 44
+        val padPx = 3
+        val vmRowGapPx = 16
+        val viewOnceClearancePx = 20
+        val buttonsHeightPx = (islandPx + 2 * padPx) * 2 + (16 - 2 * padPx) // 50 + 10 + 50 = 110
+        val lockCx = 360
+        val lockCy = 700
+        val minY = 40
+
+        val (tx, ty) = EasygramInstantCameraView.computeRightVerticalButtonsTranslation(
+            localLockCx = lockCx,
+            localLockCy = lockCy,
+            buttonsHeightPx = buttonsHeightPx,
+            islandPx = islandPx,
+            islandPadPx = padPx,
+            vmRowGapPx = vmRowGapPx,
+            viewOnceClearancePx = viewOnceClearancePx,
+            minY = minY,
+        )
+
+        // Horizontal center of the 50dp-wide column must match lockCx (360).
+        val columnCenterX = tx + (islandPx + 2 * padPx) / 2f
+        assertEquals(lockCx.toFloat(), columnCenterX, 0.01f)
+
+        // View-once visual top is lockCy - 22 - 16 - 44 = 618.
+        // Switch camera visual bottom is ty + buttonsHeightPx - padPx = 618 - 20 = 598.
+        val viewOnceTop = lockCy - islandPx / 2f - vmRowGapPx - islandPx
+        val switchVisualBottom = ty + buttonsHeightPx - padPx
+        assertEquals(viewOnceTop - viewOnceClearancePx, switchVisualBottom, 0.01f)
+        assertTrue(switchVisualBottom < viewOnceTop)
+
+        // Clamps to minY on very short screens so buttons never go off-screen.
+        val (_, clampedTy) = EasygramInstantCameraView.computeRightVerticalButtonsTranslation(
+            localLockCx = lockCx,
+            localLockCy = 150,
+            buttonsHeightPx = buttonsHeightPx,
+            islandPx = islandPx,
+            islandPadPx = padPx,
+            vmRowGapPx = vmRowGapPx,
+            viewOnceClearancePx = viewOnceClearancePx,
+            minY = minY,
+        )
+        assertEquals(minY.toFloat(), clampedTy, 0.01f)
     }
 }

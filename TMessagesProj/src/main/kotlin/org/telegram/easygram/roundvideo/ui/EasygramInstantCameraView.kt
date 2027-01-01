@@ -578,45 +578,68 @@ class EasygramInstantCameraView(
         val lp = buttonsLayout.layoutParams as? LayoutParams ?: return
         val targetWidth = if (rightVertical) islandSizePx else LayoutParams.WRAP_CONTENT
         val targetHeight = if (rightVertical) LayoutParams.WRAP_CONTENT else islandSizePx
-        val targetGravity = if (rightVertical) {
-            Gravity.RIGHT or Gravity.BOTTOM
-        } else {
-            Gravity.LEFT or Gravity.TOP
-        }
-        val targetRightMargin = if (rightVertical) dp(8f) else 0
-        val targetBottomMargin = if (rightVertical) dp(124f) else 0
+        val targetGravity = Gravity.LEFT or Gravity.TOP
         if (lp.width != targetWidth || lp.height != targetHeight || lp.gravity != targetGravity ||
-            lp.leftMargin != 0 || lp.rightMargin != targetRightMargin ||
-            lp.bottomMargin != targetBottomMargin
+            lp.leftMargin != 0 || lp.rightMargin != 0 || lp.bottomMargin != 0
         ) {
             lp.width = targetWidth
             lp.height = targetHeight
             lp.gravity = targetGravity
             lp.leftMargin = 0
-            lp.rightMargin = targetRightMargin
-            lp.bottomMargin = targetBottomMargin
+            lp.rightMargin = 0
+            lp.bottomMargin = 0
             buttonsLayout.layoutParams = lp
         }
         val switchLp = switchCameraButton.layoutParams as? LinearLayout.LayoutParams
         if (switchLp != null) {
             val targetLeft = if (rightVertical) 0 else dp((ROW_GAP - 6).toFloat())
-            val targetTop = if (rightVertical) dp(8f) else 0
+            val targetTop = if (rightVertical) dp((VERTICAL_BUTTON_GAP - 6).toFloat()) else 0
             if (switchLp.leftMargin != targetLeft || switchLp.topMargin != targetTop) {
                 switchLp.leftMargin = targetLeft
                 switchLp.topMargin = targetTop
                 switchCameraButton.layoutParams = switchLp
             }
         }
-        if (rightVertical) {
-            buttonsLayout.translationX = 0f
-            buttonsLayout.translationY = 0f
-        } else {
-            placeButtonsOnControlsAnchor()
-        }
+        placeButtonsOnControlsAnchor()
     }
 
     private fun placeButtonsOnControlsAnchor() {
-        if (RoundVideoPreferences.isRightVerticalControlsEnabled(context)) return
+        val rightVertical = RoundVideoPreferences.isRightVerticalControlsEnabled(context)
+        if (rightVertical) {
+            val islandSizePx = dp((ISLAND + 6).toFloat())
+            val verticalMarginPx = dp((VERTICAL_BUTTON_GAP - 6).toFloat())
+            val buttonsHeight = buttonsLayout.measuredHeight.takeIf { it > 0 } ?: run {
+                val visibleCount = (if (flashButton.visibility != GONE) 1 else 0) +
+                    (if (switchCameraButton.visibility != GONE) 1 else 0)
+                if (visibleCount <= 0) 0
+                else visibleCount * islandSizePx + (visibleCount - 1) * verticalMarginPx
+            }
+            val minY = AndroidUtilities.statusBarHeight + dp(12f)
+            if (delegate.getRecordControlsAnchor(anchorLoc)) {
+                val lockCx = anchorLoc[0]
+                val lockCy = anchorLoc[1]
+                getLocationInWindow(anchorLoc)
+                val localLockCx = lockCx - anchorLoc[0]
+                val localLockCy = lockCy - anchorLoc[1]
+                val (tx, ty) = computeRightVerticalButtonsTranslation(
+                    localLockCx = localLockCx,
+                    localLockCy = localLockCy,
+                    buttonsHeightPx = buttonsHeight,
+                    islandPx = dp(ISLAND.toFloat()),
+                    islandPadPx = dp(3f),
+                    vmRowGapPx = dp(VM_ROW_GAP.toFloat()),
+                    viewOnceClearancePx = dp(VIEW_ONCE_CLEARANCE.toFloat()),
+                    minY = minY,
+                )
+                buttonsLayout.translationX = tx
+                buttonsLayout.translationY = ty
+            } else if (measuredWidth > 0 && measuredHeight > 0) {
+                buttonsLayout.translationX = (measuredWidth - dp((ISLAND + 3 + 16).toFloat())).toFloat()
+                val fallbackBottom = measuredHeight - paddingBottom - dp(220f)
+                buttonsLayout.translationY = max(minY, fallbackBottom - buttonsHeight).toFloat()
+            }
+            return
+        }
         if (delegate.getRecordControlsAnchor(anchorLoc)) {
             val lockCy = anchorLoc[1]
             getLocationInWindow(anchorLoc)
@@ -1095,11 +1118,21 @@ class EasygramInstantCameraView(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (roundVideoSession.shouldInterceptTouch(ev, isRecording, cameraContainer)) {
+        if (!hitsButtonsLayout(ev.x, ev.y) &&
+            roundVideoSession.shouldInterceptTouch(ev, isRecording, cameraContainer)
+        ) {
             parent?.requestDisallowInterceptTouchEvent(true)
             return true
         }
         return super.onInterceptTouchEvent(ev)
+    }
+
+    private fun hitsButtonsLayout(x: Float, y: Float): Boolean {
+        if (buttonsLayout.visibility != VISIBLE || buttonsLayout.alpha <= 0.01f) return false
+        val left = buttonsLayout.x
+        val top = buttonsLayout.y
+        return x >= left && x <= left + buttonsLayout.width &&
+            y >= top && y <= top + buttonsLayout.height
     }
 
     private fun isInRightControlsColumn(x: Float, y: Float): Boolean {
@@ -1607,8 +1640,33 @@ class EasygramInstantCameraView(
         private const val TRIM_LOOP_CHECK_INTERVAL_MS = 33L
         private const val ISLAND = 44
         private const val ROW_GAP = 20
+        private const val VM_ROW_GAP = 16
+        private const val VERTICAL_BUTTON_GAP = 16
+        private const val VIEW_ONCE_CLEARANCE = 20
         private const val CONTAINER_INSET = 32
         private const val CONTROLS_ROOM = 250
+
+        /**
+         * Computes `(translationX, translationY)` for the vertical camera-controls column
+         * aligned horizontally with Telegram's right-side lock/view-once column ([localLockCx])
+         * and stacked above the view-once button with [viewOnceClearancePx] visual clearance.
+         */
+        internal fun computeRightVerticalButtonsTranslation(
+            localLockCx: Int,
+            localLockCy: Int,
+            buttonsHeightPx: Int,
+            islandPx: Int,
+            islandPadPx: Int,
+            vmRowGapPx: Int,
+            viewOnceClearancePx: Int,
+            minY: Int,
+        ): Pair<Float, Float> {
+            val tx = (localLockCx - islandPx / 2f - islandPadPx).toFloat()
+            val viewOnceTop = localLockCy - islandPx / 2f - vmRowGapPx - islandPx
+            val rawY = viewOnceTop - viewOnceClearancePx + islandPadPx - buttonsHeightPx
+            val ty = max(minY.toFloat(), rawY)
+            return tx to ty
+        }
         private const val VM_COLUMN_SHIFT = 12
     }
 }
