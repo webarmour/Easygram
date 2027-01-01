@@ -42,7 +42,7 @@ import java.util.ArrayList;
  */
 public final class ChatAutoplayCaptions {
 
-    private static final int MAX_ACTIVE = 2;
+    private static final int MAX_ACTIVE = 1;
     private static final int LINES = 2;
     private static final float TEXT_DP = 12.5f;
     private static final long STALE_MS = 1500;
@@ -203,11 +203,14 @@ public final class ChatAutoplayCaptions {
             if (cell != null) unbind(cell);
             return;
         }
+        if (!VideoPlayerCaptions.isChatAutoplayWanted()) {
+            unbind(cell);
+            return;
+        }
         final long now = SystemClock.uptimeMillis();
         final int maxActive = maxActiveForDevice();
         if (maxActive <= 0
             || isPowerSaveMode(now)
-            || !VideoPlayerCaptions.isChatAutoplayWanted()
             || !DictationAsr.isLocalTranscriptionAvailable(account)
             || !DictationAsr.anyDownloaded()
             || photoImage.getImageWidth() < dp(140)

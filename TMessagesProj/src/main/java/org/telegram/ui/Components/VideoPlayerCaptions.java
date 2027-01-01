@@ -61,6 +61,7 @@ public class VideoPlayerCaptions {
 
     private static final String PREF = "asr_video_captions";
     private static final String PREF_EXPLICIT = "asr_video_captions_explicit";
+    private static final String PREF_CHAT_AUTOPLAY = "asr_chat_autoplay_captions";
     private static final float TEXT_DP = 16;
     private static final int LINES = 2; // of one caption
     private static final float MAX_LINE_DP = 460; // a wide screen (unfolded, landscape): lines still read at a glance
@@ -69,26 +70,38 @@ public class VideoPlayerCaptions {
     // in the player enables live captions there too unless the user explicitly turned captions off in the player.
     private static final java.util.LinkedHashSet<String> AUTOPLAY_SHOWN = new java.util.LinkedHashSet<>();
 
-    /** The user wants captions on videos in the player (default Off until toggled On). */
+    /** The user wants captions on videos in the full-screen player (default Off until toggled On). */
     public static boolean isWanted() {
         return MessagesController.getGlobalMainSettings().getBoolean(PREF, false);
     }
 
-    /** Auto-playing videos in chat bubbles show live captions by default until the user explicitly turns them Off in the player. */
+    /** Auto-playing videos in chat bubbles only show live captions when explicitly enabled (default Off). */
     public static boolean isChatAutoplayWanted() {
-        final android.content.SharedPreferences prefs = MessagesController.getGlobalMainSettings();
-        return !prefs.getBoolean(PREF_EXPLICIT, false) || prefs.getBoolean(PREF, false);
+        return MessagesController.getGlobalMainSettings().getBoolean(PREF_CHAT_AUTOPLAY, false);
     }
 
-    private static void setWanted(boolean wanted) {
+    public static void setFullscreenWanted(boolean wanted) {
         MessagesController.getGlobalMainSettings().edit()
             .putBoolean(PREF, wanted)
             .putBoolean(PREF_EXPLICIT, true)
             .apply();
         if (!wanted) {
             AUTOPLAY_SHOWN.clear();
+        }
+    }
+
+    public static void setChatAutoplayWanted(boolean wanted) {
+        MessagesController.getGlobalMainSettings().edit()
+            .putBoolean(PREF_CHAT_AUTOPLAY, wanted)
+            .apply();
+        if (!wanted) {
+            AUTOPLAY_SHOWN.clear();
             ChatAutoplayCaptions.stopAll();
         }
+    }
+
+    private static void setWanted(boolean wanted) {
+        setFullscreenWanted(wanted);
     }
 
     private static String autoplayKey(int account, MessageObject message) {

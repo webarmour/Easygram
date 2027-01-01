@@ -521,7 +521,10 @@ public final class DictationAsr {
         changed();
     }
 
+    private static volatile Boolean cachedAnyDownloaded;
+
     private static void changed() {
+        cachedAnyDownloaded = null;
         AndroidUtilities.runOnUIThread(() -> {
             for (Runnable r : new ArrayList<>(listeners)) r.run();
         });
@@ -620,10 +623,17 @@ public final class DictationAsr {
     }
 
     public static boolean anyDownloaded() {
+        final Boolean cached = cachedAnyDownloaded;
+        if (cached != null) return cached;
+        boolean result = false;
         for (Model m : models()) {
-            if (isDownloaded(m)) return true;
+            if (isDownloaded(m)) {
+                result = true;
+                break;
+            }
         }
-        return false;
+        cachedAnyDownloaded = result;
+        return result;
     }
 
     public static boolean anyManualDownloaded() {
@@ -2398,8 +2408,15 @@ public final class DictationAsr {
      *  ({@link #acquireParagraphs}); else (a story's captions) the plain model. Streams {@code prefix} (if any) followed
      *  by {@code stream} (if any) in 5 s chunks, draining words after each push and always closing {@code stream}. */
     private static void transcribeStream(ArrayList<float[]> prefix, AudioSource stream, Route route, Context context, FileListener listener, boolean[] cancelled, boolean paragraphs) {
-        if (paragraphs) org.telegram.ui.Components.ChatAutoplayCaptions.setForegroundTranscribing(true);
-        pinToFastCores();
+        if (paragraphs) {
+            org.telegram.ui.Components.ChatAutoplayCaptions.setForegroundTranscribing(true);
+            pinToFastCores();
+        } else {
+            // easygram: background video/autoplay captions must not steal big CPU cores from UI/typing.
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            } catch (Throwable ignore) {}
+        }
         final Model model = route.model;
         final long m = paragraphs ? acquireParagraphs(model) : acquire(model);
         final long t0 = SystemClock.elapsedRealtime();

@@ -602,4 +602,8 @@
     <string name="EasygramNetworkLoginPromptTitle">Connection is taking too long</string>
     <string name="EasygramNetworkLoginPromptMessage">Unable to reach Telegram directly. Connect using easygram network? Sign-in and text messages are free.</string>
     <string name="EasygramNetworkLoginPromptEnable">Enable</string>
+    <string name="EasygramVideoCaptionsHeader">Video captions</string>
+    <string name="EasygramVideoCaptionsFullscreen">Captions in video player</string>
+    <string name="EasygramVideoCaptionsChatAutoplay">Captions on chat autoplay</string>
+    <string name="EasygramVideoCaptionsInfo">Generate on-device subtitles using downloaded Telegram speech models. Disabled by default to save battery and keep chats smooth; chat autoplay captions run at background priority.</string>
 </resources>

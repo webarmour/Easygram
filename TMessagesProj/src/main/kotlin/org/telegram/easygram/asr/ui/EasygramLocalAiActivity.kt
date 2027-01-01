@@ -36,6 +36,7 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RecyclerListView
+import org.telegram.ui.Components.VideoPlayerCaptions
 import org.telegram.ui.Dictation.DictationAsr
 
 /**
@@ -61,6 +62,10 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
     private var voiceInfoRow = 0
     private var paragraphsRow = 0
     private var paragraphsInfoRow = 0
+    private var captionsHeaderRow = 0
+    private var videoCaptionsRow = 0
+    private var chatAutoplayCaptionsRow = 0
+    private var captionsInfoRow = 0
     private var storageHeaderRow = 0
     private var storageRow = 0
     private var deleteAllRow = 0
@@ -74,6 +79,10 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         voiceInfoRow = rowCount++
         paragraphsRow = rowCount++
         paragraphsInfoRow = rowCount++
+        captionsHeaderRow = rowCount++
+        videoCaptionsRow = rowCount++
+        chatAutoplayCaptionsRow = rowCount++
+        captionsInfoRow = rowCount++
         storageHeaderRow = rowCount++
         storageRow = rowCount++
         deleteAllRow = rowCount++
@@ -155,6 +164,16 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                     DictationAsr.setParagraphs(enabled)
                     (view as? TextCheckCell)?.setChecked(enabled)
                 }
+                videoCaptionsRow -> {
+                    val enabled = !VideoPlayerCaptions.isWanted()
+                    VideoPlayerCaptions.setFullscreenWanted(enabled)
+                    (view as? TextCheckCell)?.setChecked(enabled)
+                }
+                chatAutoplayCaptionsRow -> {
+                    val enabled = !VideoPlayerCaptions.isChatAutoplayWanted()
+                    VideoPlayerCaptions.setChatAutoplayWanted(enabled)
+                    (view as? TextCheckCell)?.setChecked(enabled)
+                }
                 deleteAllRow -> {
                     val totalUsed = EasygramAsrModelManager.getUsedSpace() + DictationAsr.getUsedSpace()
                     if (totalUsed == 0L) {
@@ -190,17 +209,22 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
 
         override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean {
             val position = holder.adapterPosition
-            return position == voiceRow || position == dictationRow || position == paragraphsRow || position == deleteAllRow
+            return position == voiceRow ||
+                position == dictationRow ||
+                position == paragraphsRow ||
+                position == videoCaptionsRow ||
+                position == chatAutoplayCaptionsRow ||
+                position == deleteAllRow
         }
 
         override fun getItemCount(): Int = rowCount
 
         override fun getItemViewType(position: Int): Int {
-            if (position == voiceHeaderRow || position == storageHeaderRow) return TYPE_HEADER
+            if (position == voiceHeaderRow || position == captionsHeaderRow || position == storageHeaderRow) return TYPE_HEADER
             if (position == voiceRow || position == dictationRow) return TYPE_FEATURE
-            if (position == paragraphsRow) return TYPE_CHECK
+            if (position == paragraphsRow || position == videoCaptionsRow || position == chatAutoplayCaptionsRow) return TYPE_CHECK
             if (position == storageRow || position == deleteAllRow) return TYPE_SETTING
-            if (position == voiceInfoRow || position == paragraphsInfoRow || position == storageInfoRow) return TYPE_INFO
+            if (position == voiceInfoRow || position == paragraphsInfoRow || position == captionsInfoRow || position == storageInfoRow) return TYPE_INFO
             return TYPE_SHADOW
         }
 
@@ -226,11 +250,12 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (holder.itemViewType) {
                 TYPE_HEADER -> {
-                    (holder.itemView as HeaderCell).setText(
-                        LocaleController.getString(
-                            if (position == voiceHeaderRow) R.string.EasygramLocalAiVoiceHeader else R.string.EasygramLocalAiStorageHeader,
-                        ),
-                    )
+                    val headerRes = when (position) {
+                        voiceHeaderRow -> R.string.EasygramLocalAiVoiceHeader
+                        captionsHeaderRow -> R.string.EasygramVideoCaptionsHeader
+                        else -> R.string.EasygramLocalAiStorageHeader
+                    }
+                    (holder.itemView as HeaderCell).setText(LocaleController.getString(headerRes))
                 }
                 TYPE_FEATURE -> {
                     val cell = holder.itemView as TextCell
@@ -247,11 +272,24 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                     cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText)
                 }
                 TYPE_CHECK -> {
-                    (holder.itemView as TextCheckCell).setTextAndCheck(
-                        LocaleController.getString(R.string.EasygramAsrParagraphs),
-                        DictationAsr.isParagraphs(),
-                        false,
-                    )
+                    val cell = holder.itemView as TextCheckCell
+                    when (position) {
+                        paragraphsRow -> cell.setTextAndCheck(
+                            LocaleController.getString(R.string.EasygramAsrParagraphs),
+                            DictationAsr.isParagraphs(),
+                            false,
+                        )
+                        videoCaptionsRow -> cell.setTextAndCheck(
+                            LocaleController.getString(R.string.EasygramVideoCaptionsFullscreen),
+                            VideoPlayerCaptions.isWanted(),
+                            true,
+                        )
+                        chatAutoplayCaptionsRow -> cell.setTextAndCheck(
+                            LocaleController.getString(R.string.EasygramVideoCaptionsChatAutoplay),
+                            VideoPlayerCaptions.isChatAutoplayWanted(),
+                            false,
+                        )
+                    }
                 }
                 TYPE_SETTING -> {
                     val cell = holder.itemView as TextSettingsCell
@@ -271,6 +309,7 @@ class EasygramLocalAiActivity : BaseFragment(), EasygramAsrModelManager.Listener
                     val resId = when (position) {
                         voiceInfoRow -> R.string.EasygramLocalAiVoiceInfo
                         paragraphsInfoRow -> R.string.EasygramAsrParagraphsInfo
+                        captionsInfoRow -> R.string.EasygramVideoCaptionsInfo
                         else -> R.string.EasygramLocalAiStorageInfo
                     }
                     (holder.itemView as TextInfoPrivacyCell).setText(LocaleController.getString(resId))

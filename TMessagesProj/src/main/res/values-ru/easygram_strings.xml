@@ -602,4 +602,8 @@
     <string name="EasygramNetworkLoginPromptTitle">Долгое подключение</string>
     <string name="EasygramNetworkLoginPromptMessage">Не удаётся подключиться к Telegram напрямую. Попробовать войти через сеть easygram? Вход и сообщения бесплатны.</string>
     <string name="EasygramNetworkLoginPromptEnable">Включить</string>
+    <string name="EasygramVideoCaptionsHeader">Субтитры для видео</string>
+    <string name="EasygramVideoCaptionsFullscreen">Субтитры в видеоплеере</string>
+    <string name="EasygramVideoCaptionsChatAutoplay">Субтитры в автовоспроизведении в чате</string>
+    <string name="EasygramVideoCaptionsInfo">Генерация субтитров на устройстве с помощью скачанных моделей Telegram. По умолчанию отключено для экономии заряда и плавности чатов; субтитры в автовоспроизведении работают с фоновым приоритетом.</string>
 </resources>
