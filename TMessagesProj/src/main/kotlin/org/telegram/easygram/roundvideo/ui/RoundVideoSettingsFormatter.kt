@@ -902,6 +902,7 @@ internal object RoundVideoSettingsFormatter {
             }
         }
         edit.apply()
+        RoundVideoPreferences.invalidateRecordingModeCache()
     }
 
     fun selectedChoiceIndex(

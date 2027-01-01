@@ -711,5 +711,6 @@ object RoundVideoPreferenceSanitizer {
         if (p.getInt(RoundVideoPreferences.MAX_DURATION, RoundVideoPreferences.DEFAULT_MAX_DURATION_SECONDS) > maxAllowed) {
             p.edit().putInt(RoundVideoPreferences.MAX_DURATION, maxAllowed).apply()
         }
+        RoundVideoPreferences.invalidateRecordingModeCache()
     }
 }

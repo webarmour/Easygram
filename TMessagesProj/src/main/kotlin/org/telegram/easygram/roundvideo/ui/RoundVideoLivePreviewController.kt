@@ -107,26 +107,37 @@ internal class RoundVideoLivePreviewController(
             ),
         )
 
+        var initializing = true
         lateinit var created: VideoMessageRecorder
-        created = VideoMessageRecorder(
-            context = appContext,
-            mode = mode,
-            diagnosticsMode = DiagnosticsMode.Disabled,
-            onState = { uiState ->
-                mainHandler.post {
-                    if (recorder !== created) return@post
-                    handleRecorderState(uiState)
-                }
-            },
-        )
-        recorder = created
-        created.restoreLastCamera(initialRole)
-        textureView.surfaceTextureListener = this
-        if (textureView.isAvailable) {
-            attachPreview(textureView.surfaceTexture, textureView.width, textureView.height)
+        try {
+            created = VideoMessageRecorder(
+                context = appContext,
+                mode = mode,
+                diagnosticsMode = DiagnosticsMode.Disabled,
+                onState = { uiState ->
+                    if (!initializing && Looper.myLooper() == Looper.getMainLooper()) {
+                        if (recorder === created) {
+                            handleRecorderState(uiState)
+                        }
+                    } else {
+                        mainHandler.post {
+                            if (recorder !== created) return@post
+                            handleRecorderState(uiState)
+                        }
+                    }
+                },
+            )
+            recorder = created
+            created.restoreLastCamera(initialRole)
+            textureView.surfaceTextureListener = this
+            if (textureView.isAvailable) {
+                attachPreview(textureView.surfaceTexture, textureView.width, textureView.height)
+            }
+            created.setPermissionGranted(true)
+            created.onStart()
+        } finally {
+            initializing = false
         }
-        created.setPermissionGranted(true)
-        created.onStart()
         return true
     }
 

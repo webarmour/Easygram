@@ -84,6 +84,7 @@ object RoundVideoPresets {
             .putBoolean(RoundVideoPreferences.MODE, true)
             .putString(RoundVideoPreferences.SELECTED_PRESET, tier.storageValue)
             .apply()
+        RoundVideoPreferences.invalidateRecordingModeCache()
     }
 
     @JvmStatic

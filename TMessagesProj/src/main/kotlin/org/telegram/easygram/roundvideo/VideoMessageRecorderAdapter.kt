@@ -95,6 +95,7 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
     private var startedAt: Long = 0L
     private var stoppedDurationMs: Long = 0L
     private var resumingSegment: Boolean = false
+    private var sessionInitializing: Boolean = false
 
     // Coalesce touch events within one main-loop iteration. The recorder then
     // submits the latest zoom on its camera executor without a fixed delay.
@@ -162,19 +163,24 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
             outputFile = outputFile,
             maxFileSizeBytes = maxFileSizeBytes,
             onMaxFileSizeReached = if (maxFileSizeBytes > 0L) {
-                { onRecorderMaxFileSizeReached() }
+                { onRecorderMaxFileSizeReached(activeRecorder) }
             } else {
                 null
             },
         )
     }
 
-    private fun onRecorderMaxFileSizeReached() {
-        main.post {
-            if (recorder == null || !recordStarted || completion != Completion.NONE) return@post
+    private fun onRecorderMaxFileSizeReached(sourceRecorder: VideoMessageRecorder) {
+        val deliver = Runnable {
+            if (recorder !== sourceRecorder || !recordStarted || completion != Completion.NONE) return@Runnable
             Log.w(TAG, "Recorder reached maxFileSizeBytes -> notifying listener.onMaxFileSizeReached()")
             sessionMetrics?.onMaxFileSizeReached()
             listener.onMaxFileSizeReached()
+        }
+        if (!sessionInitializing && Looper.myLooper() == Looper.getMainLooper()) {
+            deliver.run()
+        } else {
+            main.post(deliver)
         }
     }
 
@@ -289,41 +295,68 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         } else {
             DiagnosticsMode.Disabled
         }
-        val activeRecorder = VideoMessageRecorder(
-            applicationContext,
-            recordingMode,
-            diagnosticsMode,
-            { state ->
-                main.post { onRecorderState(state) }
-            },
-            { result ->
-                val file = result.file
-                val csv = result.telemetryCsv
-                if (csv != null) {
-                    val diagnosticsDir = AndroidUtilities.getLogsDir()?.takeIf { it.isDirectory }
-                        ?: applicationContext.cacheDir
-                    RoundVideoTelemetryWriter.save(diagnosticsDir, csv)
+        sessionInitializing = true
+        try {
+            lateinit var activeRecorder: VideoMessageRecorder
+            activeRecorder = VideoMessageRecorder(
+                applicationContext,
+                recordingMode,
+                diagnosticsMode,
+                { state ->
+                    // VideoMessageRecorder already delivers onState on the main Looper. Dispatch
+                    // directly once startSession() setup finishes so cameraReady / isRecording do
+                    // not pay an extra Looper queue turn; fall back to main.post if ever invoked
+                    // off-main or re-entrantly during initialization.
+                    if (!sessionInitializing && Looper.myLooper() == Looper.getMainLooper()) {
+                        if (recorder === activeRecorder) {
+                            onRecorderState(state)
+                        }
+                    } else {
+                        main.post {
+                            if (recorder === activeRecorder) {
+                                onRecorderState(state)
+                            }
+                        }
+                    }
+                },
+                { result ->
+                    val file = result.file
+                    val csv = result.telemetryCsv
+                    if (csv != null) {
+                        val diagnosticsDir = AndroidUtilities.getLogsDir()?.takeIf { it.isDirectory }
+                            ?: applicationContext.cacheDir
+                        RoundVideoTelemetryWriter.save(diagnosticsDir, csv)
+                    }
+                    // onRecordingFinished is delivered on the AAR's recordingExecutor worker thread.
+                    main.post {
+                        if (recorder === activeRecorder) {
+                            onRecordingFinished(file)
+                        } else {
+                            file.delete()
+                        }
+                    }
                 }
-                main.post { onRecordingFinished(file) }
-            }
-        )
-        recorder = activeRecorder
+            )
+            recorder = activeRecorder
 
-        // The existing remember-camera setting is the only source of camera restoration.
-        // With it disabled, the recorder starts with its default front camera.
-        if (RoundVideoPreferences.rememberLastCamera(applicationContext)) {
-            val rear = RoundVideoPreferences.lastCameraWasRear(applicationContext)
-            Log.i(TAG, "Restoring last camera: rear=$rear")
-            activeRecorder.restoreLastCamera(if (rear) CameraRole.REAR_WIDE else CameraRole.FRONT)
+            // The existing remember-camera setting is the only source of camera restoration.
+            // With it disabled, the recorder starts with its default front camera.
+            if (RoundVideoPreferences.rememberLastCamera(applicationContext)) {
+                val rear = RoundVideoPreferences.lastCameraWasRear(applicationContext)
+                Log.i(TAG, "Restoring last camera: rear=$rear")
+                activeRecorder.restoreLastCamera(if (rear) CameraRole.REAR_WIDE else CameraRole.FRONT)
+            }
+            preview.surfaceTextureListener = this
+            Log.i(TAG, "preview.isAvailable()=${preview.isAvailable} w=${preview.width} h=${preview.height}")
+            if (preview.isAvailable) {
+                attachPreview(preview.surfaceTexture, preview.width, preview.height)
+            }
+            activeRecorder.setPermissionGranted(true) // actual permissions verified above
+            Log.i(TAG, "Calling recorder.onStart()")
+            activeRecorder.onStart()
+        } finally {
+            sessionInitializing = false
         }
-        preview.surfaceTextureListener = this
-        Log.i(TAG, "preview.isAvailable()=${preview.isAvailable} w=${preview.width} h=${preview.height}")
-        if (preview.isAvailable) {
-            attachPreview(preview.surfaceTexture, preview.width, preview.height)
-        }
-        activeRecorder.setPermissionGranted(true) // actual permissions verified above
-        Log.i(TAG, "Calling recorder.onStart()")
-        activeRecorder.onStart()
     }
 
     /**
@@ -622,10 +655,10 @@ class VideoMessageRecorderAdapter @JvmOverloads constructor(
         recordStarted = false
         val activeRecorder = recorder
         if (activeRecorder != null) {
+            recorder = null
             activeRecorder.detachPreview()
             activeRecorder.onStop()
             activeRecorder.close()
-            recorder = null
         }
         val activeSurface = surface
         if (activeSurface != null) {

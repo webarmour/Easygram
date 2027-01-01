@@ -9,10 +9,13 @@
 package org.telegram.easygram.roundvideo
 
 import android.content.SharedPreferences
+import io.github.webarmour.videomessagerecorder.RecordingMode
 import io.github.webarmour.videomessagerecorder.camera.VideoQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -581,6 +584,91 @@ class RoundVideoPreferenceSanitizerTest {
         assertFalse(manualFocusPrefs.getBoolean(RoundVideoPreferences.TAP_TO_FOCUS, true))
     }
 
+    @Test
+    fun resolveRecordingModeCached_cachesAcrossSessionsAndInvalidatesOnlyOnConfigChanges() {
+        val prefs = InMemorySharedPreferences()
+        RoundVideoPreferences.seedMissingDefaults(prefs)
+
+        var queryCalls = 0
+        val countingSupport = object : RoundVideoCameraSupportQuery {
+            private val delegate = FakeCameraSupportQuery(defaultOptionAvailable = true)
+            override fun optionAvailable(key: String, value: String): Boolean {
+                queryCalls++
+                return delegate.optionAvailable(key, value)
+            }
+            override fun rowAvailable(key: String): Boolean {
+                queryCalls++
+                return delegate.rowAvailable(key)
+            }
+            override fun firstSupported(key: String, fallback: String, vararg candidates: String): String =
+                delegate.firstSupported(key, fallback, *candidates)
+            override fun canHoldFps(fps: Int): Boolean = delegate.canHoldFps(fps)
+            override fun canOversampleSource(quality: String?, fps: Int): Boolean =
+                delegate.canOversampleSource(quality, fps)
+            override fun canPortraitBokeh(quality: String?, fps: Int): Boolean =
+                delegate.canPortraitBokeh(quality, fps)
+            override fun isPrewarmAvailable(): Boolean = delegate.isPrewarmAvailable()
+            override fun hasMultipleCameras(): Boolean = delegate.hasMultipleCameras()
+            override fun isFaceMeteringAvailable(): Boolean = delegate.isFaceMeteringAvailable()
+            override fun isFaceExposureAvailable(): Boolean = delegate.isFaceExposureAvailable()
+        }
+
+        val first = RoundVideoPreferences.resolveRecordingModeCached(prefs, countingSupport)
+        assertTrue(first is RecordingMode.Custom)
+        assertEquals(60, (first as RecordingMode.Custom).config.frameRate)
+        assertTrue(RoundVideoPreferences.isRecordingModeCached())
+        val callsAfterFirst = queryCalls
+        assertTrue(callsAfterFirst > 0)
+
+        // Repeated recording sessions hit the cache without re-running sanitizer/capability queries.
+        val second = RoundVideoPreferences.resolveRecordingModeCached(prefs, countingSupport)
+        assertSame(first, second)
+        assertEquals(callsAfterFirst, queryCalls)
+
+        // Runtime camera-role persistence and UI-only prefs must NOT evict the RecordingMode cache.
+        prefs.edit()
+            .putBoolean(RoundVideoPreferences.LAST_CAMERA_REAR, true)
+            .putBoolean(RoundVideoPreferences.RIGHT_VERTICAL_CONTROLS, true)
+            .putString(RoundVideoPreferences.SIZE_RISK_DISMISSED_FINGERPRINT, "fp_1")
+            .putStringSet(RoundVideoPreferences.COLLAPSED_SECTIONS, mutableSetOf("section_0"))
+            .apply()
+        assertTrue(RoundVideoPreferences.isRecordingModeCached())
+        val afterRuntimeWrites = RoundVideoPreferences.resolveRecordingModeCached(prefs, countingSupport)
+        assertSame(first, afterRuntimeWrites)
+        assertEquals(callsAfterFirst, queryCalls)
+
+        // Changing a recording preference invalidates immediately via OnSharedPreferenceChangeListener.
+        prefs.edit().putInt(RoundVideoPreferences.FPS, 30).apply()
+        assertFalse(RoundVideoPreferences.isRecordingModeCached())
+        val updatedFps = RoundVideoPreferences.resolveRecordingModeCached(prefs, countingSupport)
+        assertNotSame(first, updatedFps)
+        assertEquals(30, (updatedFps as RecordingMode.Custom).config.frameRate)
+        assertFalse(updatedFps.config.preview30FpsDuringRecording)
+
+        // Toggling preview_30_fps invalidates and updates the resolved config.
+        prefs.edit().putBoolean(RoundVideoPreferences.PREVIEW_30_FPS, true).apply()
+        assertFalse(RoundVideoPreferences.isRecordingModeCached())
+        val with30Preview = RoundVideoPreferences.resolveRecordingModeCached(prefs, countingSupport) as RecordingMode.Custom
+        assertTrue(with30Preview.config.preview30FpsDuringRecording)
+
+        // Selecting a preset invalidates and switches to the preset config.
+        RoundVideoPresets.selectPreset(prefs, RoundVideoDeviceTier.BUDGET)
+        assertFalse(RoundVideoPreferences.isRecordingModeCached())
+        val budgetPreset = RoundVideoPreferences.resolveRecordingModeCached(prefs, countingSupport) as RecordingMode.Custom
+        assertEquals(VideoQuality.HIGH, budgetPreset.config.quality)
+        assertTrue(budgetPreset.config.preview30FpsDuringRecording)
+
+        // Switching to Automatic mode invalidates and returns RecordingMode.Auto.
+        prefs.edit().putBoolean(RoundVideoPreferences.MODE, false).remove(RoundVideoPreferences.SELECTED_PRESET).apply()
+        assertFalse(RoundVideoPreferences.isRecordingModeCached())
+        assertSame(RecordingMode.Auto, RoundVideoPreferences.resolveRecordingModeCached(prefs, countingSupport))
+
+        // Full reset via clear() (null key notification) invalidates the cache cleanly.
+        assertTrue(RoundVideoPreferences.isRecordingModeCached())
+        prefs.edit().clear().apply()
+        assertFalse(RoundVideoPreferences.isRecordingModeCached())
+    }
+
     private class FakeCameraSupportQuery(
         private val supportedOptions: Map<String, Set<String>> = emptyMap(),
         private val unavailableRows: Set<String> = emptySet(),
@@ -618,6 +706,7 @@ class RoundVideoPreferenceSanitizerTest {
 
     private class InMemorySharedPreferences : SharedPreferences {
         private val data = LinkedHashMap<String, Any?>()
+        private val listeners = LinkedHashSet<SharedPreferences.OnSharedPreferenceChangeListener>()
 
         override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
         override fun getString(key: String, defValue: String?): String? =
@@ -635,8 +724,12 @@ class RoundVideoPreferenceSanitizerTest {
             if (data.containsKey(key)) data[key] as Boolean else defValue
         override fun contains(key: String): Boolean = data.containsKey(key)
         override fun edit(): SharedPreferences.Editor = EditorImpl()
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {
+            if (listener != null) listeners.add(listener)
+        }
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {
+            if (listener != null) listeners.remove(listener)
+        }
 
         private inner class EditorImpl : SharedPreferences.Editor {
             private val updates = LinkedHashMap<String, Any?>()
@@ -656,9 +749,33 @@ class RoundVideoPreferenceSanitizerTest {
                 return true
             }
             override fun apply() {
-                if (clearAll) data.clear()
-                for (key in removals) data.remove(key)
-                data.putAll(updates)
+                val changedKeys = ArrayList<String?>()
+                if (clearAll) {
+                    data.clear()
+                    changedKeys.add(null)
+                }
+                for (key in removals) {
+                    if (data.containsKey(key)) {
+                        data.remove(key)
+                        changedKeys.add(key)
+                    }
+                }
+                for ((key, value) in updates) {
+                    val hadKey = data.containsKey(key)
+                    val oldVal = data[key]
+                    if (!hadKey || oldVal != value) {
+                        data[key] = value
+                        changedKeys.add(key)
+                    }
+                }
+                if (changedKeys.isNotEmpty() && listeners.isNotEmpty()) {
+                    val snapshot = listeners.toList()
+                    for (changedKey in changedKeys) {
+                        for (listener in snapshot) {
+                            listener.onSharedPreferenceChanged(this@InMemorySharedPreferences, changedKey)
+                        }
+                    }
+                }
             }
         }
     }

@@ -648,6 +648,7 @@ object RoundVideoSettingsCodec {
             item.spec.writeToEditor(editor, valueToWrite)
         }
         editor.apply()
+        RoundVideoPreferences.invalidateRecordingModeCache()
 
         if (support != null) {
             RoundVideoPreferenceSanitizer.sanitizePreferences(prefs, support)

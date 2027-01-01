@@ -612,14 +612,20 @@ class RoundVideoCameraSupport(context: Context) : RoundVideoCameraSupportQuery {
             }
         }
 
-        /** Asynchronously prewarms the process-cached capability snapshot off the UI thread. */
+        /**
+         * Asynchronously prewarms the process-cached capability snapshot and resolved
+         * [RoundVideoPreferences.recordingMode] off the UI thread.
+         */
         @JvmStatic
         fun prewarm(context: Context) {
-            if (cachedInstance != null || !prewarming.compareAndSet(false, true)) return
+            val needSupport = cachedInstance == null
+            val needMode = !RoundVideoPreferences.isRecordingModeCached()
+            if ((!needSupport && !needMode) || !prewarming.compareAndSet(false, true)) return
             val appContext = context.applicationContext ?: context
             Thread({
                 try {
                     get(appContext)
+                    RoundVideoPreferences.recordingMode(appContext)
                 } catch (_: Throwable) {
                 } finally {
                     prewarming.set(false)

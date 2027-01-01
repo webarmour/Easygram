@@ -35,6 +35,7 @@ import io.github.webarmour.videomessagerecorder.camera.VideoBitrateModeSetting
 import io.github.webarmour.videomessagerecorder.camera.VideoQuality
 import org.telegram.messenger.BuildVars
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.min
 
@@ -164,6 +165,57 @@ object RoundVideoPreferences {
     @JvmField val DEFAULT_VIDEO_BITRATE_MODE: VideoBitrateModeSetting = VideoBitrateModeSetting.VBR
     @JvmField val DEFAULT_AUDIO_SOURCE: AudioSourceSetting = AudioSourceSetting.MIC
 
+    private val modeCacheLock = Any()
+    private val modeCacheGeneration = AtomicLong(0L)
+    @Volatile private var observedPrefs: SharedPreferences? = null
+    @Volatile private var observedSupport: RoundVideoCameraSupportQuery? = null
+    @Volatile private var cachedRecordingMode: RecordingMode? = null
+
+    // Held as a strong field reference because SharedPreferences stores listeners in a WeakHashMap.
+    private val prefChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || !isNonRecordingModeKey(key)) {
+            invalidateRecordingModeCache()
+        }
+    }
+
+    /**
+     * Keys written outside recording configuration (for example [LAST_CAMERA_REAR] updated on
+     * every recording session, or settings-UI layout state) that never affect [recordingMode].
+     */
+    internal fun isNonRecordingModeKey(key: String): Boolean =
+        key == LAST_CAMERA_REAR ||
+            key == COLLAPSED_SECTIONS ||
+            key == SIZE_RISK_DISMISSED_FINGERPRINT ||
+            key == RIGHT_VERTICAL_CONTROLS ||
+            key == LIVE_PREVIEW
+
+    @JvmStatic
+    fun invalidateRecordingModeCache() {
+        modeCacheGeneration.incrementAndGet()
+        cachedRecordingMode = null
+    }
+
+    @JvmStatic
+    fun isRecordingModeCached(): Boolean = cachedRecordingMode != null
+
+    private fun bindCacheObserver(p: SharedPreferences, support: RoundVideoCameraSupportQuery) {
+        if (observedPrefs === p && observedSupport === support) return
+        synchronized(modeCacheLock) {
+            if (observedPrefs !== p) {
+                observedPrefs?.unregisterOnSharedPreferenceChangeListener(prefChangeListener)
+                p.registerOnSharedPreferenceChangeListener(prefChangeListener)
+                observedPrefs = p
+                modeCacheGeneration.incrementAndGet()
+                cachedRecordingMode = null
+            }
+            if (observedSupport !== support) {
+                observedSupport = support
+                modeCacheGeneration.incrementAndGet()
+                cachedRecordingMode = null
+            }
+        }
+    }
+
     @JvmStatic
     fun isAutomatic(context: Context): Boolean = !prefs(context).getBoolean(MODE, DEFAULT_MANUAL_MODE)
 
@@ -249,29 +301,79 @@ object RoundVideoPreferences {
     fun recordingMode(context: Context): RecordingMode {
         val support = RoundVideoCameraSupport.get(context)
         val p = prefs(context)
-        sanitizePreferences(context, support)
+        return resolveRecordingModeCached(
+            p = p,
+            support = support.asQuery(),
+            logDiagnostics = true,
+            contextForLogs = context,
+        )
+    }
+
+    internal fun resolveRecordingModeCached(
+        p: SharedPreferences,
+        support: RoundVideoCameraSupportQuery,
+        logDiagnostics: Boolean = false,
+        contextForLogs: Context? = null,
+    ): RecordingMode {
+        bindCacheObserver(p, support)
+        cachedRecordingMode?.let { cached ->
+            if (logDiagnostics && BuildVars.LOGS_ENABLED) {
+                Log.i("RoundVideoDiag", "recordingMode (cached)=$cached")
+            }
+            return cached
+        }
+
+        // Sanitize before snapshotting modeCacheGeneration so any clamping edits complete first,
+        // while any concurrent external preference change during construction invalidates caching.
+        RoundVideoPreferenceSanitizer.sanitizePreferences(p, support)
+        val generationSnapshot = modeCacheGeneration.get()
+        val built = buildRecordingModeFromSanitizedPrefs(
+            p = p,
+            support = support,
+            logDiagnostics = logDiagnostics,
+            contextForLogs = contextForLogs,
+        )
+        synchronized(modeCacheLock) {
+            if (observedPrefs === p &&
+                observedSupport === support &&
+                modeCacheGeneration.get() == generationSnapshot
+            ) {
+                cachedRecordingMode = built
+            }
+        }
+        return built
+    }
+
+    private fun buildRecordingModeFromSanitizedPrefs(
+        p: SharedPreferences,
+        support: RoundVideoCameraSupportQuery,
+        logDiagnostics: Boolean,
+        contextForLogs: Context?,
+    ): RecordingMode {
         val manualMode = p.getBoolean(MODE, DEFAULT_MANUAL_MODE)
         val activePreset = RoundVideoPresets.activePreset(p)
-        if (BuildVars.LOGS_ENABLED) {
+        if (logDiagnostics && BuildVars.LOGS_ENABLED) {
+            val delayLog = contextForLogs?.let { recordingStartDelayMs(it) } ?: -1L
+            val maxDurLog = contextForLogs?.let { maxRecordingDurationSeconds(it) } ?: maxAllowedDurationSeconds(p)
             Log.i(
                 "RoundVideoDiag",
                 "prefs dump: mode(manual)=$manualMode preset=$activePreset" +
                     " allPrefs=${p.all}" +
-                    " startDelayMs=${recordingStartDelayMs(context)}" +
-                    " maxDurationSec=${maxRecordingDurationSeconds(context)}",
+                    " startDelayMs=$delayLog" +
+                    " maxDurationSec=$maxDurLog",
             )
         }
         if (!manualMode) {
-            if (BuildVars.LOGS_ENABLED) {
+            if (logDiagnostics && BuildVars.LOGS_ENABLED) {
                 val autoCfg = RecordingMode.Auto.preferredConfig
                 Log.i("RoundVideoDiag", "recordingMode=AUTO preferredConfig=$autoCfg")
             }
             return RecordingMode.Auto
         }
         if (activePreset != null) {
-            val presetCfg = RoundVideoPresets.presetConfigForDevice(activePreset, support.asQuery())
+            val presetCfg = RoundVideoPresets.presetConfigForDevice(activePreset, support)
                 .copy(preview30FpsDuringRecording = p.getBoolean(PREVIEW_30_FPS, DEFAULT_PREVIEW_30_FPS))
-            if (BuildVars.LOGS_ENABLED) {
+            if (logDiagnostics && BuildVars.LOGS_ENABLED) {
                 Log.i("RoundVideoDiag", "recordingMode=PRESET($activePreset) config=$presetCfg")
             }
             return RecordingMode.Custom(presetCfg)
@@ -280,10 +382,11 @@ object RoundVideoPreferences {
         val d = RecordingConfig()
         val storedQuality = p.getString(QUALITY, DEFAULT_QUALITY)
         val rawQuality = resolveVideoQuality(storedQuality)
+        val rawSidePx = videoQualitySidePx(rawQuality)
         val quality = capQualityForTelegramRoundVideo(
             rawQuality,
-            rawQuality.outputSize.width,
-            rawQuality.outputSize.height,
+            rawSidePx,
+            rawSidePx,
         )
         val aePriority = fromPref(p, AE_PRIORITY, AePrioritySetting::class.java, DEFAULT_AE_PRIORITY)
         val antibanding = fromPref(p, ANTIBANDING, AntibandingSetting::class.java, DEFAULT_ANTIBANDING)
@@ -364,7 +467,7 @@ object RoundVideoPreferences {
             focus != FocusSetting.MANUAL &&
             support.rowAvailable(TAP_TO_FOCUS)
 
-        if (BuildVars.LOGS_ENABLED) {
+        if (logDiagnostics && BuildVars.LOGS_ENABLED) {
             Log.i(
                 "RoundVideoDiag",
                 "recordingMode=CUSTOM check vs hardware:" +
@@ -449,7 +552,7 @@ object RoundVideoPreferences {
             tapToFocusEnabled = tapToFocusEnabled,
             preview30FpsDuringRecording = p.getBoolean(PREVIEW_30_FPS, DEFAULT_PREVIEW_30_FPS),
         )
-        if (BuildVars.LOGS_ENABLED) {
+        if (logDiagnostics && BuildVars.LOGS_ENABLED) {
             Log.i("RoundVideoDiag", "Built RecordingConfig=$customConfig")
         }
         return RecordingMode.Custom(customConfig)
@@ -517,6 +620,7 @@ object RoundVideoPreferences {
         if (!p.contains(TORCH_ENABLED)) e.putBoolean(TORCH_ENABLED, DEFAULT_TORCH_ENABLED)
         if (!p.contains(TAP_TO_FOCUS)) e.putBoolean(TAP_TO_FOCUS, DEFAULT_TAP_TO_FOCUS)
         e.putBoolean(KEY_DEFAULTS_INITIALIZED, true).apply()
+        invalidateRecordingModeCache()
     }
 
     internal fun isThirtySecondProfile(p: SharedPreferences): Boolean {
@@ -576,6 +680,17 @@ object RoundVideoPreferences {
         "MEDIUM" -> VideoQuality.IPHONE_LIKE
         "MAX" -> VideoQuality.TELEGRAM_NOTE_MAX
         else -> safeEnum(VideoQuality::class.java, storedQuality, VideoQuality.TELEGRAM_NOTE_MAX)
+    }
+
+    internal fun videoQualitySidePx(quality: VideoQuality): Int = when (quality) {
+        VideoQuality.COMPACT -> 320
+        VideoQuality.TELEGRAM -> 384
+        VideoQuality.IPHONE_LIKE -> 400
+        VideoQuality.HIGH -> 480
+        VideoQuality.TELEGRAM_NOTE_MAX -> 640
+        VideoQuality.HD -> 720
+        VideoQuality.FULL_HD -> 1080
+        VideoQuality.QHD -> 1440
     }
 
     // Telegram MessageObject.isRoundVideoDocument rejects w/h > 1280.

@@ -71,8 +71,6 @@ import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorPro
 import org.telegram.ui.Components.voip.CellFlickerDrawable
 import org.telegram.ui.Stories.recorder.FlashViews
 import java.io.File
-import java.util.Timer
-import java.util.TimerTask
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -123,7 +121,22 @@ class EasygramInstantCameraView(
     private var textureView: TextureView? = null
     private var previewPlayerTextureView: TextureView? = null
     private var videoPlayer: VideoPlayer? = null
-    private var progressTimer: Timer? = null
+    private var trimWatchActive: Boolean = false
+    private val trimLoopCheckRunnable = object : Runnable {
+        override fun run() {
+            if (!trimWatchActive) return
+            val player = videoPlayer
+            val info = videoEditedInfo
+            if (player == null || info == null || info.endTime <= 0L || !player.isPlaying) {
+                trimWatchActive = false
+                return
+            }
+            if (player.currentPosition >= info.endTime) {
+                player.seekTo(if (info.startTime > 0L) info.startTime else 0L)
+            }
+            AndroidUtilities.runOnUIThread(this, TRIM_LOOP_CHECK_INTERVAL_MS)
+        }
+    }
     private var visibilityAnimator: AnimatorSet? = null
     private var previewTransitionAnimator: AnimatorSet? = null
     private var arcRevealAnimator: ValueAnimator? = null
@@ -888,24 +901,19 @@ class EasygramInstantCameraView(
 
     private fun startProgressTimer() {
         stopProgressTimer()
-        val timer = Timer()
-        progressTimer = timer
-        timer.schedule(object : TimerTask() {
-            override fun run() {
-                AndroidUtilities.runOnUIThread {
-                    val player = videoPlayer ?: return@runOnUIThread
-                    val info = videoEditedInfo ?: return@runOnUIThread
-                    if (info.endTime > 0 && player.currentPosition >= info.endTime) {
-                        player.seekTo(if (info.startTime > 0) info.startTime else 0L)
-                    }
-                }
-            }
-        }, 0L, 17L)
+        val info = videoEditedInfo ?: return
+        // Untrimmed paused round videos always have endTime == -1 and loop natively via
+        // ExoPlayer.STATE_ENDED in onStateChanged; only schedule periodic trim checks when
+        // the user actually dragged the right trim handle (endTime > 0).
+        if (info.endTime <= 0L || videoPlayer == null) return
+        trimWatchActive = true
+        AndroidUtilities.runOnUIThread(trimLoopCheckRunnable, TRIM_LOOP_CHECK_INTERVAL_MS)
     }
 
     private fun stopProgressTimer() {
-        progressTimer?.cancel()
-        progressTimer = null
+        if (!trimWatchActive) return
+        trimWatchActive = false
+        AndroidUtilities.cancelRunOnUIThread(trimLoopCheckRunnable)
     }
 
     private fun releasePreviewPlayerInternal() {
@@ -1063,6 +1071,7 @@ class EasygramInstantCameraView(
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         if (visibility != VISIBLE) {
+            stopProgressTimer()
             videoPlayer?.takeIf { it.isPlaying }?.pause()
             if (frontFlashing) {
                 frontFlashing = false
@@ -1452,8 +1461,8 @@ class EasygramInstantCameraView(
         val player = videoPlayer ?: return
         when (state) {
             0 -> {
-                startProgressTimer()
                 player.play()
+                startProgressTimer()
             }
             1 -> {
                 stopProgressTimer()
@@ -1595,6 +1604,7 @@ class EasygramInstantCameraView(
     companion object {
         private const val UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L
         private const val UI_FRAME_MIN_INTERVAL_NS = 32_000_000L
+        private const val TRIM_LOOP_CHECK_INTERVAL_MS = 33L
         private const val ISLAND = 44
         private const val ROW_GAP = 20
         private const val CONTAINER_INSET = 32

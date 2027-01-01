@@ -1208,6 +1208,7 @@ open class EasygramRoundVideoSettingsActivity : BaseFragment() {
         builder.setMessage(getString(R.string.RVResetInfo))
         builder.setPositiveButton(getString(R.string.RVResetAction)) { _, _ ->
             prefs().edit().clear().apply()
+            RoundVideoPreferences.invalidateRecordingModeCache()
             collapsedSections.clear()
             // Re-create defaults immediately and clamp them to hardware capabilities.
             val currentContext = parentActivity ?: return@setPositiveButton
