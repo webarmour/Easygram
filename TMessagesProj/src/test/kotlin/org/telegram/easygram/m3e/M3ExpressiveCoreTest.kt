@@ -83,6 +83,24 @@ class M3ExpressiveCoreTest {
         assertEquals(1f, s100, 1e-5f)
         assertEquals(s0, M3ExpressiveLoader.growingStopScale(-0.25f), 1e-5f)
         assertEquals(s100, M3ExpressiveLoader.growingStopScale(1.25f), 1e-5f)
+
+        // Stop half-size scales proportionally with container outerRadius (22dp standard vs 11dp mini update bar)
+        assertEquals(5f, M3ExpressiveLoader.growingStopHalfSize(22f, 1f), 1e-4f)
+        assertEquals(5f * s0, M3ExpressiveLoader.growingStopHalfSize(22f, 0f), 1e-4f)
+        assertEquals(
+            M3ExpressiveLoader.growingStopHalfSize(22f, 0f) / 2f,
+            M3ExpressiveLoader.growingStopHalfSize(11f, 0f),
+            1e-4f
+        )
+        assertEquals(
+            M3ExpressiveLoader.growingStopHalfSize(22f, 1f) / 2f,
+            M3ExpressiveLoader.growingStopHalfSize(11f, 1f),
+            1e-4f
+        )
+        val miniValley0 = 11f * (r0 - d0)
+        val miniStopCorner0 = M3ExpressiveLoader.growingStopHalfSize(11f, 0f) * kotlin.math.sqrt(2f)
+        assertTrue("Mini 0% stop square must sit comfortably inside scallop valley", miniStopCorner0 < miniValley0 * 0.6f)
+        assertEquals(0f, M3ExpressiveLoader.growingStopHalfSize(0f, 0.5f), 1e-5f)
     }
 
     @Test

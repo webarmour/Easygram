@@ -37,7 +37,6 @@ internal class EasygramUpdateSheet(
     init {
         setCanDismissWithSwipe(false)
 
-        val isDark = Theme.isCurrentThemeDark()
         val bgColor = Theme.getColor(Theme.key_dialogBackground, resourcesProvider)
         val primaryTextColor = Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider)
         setBackgroundColor(bgColor)
@@ -70,10 +69,7 @@ internal class EasygramUpdateSheet(
         )
 
         val logo = ImageView(context)
-        logo.setImageResource(
-            if (isDark) R.mipmap.ic_easygram_bloom_blue_dark_round
-            else R.mipmap.ic_easygram_bloom_blue_light_round
-        )
+        logo.setImageResource(R.mipmap.ic_easygram_simple_round)
         logo.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         details.addView(
             logo,

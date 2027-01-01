@@ -323,6 +323,7 @@ object M3ExpressiveLoader {
     private const val GROW_MIN_RADIUS_FRACTION = 0.46f
     private const val GROW_MAX_DEPTH_FRACTION = 0.085f
     private const val GROW_STOP_MIN_SCALE = 0.62f
+    private const val GROW_STOP_RADIUS_FRACTION = 5f / 22f
 
     /**
      * Outer peak radius fraction (relative to `outer`) of the growing download shape for [progress] in `0..1`.
@@ -348,6 +349,17 @@ object M3ExpressiveLoader {
     fun growingStopScale(progress: Float): Float {
         val clampedProgress = max(0f, min(1f, progress))
         return GROW_STOP_MIN_SCALE + (1f - GROW_STOP_MIN_SCALE) * clampedProgress
+    }
+
+    /**
+     * Half-size (in px) of the stop square inside a growing download shape of outer radius [outerRadius]
+     * at [progress] in `0..1`. Keeps the exact same optical proportion for both standard 44dp buttons
+     * (`outerRadius = 22dp`) and compact/mini buttons such as the 22dp update bar icon (`outerRadius = 11dp`).
+     */
+    @JvmStatic
+    fun growingStopHalfSize(outerRadius: Float, progress: Float): Float {
+        if (outerRadius <= 0f) return 0f
+        return outerRadius * GROW_STOP_RADIUS_FRACTION * growingStopScale(progress)
     }
 
     /**

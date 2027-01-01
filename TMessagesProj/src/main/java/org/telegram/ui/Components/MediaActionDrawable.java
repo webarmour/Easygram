@@ -539,10 +539,15 @@ public class MediaActionDrawable extends Drawable {
                 paint.setAlpha((int) (alpha * overrideAlpha));
                 if (M3ExpressiveLoader.enabled()) { // easygram: M3 "stop" square instead of the cross
                     paint3.setAlpha((int) (alpha * overrideAlpha));
-                    float baseHalf = AndroidUtilities.dp(isMini ? 3.5f : 5f);
-                    float stopHalf = m3ProgressInContainer
-                            ? baseHalf * M3ExpressiveLoader.growingStopScale(animatedDownloadProgress)
-                            : baseHalf;
+                    float stopHalf;
+                    if (m3ProgressInContainer) {
+                        float outerRadius = Math.min(bounds.width(), bounds.height()) / 2f;
+                        stopHalf = outerRadius > 0f
+                                ? M3ExpressiveLoader.growingStopHalfSize(outerRadius, animatedDownloadProgress)
+                                : AndroidUtilities.dp(isMini ? 3.5f : 5f) * M3ExpressiveLoader.growingStopScale(animatedDownloadProgress);
+                    } else {
+                        stopHalf = AndroidUtilities.dp(isMini ? 3.5f : 5f);
+                    }
                     M3ExpressiveLoader.drawStop(canvas, rect, cx, cy, stopHalf, paint3);
                 } else if (currentIcon == ICON_CANCEL_FILL || nextIcon == ICON_CANCEL_FILL) {
                     paint3.setAlpha((int) (alpha * overrideAlpha));
